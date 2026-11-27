@@ -62,6 +62,46 @@ export function ReportsView({
     return () => window.removeEventListener(DATA_UPDATED_EVENT, handleUpdate);
   }, [initialStudents, initialInvoices, schoolSlug, school]);
 
+  // Salaires versés et dépenses (hors salaires) : lus dans les mêmes données que les pages
+  // Salaires et Dépenses, relus à chaque mise à jour.
+  const [outflows, setOutflows] = useState<{ salaries: number; otherExpenses: number }>({ salaries: 0, otherExpenses: 0 });
+  useEffect(() => {
+    const read = () => {
+      const pilot = !schoolSlug || schoolSlug === 'epc-manoi';
+      const parse = (key: string): any[] => {
+        try {
+          const v = JSON.parse(localStorage.getItem(key) || '[]');
+          return Array.isArray(v) ? v : [];
+        } catch (e) {
+          return [];
+        }
+      };
+      // Salaires : un seul salaire par personne, par mois et par montant (doublons écartés).
+      const seen = new Set<string>();
+      let salaries = 0;
+      for (const s of parse(pilot ? 'schoolflow_staff_salaries_v1' : `schoolflow_staff_salaries_v1_${schoolSlug}`)) {
+        if (!s || typeof s !== 'object') continue;
+        const key = [String(s.staffName || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), s.payPeriod, s.netSalary].join('|');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        salaries += Number(s.netSalary) || 0;
+      }
+      let otherExpenses = 0;
+      const expList = parse(`schoolflow_school_expenses_v1_${schoolSlug}`);
+      const list = expList.length > 0 || !pilot ? expList : parse('schoolflow_school_expenses_v1');
+      for (const e of list) {
+        if (!e || typeof e !== 'object') continue;
+        const amount = Number(e.amount) || 0;
+        if (e.category === 'Salaires & Primes du Personnel') salaries += amount;
+        else otherExpenses += amount;
+      }
+      setOutflows({ salaries, otherExpenses });
+    };
+    read();
+    window.addEventListener(DATA_UPDATED_EVENT, read);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, read);
+  }, [schoolSlug]);
+
   // Classification par cycles (Maternelle jusqu'au Lycée)
   const isMaternelle = (grade: string) => {
     if (!grade) return false;
@@ -235,6 +275,18 @@ export function ReportsView({
       cyclesData,
     };
   }, [filteredStudents, students]);
+
+  // Bilan de l'école : toujours sur TOUS les élèves (les salaires et dépenses ne se répartissent
+  // pas par cycle). Scolarité exigible seulement — les frais d'inscription ne sont pas comptés.
+  const bilan = useMemo(() => {
+    const exigibleAll = students.reduce((acc, s) => acc + exigibleOf(s), 0);
+    return {
+      exigibleAll,
+      salaries: outflows.salaries,
+      otherExpenses: outflows.otherExpenses,
+      profit: exigibleAll - outflows.salaries - outflows.otherExpenses,
+    };
+  }, [students, outflows]);
 
   return (
     <div className="space-y-6 pb-12">
@@ -543,6 +595,31 @@ export function ReportsView({
               </span>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* 3 bis. Bilan de l'école : salaires versés, autres dépenses, bénéfice (scolarité seulement) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+        <div className="bg-white rounded-2xl p-5 border border-blue-200/80 shadow-xs">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-blue-900">Salaires versés au personnel</h3>
+          <p className="text-[11px] text-slate-400 mb-2">Total payé aux enseignants et au personnel jusqu’à ce jour</p>
+          <span className="text-xl sm:text-2xl font-extrabold text-blue-900 font-heading">{formatFCFA(bilan.salaries)}</span>
+        </div>
+        <div className="bg-white rounded-2xl p-5 border border-amber-200/80 shadow-xs">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">Autres dépenses de l’école</h3>
+          <p className="text-[11px] text-slate-400 mb-2">Dépenses hors salaires, jusqu’à ce jour</p>
+          <span className="text-xl sm:text-2xl font-extrabold text-amber-900 font-heading">{formatFCFA(bilan.otherExpenses)}</span>
+        </div>
+        <div className={`bg-white rounded-2xl p-5 border shadow-xs ${bilan.profit >= 0 ? 'border-emerald-200/80' : 'border-red-200/80'}`}>
+          <h3 className={`text-xs font-bold uppercase tracking-wider ${bilan.profit >= 0 ? 'text-emerald-900' : 'text-red-800'}`}>
+            {bilan.profit >= 0 ? 'Bénéfice de l’école' : 'Déficit de l’école'}
+          </h3>
+          <p className="text-[11px] text-slate-400 mb-2">
+            Scolarité exigible de tous les élèves ({formatFCFA(bilan.exigibleAll)}) − salaires − autres dépenses. Frais d’inscription non comptés.
+          </p>
+          <span className={`text-xl sm:text-2xl font-extrabold font-heading ${bilan.profit >= 0 ? 'text-emerald-900' : 'text-red-700'}`}>
+            {formatFCFA(Math.abs(bilan.profit))}
+          </span>
         </div>
       </div>
 

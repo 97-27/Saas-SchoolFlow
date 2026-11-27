@@ -32,7 +32,57 @@ export type PointageConfig = {
    */
   arrivalOverride?: PhaseOverride | null;
   departureOverride?: PhaseOverride | null;
+  /** Activation par pôle (absent = activé). Voir POLES. */
+  groups?: Partial<Record<PoleId, boolean>>;
+  /** Horaires et activation propres à chaque membre, par identifiant. */
+  members?: Record<string, MemberSchedule>;
 };
+
+/** Pôles du personnel : chacun a son bouton d'activation du pointage. */
+export type PoleId = 'direction' | 'enseignants' | 'divers';
+export const POLES: { id: PoleId; label: string; hint: string }[] = [
+  { id: 'direction', label: 'Pôle Direction', hint: 'Directeur, Secrétaire, Comptable, Assistant(e) de Direction, Informaticien' },
+  { id: 'enseignants', label: 'Pôle Enseignants', hint: 'Enseignants et Éducateurs' },
+  { id: 'divers', label: 'Corps divers', hint: 'Cantine, vigile, entretien… (postes créés par la Direction)' },
+];
+const DIRECTION_ROLES = ['directeur', 'secretaire', 'comptable', 'assistant_direction', 'informaticien', 'fondateur', 'fondateur_adjoint'];
+const TEACHING_ROLES = ['enseignant', 'educateur'];
+export function poleOf(roleId: string | undefined | null): PoleId {
+  const r = String(roleId || '');
+  if (DIRECTION_ROLES.includes(r)) return 'direction';
+  if (TEACHING_ROLES.includes(r)) return 'enseignants';
+  return 'divers';
+}
+
+/** Réglage propre à UN membre : ce qui n'est pas renseigné suit les horaires généraux. */
+export type MemberSchedule = {
+  /** false = ce membre ne pointe pas. */
+  enabled?: boolean;
+  arrivalStart?: string;
+  arrivalEnd?: string;
+  departureStart?: string;
+  departureEnd?: string;
+  workDays?: number[];
+};
+
+/**
+ * Réglages du pointage APPLICABLES À UN MEMBRE : horaires et jours qui lui sont propres (sinon les
+ * horaires généraux), activé seulement si le pointage général, son pôle ET lui-même le sont.
+ * Les forçages du jour (ouvrir / fermer maintenant) restent ceux de la Direction pour tous.
+ */
+export function effectiveConfig(config: PointageConfig, staffId: string | undefined, roleId: string | undefined): PointageConfig {
+  const m = staffId ? config.members?.[staffId] : undefined;
+  const poleOn = config.groups?.[poleOf(roleId)] !== false;
+  return {
+    ...config,
+    enabled: config.enabled && poleOn && m?.enabled !== false,
+    arrivalStart: m?.arrivalStart || config.arrivalStart,
+    arrivalEnd: m?.arrivalEnd || config.arrivalEnd,
+    departureStart: m?.departureStart || config.departureStart,
+    departureEnd: m?.departureEnd || config.departureEnd,
+    workDays: Array.isArray(m?.workDays) && m!.workDays!.length > 0 ? m!.workDays! : config.workDays,
+  };
+}
 
 export type PhaseOverride = { mode: 'open' | 'closed'; date: string };
 export type PointagePhase = 'arrival' | 'departure';

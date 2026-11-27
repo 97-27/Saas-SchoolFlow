@@ -130,7 +130,14 @@ export function SalariesView({
     for (const s of Array.isArray(list) ? list : []) {
       if (!s || typeof s !== 'object' || !s.id) continue;
       if (seenIds.has(s.id)) continue;
-      const sig = [s.receiptNumber, s.staffName, s.payPeriod, s.netSalary, s.paymentDate].join('|').toLowerCase();
+      // Même personne, même mois, même montant = un seul salaire (le numéro de reçu et la date
+      // ne comptent pas : un doublon enregistré un autre jour ou depuis un autre appareil porte
+      // un autre numéro mais reste le même salaire).
+      const sig = [
+        String(s.staffName || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\b(mr|mme|mlle|m)\b\.?/g, '').replace(/[^a-z0-9]+/g, ' ').trim(),
+        s.payPeriod,
+        s.netSalary,
+      ].join('|').toLowerCase();
       if (seenSig.has(sig)) continue;
       seenIds.add(s.id);
       seenSig.add(sig);
@@ -222,7 +229,12 @@ export function SalariesView({
   });
   const [staffUsers, setStaffUsers] = useState<StaffUser[]>([]);
   const allStaff = useMemo(
-    () => [...staffUsers.filter((s) => s.roleId !== 'parent'), ...(extraStaff as unknown as StaffUser[])],
+    // Le Fondateur et le DGA ne perçoivent pas de salaire : ils ne figurent ni dans le plan salarial
+    // ni dans la liste des bénéficiaires.
+    () => [
+      ...staffUsers.filter((s) => s.roleId !== 'parent' && s.roleId !== 'fondateur' && s.roleId !== 'fondateur_adjoint'),
+      ...(extraStaff as unknown as StaffUser[]),
+    ],
     [staffUsers, extraStaff]
   );
 
@@ -361,11 +373,10 @@ export function SalariesView({
       (s) =>
         s.staffName.trim().toLowerCase() === staffName.trim().toLowerCase() &&
         s.payPeriod === payPeriod &&
-        s.netSalary === calculatedNet &&
-        s.paymentDate === (paymentDate || todayFr())
+        s.netSalary === calculatedNet
     );
     if (sameAlready) {
-      showToast('⚠️ Ce paiement existe déjà (même personne, même mois, même montant, même date).');
+      showToast(`⚠️ Le salaire de ${payPeriod} est déjà enregistré pour ${staffName.trim()} (même montant). Un salaire ne se paie qu'une fois par mois.`);
       return;
     }
     const nextIndex = freshSalaries.reduce((max, s) => {

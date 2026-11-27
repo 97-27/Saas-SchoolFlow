@@ -6,7 +6,8 @@ import { getSubjectsForClass } from '@/components/grades/grades-view';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Student, School } from '@/lib/data/types';
 import { formatDate } from '@/lib/utils/formatters';
-import { getLiveStudents, getLiveSchool, getLiveInvoices, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
+import { getLiveStudents, getLiveSchool, getLiveInvoices, getLiveStaffUsers, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
+import { splitTeachingList } from '@/lib/data/teaching';
 import { getBoarderStudentIds } from '@/lib/data/boarding';
 import { canNotifyParents } from '@/lib/auth/roles';
 import { GenderBadge } from '@/components/ui/badge';
@@ -97,6 +98,35 @@ export function AttendanceView({
     }
   }, []);
 
+  // Un enseignant ne voit QUE ses classes et ses matières, telles que la Direction les a
+  // enregistrées dans « Administration & Codes ». null = pas de restriction (Direction, éducateurs…).
+  const [teacherScope, setTeacherScope] = useState<{ classes: string[]; subjects: string[] } | null>(null);
+  useEffect(() => {
+    const load = () => {
+      try {
+        const session = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null');
+        if (session?.roleId !== 'enseignant') {
+          setTeacherScope(null);
+          return;
+        }
+        const me = getLiveStaffUsers(schoolSlug).find(
+          (u) => u.roleId === 'enseignant' && ((session.staffId && u.id === session.staffId) || (session.authCode && String(u.authCode).toUpperCase() === String(session.authCode).toUpperCase()))
+        );
+        const isAll = (v: string) => /^toutes?\b/i.test(v);
+        const classes = splitTeachingList(me?.assignedClasses || '').filter((c) => !isAll(c));
+        const subjects = splitTeachingList(me?.subjectOrGrade || '').filter((c) => !isAll(c));
+        setTeacherScope({ classes, subjects });
+      } catch {
+        setTeacherScope(null);
+      }
+    };
+    load();
+    window.addEventListener(DATA_UPDATED_EVENT, load);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
+  }, [schoolSlug]);
+  const classAllowed = (cls: string) =>
+    !teacherScope || teacherScope.classes.length === 0 || teacherScope.classes.some((a) => cls === a || cls.startsWith(a));
+
   // Sécurité : Verrouillage de la session d'appel
   const lockKey = `schoolflow_attendance_locked_${schoolSlug}_${selectedDate}_${selectedSlot}_${selectedClass}`;
   const [isSessionLocked, setIsSessionLocked] = useState<boolean>(false);
@@ -175,9 +205,25 @@ export function AttendanceView({
   }, [lockKey, attendanceStorageKey]);
 
   // Classes du cycle choisi (Maternelle, Primaire ou Collège)
+  const visibleCycles = useMemo(
+    () => CYCLES.filter((c) => (c.classes as readonly string[]).some(classAllowed)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [teacherScope]
+  );
   const displayedClasses = useMemo<readonly string[]>(() => {
-    return CYCLES.find((c) => c.id === selectedCycleTab)?.classes || [];
-  }, [selectedCycleTab]);
+    return (CYCLES.find((c) => c.id === selectedCycleTab)?.classes || []).filter(classAllowed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCycleTab, teacherScope]);
+  // La sélection reste toujours dans les classes autorisées (enseignant : seulement les siennes).
+  useEffect(() => {
+    if (!teacherScope || visibleCycles.length === 0) return;
+    if (!classAllowed(selectedClass)) {
+      const cycle = visibleCycles[0];
+      setSelectedCycleTab(cycle.id);
+      setSelectedClass((cycle.classes as readonly string[]).find(classAllowed) || cycle.classes[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teacherScope, visibleCycles, selectedClass]);
 
   // Élèves de la classe choisie
   const classStudents = useMemo(() => {
@@ -197,12 +243,24 @@ export function AttendanceView({
   // Secondaire (collège / lycée) : plusieurs professeurs, donc l'enseignant choisit d'abord sa matière.
   const isSecondary = selectedCycleTab === 'college' || selectedCycleTab === 'lycee';
   const [selectedSubject, setSelectedSubject] = useState('');
-  const subjectChoices = useMemo(() => (isSecondary ? getSubjectsForClass(selectedClass).map((s) => s.name) : []), [isSecondary, selectedClass]);
+  // Un enseignant ne choisit que SES matières (celles enregistrées par la Direction) : le message
+  // aux parents nomme alors la bonne matière (Français, Arabe, Anglais, Physique…).
+  const teacherSubjects = teacherScope?.subjects || [];
+  const subjectChoices = useMemo(() => {
+    const all = isSecondary ? getSubjectsForClass(selectedClass).map((s) => s.name) : [];
+    if (teacherSubjects.length === 0) return all;
+    const norm = (v: string) => v.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+    const mine = all.filter((name) => teacherSubjects.some((t) => norm(t) === norm(name) || norm(name).includes(norm(t)) || norm(t).includes(norm(name))));
+    return mine.length > 0 ? mine : teacherSubjects;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSecondary, selectedClass, teacherScope]);
+  const showSubjectPicker = isSecondary || teacherSubjects.length > 0;
   useEffect(() => {
-    if (!isSecondary) setSelectedSubject('');
+    if (!showSubjectPicker) setSelectedSubject('');
     else if (selectedSubject && !subjectChoices.includes(selectedSubject)) setSelectedSubject('');
-  }, [isSecondary, subjectChoices, selectedSubject]);
-  const needSubject = isSecondary && !selectedSubject;
+    else if (!selectedSubject && subjectChoices.length === 1) setSelectedSubject(subjectChoices[0]);
+  }, [showSubjectPicker, subjectChoices, selectedSubject]);
+  const needSubject = showSubjectPicker && !selectedSubject;
   const sessionActor = (() => {
     try {
       const s = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null');
@@ -212,7 +270,7 @@ export function AttendanceView({
     }
   })();
   const metaForRecord = () => ({
-    ...(isSecondary && selectedSubject ? { subject: selectedSubject } : {}),
+    ...(showSubjectPicker && selectedSubject ? { subject: selectedSubject } : {}),
     teacher: sessionActor,
     recordedAt: new Date().toISOString(),
   });
@@ -240,6 +298,18 @@ export function AttendanceView({
     };
     setAttendanceMap(next);
     persistAttendanceMap(next);
+  };
+
+  // Bouton « OK » du motif : le motif est (ré)enregistré avec la matière et l'enseignant, tout de
+  // suite, sans attendre la validation de l'appel. La Direction le voit et il part dans le message.
+  const [reasonSaved, setReasonSaved] = useState<Record<string, boolean>>({});
+  const confirmReason = (key: string) => {
+    const fresh = readFreshAttendanceMap();
+    if (!fresh[key]) return;
+    const next = { ...fresh, [key]: { ...fresh[key], ...metaForRecord() } };
+    setAttendanceMap(next);
+    persistAttendanceMap(next);
+    setReasonSaved((r) => ({ ...r, [key]: true }));
   };
 
   // Marquer toute la classe comme présente
@@ -544,7 +614,7 @@ export function AttendanceView({
       </div>
 
       {/* Matière du cours (secondaire) : l'enseignant la choisit avant l'appel ; elle figure dans le message aux parents */}
-      {isSecondary && (
+      {showSubjectPicker && (
         <div className={`rounded-2xl border p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 ${needSubject ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50 border-emerald-200'}`}>
           <label htmlFor="att-subject" className="text-xs font-extrabold text-slate-800 font-heading shrink-0">
             Matière du cours *
@@ -578,6 +648,8 @@ export function AttendanceView({
           const slot = parts[0];
           const stu = byId.get(parts.slice(1).join('_'));
           if (!stu || !rec) return;
+          // Un enseignant ne voit que les appels faits par lui-même, jamais ceux de ses collègues.
+          if (teacherScope && (!classAllowed(stu.grade) || (rec.teacher && sessionActor && rec.teacher !== sessionActor))) return;
           const rk = `${slot}|${stu.grade}|${rec.subject || ''}|${rec.teacher || ''}`;
           const cur = roll.get(rk) || { teacher: rec.teacher, subject: rec.subject, recordedAt: rec.recordedAt, present: 0, absent: 0, late: 0, cls: stu.grade, slot };
           cur[rec.status] += 1;
@@ -672,16 +744,16 @@ export function AttendanceView({
       <div className="bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-4">
         {/* Cycle Header */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 border-b border-slate-100 pb-3">
-          {CYCLES.map((tab) => {
+          {visibleCycles.map((tab) => {
             const isActive = selectedCycleTab === tab.id;
-            const count = students.filter((s) => (tab.classes as readonly string[]).includes(s.grade)).length;
+            const count = students.filter((s) => (tab.classes as readonly string[]).includes(s.grade) && classAllowed(s.grade)).length;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => {
                   setSelectedCycleTab(tab.id);
-                  setSelectedClass(tab.classes[0]);
+                  setSelectedClass((tab.classes as readonly string[]).find(classAllowed) || tab.classes[0]);
                 }}
                 className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   isActive ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -951,22 +1023,43 @@ export function AttendanceView({
                       {/* Observation */}
                       <td className="py-3.5 px-3">
                         {isAbsent || isLate ? (
-                          <input
-                            type="text"
-                            disabled={isSessionLocked}
-                            value={record.reason}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              const fresh = readFreshAttendanceMap();
-                              const next = { ...fresh, [key]: { ...fresh[key], reason: val } };
-                              setAttendanceMap(next);
-                              persistAttendanceMap(next);
-                            }}
-                            placeholder={isAbsent ? 'Motif d’absence...' : 'Minutes de retard / motif...'}
-                            className={`w-full px-2.5 py-1 text-xs rounded-lg border border-slate-300 bg-white font-medium focus:ring-2 focus:ring-emerald-500/20 ${
-                              isSessionLocked ? 'bg-slate-50 cursor-not-allowed text-slate-500' : ''
-                            }`}
-                          />
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              disabled={isSessionLocked}
+                              value={record.reason}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const fresh = readFreshAttendanceMap();
+                                const next = { ...fresh, [key]: { ...fresh[key], reason: val, ...metaForRecord() } };
+                                setAttendanceMap(next);
+                                persistAttendanceMap(next);
+                                setReasonSaved((r) => ({ ...r, [key]: false }));
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  confirmReason(key);
+                                }
+                              }}
+                              placeholder={isAbsent ? 'Motif d’absence...' : 'Minutes de retard / motif...'}
+                              className={`w-full px-2.5 py-1 text-xs rounded-lg border border-slate-300 bg-white font-medium focus:ring-2 focus:ring-emerald-500/20 ${
+                                isSessionLocked ? 'bg-slate-50 cursor-not-allowed text-slate-500' : ''
+                              }`}
+                            />
+                            {!isSessionLocked && (
+                              <button
+                                type="button"
+                                onClick={() => confirmReason(key)}
+                                className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                  reasonSaved[key] ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                }`}
+                                title="Enregistrer ce motif : la Direction le verra et il sera joint au message aux parents"
+                              >
+                                {reasonSaved[key] ? '✓ Enregistré' : 'OK'}
+                              </button>
+                            )}
+                          </div>
                         ) : (
                           <span className="text-slate-400 text-xs italic">Présent au cours</span>
                         )}

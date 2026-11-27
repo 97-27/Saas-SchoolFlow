@@ -17,8 +17,12 @@ import {
   PhaseOverride,
   PointageConfig,
   PointageRecord,
+  MemberSchedule,
+  PoleId,
+  POLES,
   dayStatus,
   distanceMeters,
+  effectiveConfig,
   isValidHHMM,
   phaseState,
   schoolClock,
@@ -227,8 +231,10 @@ export async function GET(request: NextRequest) {
       // l'horloge tout seul (le bouton s'ouvre à l'heure pile, sans rafraîchir).
       serverTime: Date.now(),
       config,
+      // Réglages applicables à CETTE personne (ses horaires et jours propres, activation de son pôle).
+      myConfig: effectiveConfig(config, session.staffId, session.roleId),
       me: me || null,
-      myStatus: dayStatus(me || null, config, date, clock),
+      myStatus: dayStatus(me || null, effectiveConfig(config, session.staffId, session.roleId), date, clock),
       canManage,
       canViewAll,
       exempt: POINTAGE_EXEMPT_ROLES.includes(session.roleId),
@@ -304,6 +310,45 @@ export async function POST(request: NextRequest) {
     }
     if (Array.isArray(c.workDays)) {
       next.workDays = Array.from(new Set(c.workDays.map(Number).filter((d: number) => d >= 0 && d <= 6))).sort() as number[];
+    }
+    // Activation par pôle (Direction / Enseignants / Corps divers).
+    if (c.groups && typeof c.groups === 'object') {
+      const groups = { ...(next.groups || {}) };
+      for (const p of POLES) {
+        if (typeof c.groups[p.id] === 'boolean') groups[p.id as PoleId] = c.groups[p.id];
+      }
+      next.groups = groups;
+    }
+    // Horaires / jours / activation propres à un membre ; null = retour aux horaires généraux.
+    if (c.members && typeof c.members === 'object') {
+      const members: Record<string, MemberSchedule> = { ...(next.members || {}) };
+      for (const id of Object.keys(c.members).slice(0, 500)) {
+        const v = c.members[id];
+        if (v === null) {
+          delete members[id];
+          continue;
+        }
+        if (!v || typeof v !== 'object') continue;
+        const sched: MemberSchedule = {};
+        if (typeof v.enabled === 'boolean') sched.enabled = v.enabled;
+        for (const f of ['arrivalStart', 'arrivalEnd', 'departureStart', 'departureEnd'] as const) {
+          if (v[f] === undefined || v[f] === '' || v[f] === null) continue;
+          if (!isValidHHMM(v[f])) return jsonError('Heure invalide (format HH:MM).', 400);
+          sched[f] = v[f];
+        }
+        if (Array.isArray(v.workDays)) {
+          sched.workDays = Array.from(new Set(v.workDays.map(Number).filter((d: number) => d >= 0 && d <= 6))).sort() as number[];
+        }
+        const a0 = sched.arrivalStart || next.arrivalStart;
+        const a1 = sched.arrivalEnd || next.arrivalEnd;
+        const d0 = sched.departureStart || next.departureStart;
+        const d1 = sched.departureEnd || next.departureEnd;
+        if (a0 >= a1) return jsonError("Pour ce membre, l'heure de fin d'arrivée doit être après l'heure de début.", 400);
+        if (d0 >= d1) return jsonError('Pour ce membre, l’heure de fin de départ doit être après l’heure de début.', 400);
+        if (a1 > d0) return jsonError('Pour ce membre, le départ doit commencer après la fin des arrivées.', 400);
+        members[id] = sched;
+      }
+      next.members = members;
     }
     if (c.radiusMeters !== undefined) {
       const r = Math.round(Number(c.radiusMeters));
@@ -389,26 +434,28 @@ export async function POST(request: NextRequest) {
   if (!session.staffId) return jsonError('Reconnectez-vous pour pointer (session ancienne).', 401);
   // Pointer exige que la phase soit ouverte (horaires ou forçage) ; le motif d'absence et la demande
   // de code ne dépendent pas de l'heure : on peut les faire dès le matin, ou après la fermeture.
-  const isPunch = action === 'arrive' || action === 'depart';
-  if (isPunch) {
-    const st = phaseState(config, clock, action === 'arrive' ? 'arrival' : 'departure');
-    if (!st.open && st.forced) return jsonError('Le pointage a été fermé par la Direction.', 409);
-    if (!st.forced) {
-      if (!config.enabled) return jsonError("Le pointage n'est pas encore activé par la Direction.", 409);
-      if (!config.workDays.includes(clock.weekday)) return jsonError("Pas de pointage aujourd'hui (jour non travaillé).", 409);
-    }
-  } else {
-    if (!config.enabled && config.arrivalOverride?.date !== clock.date) {
-      return jsonError("Le pointage n'est pas encore activé par la Direction.", 409);
-    }
-    if (!config.workDays.includes(clock.weekday) && config.arrivalOverride?.date !== clock.date) {
-      return jsonError("Pas de pointage aujourd'hui (jour non travaillé).", 409);
-    }
-  }
-
   const roster = await staffRoster(slug);
   const member = roster.find((m) => m.id === session.staffId);
   if (!member) return jsonError("Votre fiche n'est pas active dans l'établissement.", 403);
+  // Réglages APPLICABLES À CE MEMBRE : ses horaires et jours propres, et l'activation de son pôle.
+  const cfg = effectiveConfig(config, member.id, member.roleId);
+
+  const isPunch = action === 'arrive' || action === 'depart';
+  if (isPunch) {
+    const st = phaseState(cfg, clock, action === 'arrive' ? 'arrival' : 'departure');
+    if (!st.open && st.forced) return jsonError('Le pointage a été fermé par la Direction.', 409);
+    if (!st.forced) {
+      if (!cfg.enabled) return jsonError("Le pointage n'est pas activé pour vous (ou votre pôle) par la Direction.", 409);
+      if (!cfg.workDays.includes(clock.weekday)) return jsonError("Pas de pointage aujourd'hui (jour non travaillé).", 409);
+    }
+  } else {
+    if (!cfg.enabled && config.arrivalOverride?.date !== clock.date) {
+      return jsonError("Le pointage n'est pas activé pour vous (ou votre pôle) par la Direction.", 409);
+    }
+    if (!cfg.workDays.includes(clock.weekday) && config.arrivalOverride?.date !== clock.date) {
+      return jsonError("Pas de pointage aujourd'hui (jour non travaillé).", 409);
+    }
+  }
 
   const date = clock.date;
 
@@ -513,11 +560,11 @@ export async function POST(request: NextRequest) {
 
     if (action === 'arrive') {
       if (rec.arrival) return jsonError(`Arrivée déjà pointée à ${rec.arrival.time}.`, 409);
-      const st = phaseState(config, clock, 'arrival');
+      const st = phaseState(cfg, clock, 'arrival');
       if (!st.open) {
-        if (st.position === 'before') return jsonError(`Le pointage d'arrivée ouvre à ${config.arrivalStart}.`, 409);
+        if (st.position === 'before') return jsonError(`Le pointage d'arrivée ouvre à ${cfg.arrivalStart}.`, 409);
         return jsonError(
-          `Pointage d'arrivée fermé depuis ${config.arrivalEnd}. Demandez un code à la Direction pour déclarer votre absence ou votre retard.`,
+          `Pointage d'arrivée fermé depuis ${cfg.arrivalEnd}. Demandez un code à la Direction pour déclarer votre absence ou votre retard.`,
           409
         );
       }
@@ -526,10 +573,10 @@ export async function POST(request: NextRequest) {
     } else {
       if (!rec.arrival) return jsonError("Vous n'avez pas pointé votre arrivée aujourd'hui.", 409);
       if (rec.departure) return jsonError(`Départ déjà pointé à ${rec.departure.time}.`, 409);
-      const st = phaseState(config, clock, 'departure');
+      const st = phaseState(cfg, clock, 'departure');
       if (!st.open) {
         return jsonError(
-          st.position === 'before' ? `Le pointage de départ ouvre à ${config.departureStart}.` : `Pointage de départ fermé depuis ${config.departureEnd}.`,
+          st.position === 'before' ? `Le pointage de départ ouvre à ${cfg.departureStart}.` : `Pointage de départ fermé depuis ${cfg.departureEnd}.`,
           409
         );
       }
@@ -563,7 +610,7 @@ export async function POST(request: NextRequest) {
   ).catch(() => {});
 
   return NextResponse.json(
-    { success: true, record: rec, status: dayStatus(rec, config, date, clock) },
+    { success: true, record: rec, status: dayStatus(rec, cfg, date, clock) },
     { headers: NO_STORE }
   );
 }
