@@ -34,8 +34,9 @@ export function computeSalaryPlan(staff: PlanStaff[], plan: Record<string, numbe
   const rows = staff.map((s) => {
     const monthly = Number(plan[s.id]) || 0;
     const due = monthly * periods.length;
-    const paid = receipts.filter((r) => matchesStaff(s, r)).reduce((sum, r) => sum + (Number(r.netSalary) || 0), 0);
-    return { staff: s, monthly, due, paid, remaining: Math.max(0, due - paid) };
+    const matched = receipts.filter((r) => matchesStaff(s, r));
+    const paid = matched.reduce((sum, r) => sum + (Number(r.netSalary) || 0), 0);
+    return { staff: s, monthly, due, paid, matched, remaining: Math.max(0, due - paid) };
   });
   const totalDue = rows.reduce((a, r) => a + r.due, 0);
   const totalPaid = rows.reduce((a, r) => a + r.paid, 0);
@@ -151,6 +152,15 @@ export function SalaryPlan({
                           <div className="min-w-0">
                             <span className="font-bold text-slate-900 block leading-tight">{r.staff.fullName}</span>
                             <span className="text-[10px] text-slate-400">{r.staff.role}</span>
+                            {r.matched.length > 0 && (
+                              <span className="mt-1 flex flex-wrap gap-1">
+                                {r.matched.map((x) => (
+                                  <span key={x.receiptNumber + x.payPeriod} className="px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[9.5px] font-mono text-emerald-800">
+                                    {x.receiptNumber} · {x.payPeriod} · {formatFCFA(Number(x.netSalary) || 0)}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
                           </div>
                           {canEdit && extraIds.includes(r.staff.id) && (
                             <span className="flex gap-0.5 shrink-0">
