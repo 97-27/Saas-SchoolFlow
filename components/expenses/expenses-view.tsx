@@ -7,6 +7,7 @@ import { School, Invoice } from '@/lib/data/types';
 import { formatFCFA, formatDate } from '@/lib/utils/formatters';
 import { getLiveSchool, getLiveInvoices, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
+import { ReceiptCodesBlock } from '@/components/finance/receipt-codes-block';
 import {
   TrendingDown,
   PlusCircle,
@@ -1058,6 +1059,19 @@ export function ExpensesView({ school, schoolSlug }: ExpensesViewProps) {
                   {formatFCFA(selectedExpenseForReceipt.amount)}
                 </span>
               </div>
+
+              <ReceiptCodesBlock
+                items={[
+                  {
+                    number: selectedExpenseForReceipt.reference,
+                    part: '1',
+                    amount: Number(selectedExpenseForReceipt.amount) || 0,
+                    date: String(selectedExpenseForReceipt.expenseDate || '').slice(0, 10),
+                    name: selectedExpenseForReceipt.beneficiary || selectedExpenseForReceipt.title,
+                    kind: 'Dépense',
+                  },
+                ]}
+              />
 
               {/* Cachet & Signatures */}
               <div className="pt-4 border-t-2 border-slate-800 grid grid-cols-2 gap-4 text-xs">

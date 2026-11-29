@@ -70,6 +70,7 @@ const MONTHS_LIST = [
 
 const CANTEEN_PAYMENTS_KEY = 'schoolflow_canteen_monthly_payments_v3';
 import { currentServiceMonth, markServiceStart } from '@/lib/data/service-start';
+import { ReceiptCodesBlock } from '@/components/finance/receipt-codes-block';
 
 const CANTEEN_SUBSCRIPTIONS_KEY = 'schoolflow_canteen_subscriptions_v3';
 const CANTEEN_MENU_KEY = 'schoolflow_canteen_weekly_menu_v2';
@@ -1719,6 +1720,17 @@ export function CanteenView({
                   })}
                 </div>
               </div>
+
+              <ReceiptCodesBlock
+                items={(selectedStudentForReceipt.paidMonths as string[]).map((m) => ({
+                  number: `CAN-${selectedStudentForReceipt.studentNumber || selectedStudentForReceipt.id}-${m}`,
+                  part: m,
+                  amount: Number(selectedStudentForReceipt.monthlyRate) || 0,
+                  date: '',
+                  name: selectedStudentForReceipt.fullName,
+                  kind: 'Cantine',
+                }))}
+              />
 
               {/* Cachet Officiel */}
               <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs">

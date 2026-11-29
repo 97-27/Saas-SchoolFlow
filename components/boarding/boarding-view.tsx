@@ -14,6 +14,7 @@ import { printOnePage } from '@/lib/client/print-one-page';
 import { findStudentByRef, UUID_RE } from '@/lib/data/student-match';
 import { saveStudentToSupabase, saveInvoiceToSupabase } from '@/lib/supabase/remote';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
+import { fetchReceiptCodes } from '@/lib/client/receipt-code';
 import { currentServiceMonth, getServiceStarts, markServiceStart, resolveStartMonth, serviceStartId } from '@/lib/data/service-start';
 import { buildServiceMonthInvoice, isPlaceholderInvoice, serviceMonthDetails, toIsoPayDate, type ServiceMonthDetail } from '@/lib/data/service-payments';
 import {
@@ -1126,6 +1127,27 @@ export function BoardingView({
 
     const [logoImg, emblemImg, stampImg] = await Promise.all([logoImgPromise, emblemImgPromise, stampImgPromise]);
 
+    // Code d'authenticité de CHAQUE mois réglé (imprimé masqué : début seulement). La Direction
+    // retrouve le code entier dans « Vérifier l'authenticité d'un reçu » (page Inscriptions).
+    const codeMonths = MONTHS_LIST.filter((m) => activeMonthsChecked[m]);
+    const codeOwner = activeBoarder?.student?.id || formMatricule.trim() || 'nouveau';
+    const boardingCodes =
+      codeMonths.length > 0
+        ? await fetchReceiptCodes(
+            codeMonths.map((m) => {
+              const d: any = monthDetailFor(m);
+              return {
+                number: d?.invoice?.invoiceNumber || `INT-${codeOwner}-${m}`,
+                part: m,
+                amount: Number(d?.amount) || Number((activeBoarder as any)?.monthlyRate) || 0,
+                date: String(d?.date || '').slice(0, 10),
+                name: `${formLastName} ${formFirstName}`.trim(),
+                kind: 'Internat',
+              };
+            })
+          )
+        : null;
+
     // Fond blanc
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, 1200, 1680);
@@ -1424,8 +1446,20 @@ export function BoardingView({
         ctx.font = '10px monospace';
         ctx.fillStyle = '#047857';
         ctx.fillText(formatFCFA(payDetail?.amount || 0), bx + boxW / 2, boxY + 52);
+        const bc = boardingCodes?.[codeMonths.indexOf(m)];
+        if (bc?.masked) {
+          ctx.font = '9px monospace';
+          ctx.fillStyle = '#475569';
+          ctx.fillText(bc.masked, bx + boxW / 2, boxY + boxH + 14);
+        }
       }
     });
+    if (boardingCodes?.some((c) => c.masked)) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'italic 10px Inter, sans-serif';
+      ctx.fillText('Code d’authenticité de chaque mois payé (début visible, le reste est masqué).', 70, boxY + boxH + 28);
+    }
 
     // Signature & Cachet
     y += 135;

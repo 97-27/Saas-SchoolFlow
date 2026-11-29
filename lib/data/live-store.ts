@@ -1021,7 +1021,26 @@ function showAppUpdateBanner(): void {
       document.head.appendChild(st);
     }
     dot.style.animation = 'sf-spin .8s linear infinite';
-    window.setTimeout(() => window.location.reload(), 900);
+    // Mise à jour fiable : le service worker relit sa version, les caches de l'application sont
+    // vidés, puis la page se recharge (au plus tard après 3 s, même si le nettoyage traîne).
+    let reloaded = false;
+    const reloadNow = () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+    window.setTimeout(reloadNow, 3000);
+    (async () => {
+      try {
+        const regs = (await navigator.serviceWorker?.getRegistrations?.()) || [];
+        await Promise.all(regs.map((r) => r.update().catch(() => {})));
+        if (typeof caches !== 'undefined') {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch (e) {}
+      window.setTimeout(reloadNow, 600);
+    })();
   };
 
   bar.append(left, btn);
