@@ -2,7 +2,8 @@
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { printOnePage } from '@/lib/client/print-one-page';
 import { Student, Invoice, School } from '@/lib/data/types';
 import { formatFCFA, formatDate } from '@/lib/utils/formatters';
 import { getLiveStudents, getLiveInvoices, getLiveSchool, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
@@ -46,6 +47,7 @@ export function ReportsView({
   const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices);
   const [schoolState, setSchoolState] = useState<School>(school);
   const [selectedCycle, setSelectedCycle] = useState<'all' | 'maternelle' | 'primaire' | 'secondaire'>('all');
+  const printRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setStudents(getLiveStudents(initialStudents, schoolSlug));
@@ -291,7 +293,7 @@ export function ReportsView({
   return (
     <div className="space-y-6 pb-12">
       {/* 0. Section Imprimable A4 Spécifique (Visible uniquement lors du Ctrl+P ou clic sur Imprimer) */}
-      <div className="hidden print:block bg-white text-slate-900 p-6 font-sans space-y-5">
+      <div ref={printRef} className="hidden print:block bg-white text-slate-900 p-6 font-sans space-y-5">
         {/* Entête Officiel */}
         <div className="border-b-2 border-slate-900 pb-3 flex items-center justify-between gap-4">
           {/* Les deux logos de l'école : emblème du pays (gauche) et logo de l'établissement */}
@@ -496,7 +498,12 @@ export function ReportsView({
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              // Le bilan s'imprime SEUL, sur UNE page A4 : plus de blocs coupés entre deux pages.
+              const el = printRef.current;
+              if (el) void printOnePage(el.innerHTML, { title: 'Bilan financier et statistique', minScale: 0.6 });
+              else window.print();
+            }}
             className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 transition-all shadow-2xs cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5 text-emerald-600" />

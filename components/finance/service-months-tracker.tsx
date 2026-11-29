@@ -7,6 +7,7 @@ import { availableClasses } from '@/lib/data/mock-data';
 import { getLiveStudents, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { loadServiceSubscribers, SERVICE_MONTHS, type ServiceId, type ServiceSubscriber } from '@/lib/data/service-subscribers';
 import { serviceStartId, setServiceStarts } from '@/lib/data/service-start';
+import { printOnePage } from '@/lib/client/print-one-page';
 import { Figure } from '@/components/ui/masked-figure';
 
 /**
@@ -130,7 +131,15 @@ export function ServiceMonthsTracker({ service, schoolSlug, schoolName }: { serv
             <button type="button" onClick={exportCsv} disabled={list.length === 0} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50">
               <Download className="w-4 h-4" /> Excel
             </button>
-            <button type="button" onClick={() => window.print()} disabled={list.length === 0} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50">
+            <button
+              type="button"
+              onClick={() => {
+                // Liste imprimée seule (sans menu ni boutons), lignes jamais coupées entre deux pages.
+                const el = document.getElementById(printId);
+                if (el) void printOnePage(el.outerHTML, { title: `${label} — mois non payés`, minScale: 0.55 });
+                else window.print();
+              }}
+              disabled={list.length === 0} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50">
               <Printer className="w-4 h-4" /> Imprimer la liste
             </button>
           </div>

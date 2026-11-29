@@ -136,7 +136,7 @@ const ROLE_PAGES: Record<string, string[]> = {
   // « pointage » : chaque membre du personnel pointe son arrivée / son départ (page commune).
   directeur: ['eleves', 'documents', ...PEDAGOGY, 'communication', 'bulletins-parents', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   // « archives » : le Comptable n'y entre qu'avec le code des chiffres (vérifié par /api/archives).
-  comptable: ['dashboard', 'inscriptions', 'eleves', ...SERVICES, ...FINANCE, 'reductions', 'salaires', 'personnel', 'pointage', 'sante', 'notes-diverses', 'archives'],
+  comptable: ['dashboard', 'inscriptions', 'eleves', ...SERVICES, ...FINANCE, 'reductions', 'salaires', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses', 'archives'],
   secretaire: ['eleves', 'documents', ...PEDAGOGY, ...SERVICES, 'cartes', 'pointage'],
   assistant_direction: ['eleves', 'documents', 'classes', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   educateur: ['eleves', 'classes', 'presences', 'bulletins', 'distinctions', 'cartes', 'pointage', 'sante', 'notes-diverses'],

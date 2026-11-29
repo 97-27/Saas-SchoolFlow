@@ -20,6 +20,7 @@ import {
 import { Printer, Download, Search, Wallet, MessageCircle, RefreshCw } from 'lucide-react';
 import { Figure } from '@/components/ui/masked-figure';
 import { ServiceMonthsTracker } from '@/components/finance/service-months-tracker';
+import { printOnePage } from '@/lib/client/print-one-page';
 
 interface VersementsViewProps {
   school: School;
@@ -322,7 +323,12 @@ export function VersementsView({ school, schoolSlug }: VersementsViewProps) {
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              // Liste imprimée seule (sans menu ni boutons), lignes jamais coupées entre deux pages.
+              const el = document.getElementById('versements-print');
+              if (el) void printOnePage(el.outerHTML, { title: 'Suivi des versements', minScale: 0.55 });
+              else window.print();
+            }}
             disabled={list.length === 0}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-500 disabled:opacity-50"
           >

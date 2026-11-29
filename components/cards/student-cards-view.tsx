@@ -13,6 +13,7 @@ import {
   updateRegisteredStudent,
 } from '@/lib/data/live-store';
 import { STUDENT_WRITE_ROLES } from '@/lib/auth/roles';
+import { ReceiptVerifier } from '@/components/finance/receipt-verifier';
 import {
   CARD_CSS,
   CARDS_PER_PAGE,
@@ -27,7 +28,7 @@ import {
   whatsappNumber,
 } from '@/components/cards/card-design';
 
-type ScanRecord = { at: string; by?: string; notifiedAt?: string };
+type ScanRecord = { at: string; by?: string; notifiedAt?: string; exitAt?: string; exitBy?: string; exitNotifiedAt?: string };
 type ScanMap = Record<string, ScanRecord>;
 
 const todayIso = () => {
@@ -86,7 +87,7 @@ export function StudentCardsView({ initialStudents, school, schoolSlug }: { init
             [
               ['cartes', 'Cartes', CreditCard],
               ['photos', 'Photos', Camera],
-              ['scan', 'Scanner les arrivées', ScanLine],
+              ['scan', 'Scanner (arrivées & sorties)', ScanLine],
             ] as const
           ).map(([id, label, Icon]) => (
             <button
@@ -103,6 +104,9 @@ export function StudentCardsView({ initialStudents, school, schoolSlug }: { init
           ))}
         </div>
       </div>
+
+      {/* Vérification des reçus (Direction, Secrétaire, Comptable, Informaticien) */}
+      <ReceiptVerifier />
 
       {tab === 'cartes' ? (
         <CardsTab students={sorted} school={currentSchool} slug={slug} canEdit={STUDENT_WRITE_ROLES.includes(roleId)} />
@@ -623,7 +627,11 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
   const [scans, setScans] = useState<ScanMap>({});
   const [active, setActive] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ student: Student; at: string; already: boolean } | null>(null);
+  const [result, setResult] = useState<{ student: Student; at: string; already: boolean; kind?: 'arrivee' | 'sortie' } | null>(null);
+  // Arrivée (par défaut) ou sortie : le même scanner enregistre les entrées et les sorties des élèves.
+  const [mode, setMode] = useState<'arrivee' | 'sortie'>('arrivee');
+  const modeRef = useRef<'arrivee' | 'sortie'>('arrivee');
+  modeRef.current = mode;
   const [manual, setManual] = useState('');
   const [pending, setPending] = useState<Student | null>(null);
   const [pendingPresent, setPendingPresent] = useState(false); // par défaut : ABSENT, à cocher présent à la main
@@ -682,6 +690,35 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
     [readScans, scansKey]
   );
 
+  /** Sortie de l'élève : enregistrée seulement s'il a été scanné à l'arrivée aujourd'hui. */
+  const registerExit = useCallback(
+    (student: Student) => {
+      const fresh = readScans();
+      const key = `${todayIso()}_${student.id}`;
+      const existing = fresh[key];
+      if (!existing) {
+        setResult(null);
+        setError(`${student.fullName} n’a pas été scanné à l’arrivée aujourd’hui : enregistrez d’abord son arrivée (mode « Arrivée »).`);
+        return;
+      }
+      if (existing.exitAt) {
+        setError('');
+        setResult({ student, at: existing.exitAt, already: true, kind: 'sortie' });
+        return;
+      }
+      const exitAt = new Date().toISOString();
+      const next = { ...fresh, [key]: { ...existing, exitAt, exitBy: sessionName() } };
+      try {
+        localStorage.setItem(scansKey, JSON.stringify(next));
+      } catch {}
+      setScans(next);
+      setError('');
+      setResult({ student, at: exitAt, already: false, kind: 'sortie' });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [readScans, scansKey]
+  );
+
   const handleText = useCallback(
     (text: string) => {
       const now = Date.now();
@@ -698,12 +735,17 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
         return;
       }
       setError('');
+      if (modeRef.current === 'sortie') {
+        registerExit(student);
+        return;
+      }
       // On affiche d'abord la fiche de l'élève : rien n'est enregistré tant qu'on n'a pas validé.
       setPending(student);
       setPendingPresent(false);
       setResult(null);
     },
-    []
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [registerExit]
   );
 
   const stop = useCallback(() => {
@@ -776,6 +818,15 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
       `Merci pour votre compréhension.\n_${school.name}_${schoolContact(school) ? ` — ${schoolContact(school)}` : ''}`;
     return phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : '';
   };
+  const waExit = (s: Student, at: string) => {
+    const phone = whatsappNumber(parentPhone(s));
+    const text =
+      `Bonjour ${s.guardianName ? `Cher parent (${s.guardianName})` : 'Cher parent'},\n\n` +
+      `Votre enfant *${s.fullName}* (${s.grade}) est sorti(e) de l'école ce ${frDate(todayIso())} à *${hhmm(at)}*.\n\n` +
+      `_${school.name}_${schoolContact(school) ? ` — ${schoolContact(school)}` : ''}`;
+    return phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : '';
+  };
+  const waResult = result ? (result.kind === 'sortie' ? waExit(result.student, result.at) : waArrival(result.student, result.at)) : '';
   const waAbsent = (s: Student) => {
     const phone = whatsappNumber(parentPhone(s));
     const text =
@@ -806,6 +857,31 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
           <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
             {arrivedCount} / {students.length} arrivés
           </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Arrivée ou sortie">
+          {(
+            [
+              ['arrivee', 'Arrivée'],
+              ['sortie', 'Sortie'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setMode(id);
+                setError('');
+                setResult(null);
+                setPending(null);
+              }}
+              className={`py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
+                mode === id ? (id === 'arrivee' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-indigo-600 text-white border-indigo-600') : 'bg-white text-slate-600 border-slate-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         <div className="relative rounded-2xl overflow-hidden bg-slate-900 aspect-[4/3] flex items-center justify-center">
@@ -841,10 +917,14 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
               key={s.id}
               type="button"
               onClick={() => {
+                setManual('');
+                if (mode === 'sortie') {
+                  registerExit(s);
+                  return;
+                }
                 setPending(s);
                 setPendingPresent(false);
                 setResult(null);
-                setManual('');
               }}
               className="w-full text-left px-3 py-2 rounded-xl border border-slate-200 hover:bg-emerald-50 text-xs cursor-pointer"
             >
@@ -917,7 +997,13 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
                   <p className="text-sm text-slate-600">{result.student.grade} • {result.student.studentNumber}</p>
                   <p className={`text-base font-bold mt-1 flex items-center gap-1 ${result.already ? 'text-amber-800' : 'text-emerald-700'}`}>
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    {result.already ? `Déjà scanné à ${hhmm(result.at)}` : `Arrivé(e) à ${hhmm(result.at)}`}
+                    {result.kind === 'sortie'
+                      ? result.already
+                        ? `Sortie déjà enregistrée à ${hhmm(result.at)}`
+                        : `Sorti(e) à ${hhmm(result.at)}`
+                      : result.already
+                      ? `Déjà scanné à ${hhmm(result.at)}`
+                      : `Arrivé(e) à ${hhmm(result.at)}`}
                   </p>
                 </div>
               </div>
@@ -930,12 +1016,14 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
               <p className="font-bold text-slate-900">{result.student.guardianName || '—'}</p>
               <p className="font-mono text-slate-700">{parentPhone(result.student) || 'Aucun numéro enregistré'}</p>
             </div>
-            {waArrival(result.student, result.at) ? (
+            {waResult ? (
               <a
-                href={waArrival(result.student, result.at)}
+                href={waResult}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => markNotified(result.student)}
+                onClick={() => {
+                  if (result.kind !== 'sortie') markNotified(result.student);
+                }}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-4 rounded-2xl text-base font-bold text-white bg-[#25D366] hover:bg-[#1ebe5b] cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4" /> Prévenir le parent sur WhatsApp

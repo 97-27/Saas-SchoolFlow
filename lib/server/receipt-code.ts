@@ -46,4 +46,4 @@ export type ReceiptCodeRecord = {
 };
 
 /** Postes qui voient le code entier et peuvent vérifier un reçu. */
-export const RECEIPT_CODE_ROLES = ['fondateur', 'fondateur_adjoint', 'directeur', 'comptable', 'secretaire'];
+export const RECEIPT_CODE_ROLES = ['fondateur', 'fondateur_adjoint', 'directeur', 'comptable', 'secretaire', 'informaticien'];

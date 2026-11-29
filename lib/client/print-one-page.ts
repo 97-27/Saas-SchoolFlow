@@ -73,7 +73,9 @@ ${styles}
   body { font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #sf-print-root { width: ${widthMm}mm; margin: 0 auto; break-inside: avoid; page-break-inside: avoid; page-break-after: avoid; }
   #sf-print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .print\\:hidden { display: none !important; }
+  .print\\:hidden, .no-print { display: none !important; }
+  table { border-collapse: collapse; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
 </style></head><body><div id="sf-print-root">${html}</div></body></html>`);
   doc.close();
 
