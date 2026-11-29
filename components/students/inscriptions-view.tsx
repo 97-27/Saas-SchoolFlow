@@ -2,6 +2,8 @@
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
 import { printOnePage } from '@/lib/client/print-one-page';
+import { fetchReceiptCodes } from '@/lib/client/receipt-code';
+import { ReceiptVerifier } from '@/components/finance/receipt-verifier';
 import { registrationFeeForGrade, tuitionForGrade } from '@/lib/data/school-structure';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Student, School, Invoice, StudentInstallments } from '@/lib/data/types';
@@ -1445,6 +1447,25 @@ export function InscriptionsView({
       ctx.closePath();
     };
 
+    // Codes d'authenticité : un par versement payé. Imprimés MASQUÉS (début seulement) : le parent
+    // ne peut pas les recopier sur un faux reçu ; la Direction vérifie le code entier plus tard.
+    const paidParts = finalInstallmentsList
+      .map((it, idx) => ({ it, part: `v${idx + 1}` }))
+      .filter((x) => (Number(x.it.amount) || 0) > 0);
+    const receiptCodes =
+      paidParts.length > 0
+        ? await fetchReceiptCodes(
+            paidParts.map((x) => ({
+              number: String(finalReceiptNum),
+              part: x.part,
+              amount: Number(x.it.amount) || 0,
+              date: String(x.it.date || finalStuDate || ''),
+              name: finalStuName,
+              kind: 'Scolarité',
+            }))
+          )
+        : null;
+
     // Preload real school logo and country emblem
     const logoImgPromise = loadCanvasImage(
       schoolState.logoUrl ||
@@ -1845,6 +1866,19 @@ export function InscriptionsView({
       600,
       y
     );
+
+    // Code d'authenticité de chaque versement (début seulement : le reste est masqué).
+    if (receiptCodes) {
+      const labels = paidParts
+        .map((x, i) => (receiptCodes[i]?.masked ? `V${x.part.slice(1)} : ${receiptCodes[i].masked}` : ''))
+        .filter(Boolean);
+      if (labels.length > 0) {
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 14px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Code d'authenticité — ${labels.join('   ')}`, 600, Math.min(y + 26, 1628));
+      }
+    }
 
     return canvas;
   };
@@ -2456,6 +2490,7 @@ export function InscriptionsView({
 
   return (
     <div className="space-y-6 pb-12">
+      <ReceiptVerifier />
       {/* 1. Header principal */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 print:hidden">
         <div>

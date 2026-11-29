@@ -162,10 +162,12 @@ export function SalaryPlan({
                               </span>
                             )}
                           </div>
-                          {canEdit && extraIds.includes(r.staff.id) && (
+                          {canEdit && (
                             <span className="flex gap-0.5 shrink-0">
-                              <button type="button" title="Modifier" onClick={() => { setEditId(r.staff.id); setEditName(r.staff.fullName); setEditRole(r.staff.role || ''); }} className="p-1 rounded hover:bg-slate-100 text-slate-500"><Pencil className="w-3 h-3" /></button>
-                              <button type="button" title="Retirer" onClick={() => onRemoveMember?.(r.staff.id)} className="p-1 rounded hover:bg-rose-50 text-rose-500"><Trash2 className="w-3 h-3" /></button>
+                              {extraIds.includes(r.staff.id) && (
+                                <button type="button" title="Modifier" onClick={() => { setEditId(r.staff.id); setEditName(r.staff.fullName); setEditRole(r.staff.role || ''); }} className="p-1 rounded hover:bg-slate-100 text-slate-500"><Pencil className="w-3 h-3" /></button>
+                              )}
+                              <button type="button" title="Retirer du plan salarial" onClick={() => onRemoveMember?.(r.staff.id)} className="p-1 rounded hover:bg-rose-50 text-rose-500"><Trash2 className="w-3 h-3" /></button>
                             </span>
                           )}
                         </div>

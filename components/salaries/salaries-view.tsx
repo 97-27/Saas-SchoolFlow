@@ -9,6 +9,7 @@ import { defaultSchool } from '@/lib/data/mock-data';
 import { formatFCFA, formatDate } from '@/lib/utils/formatters';
 import { getLiveSchool, getLiveStaffUsers, DATA_UPDATED_EVENT, StaffUser } from '@/lib/data/live-store';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
+import { fetchReceiptCodes } from '@/lib/client/receipt-code';
 import {
   Printer,
   Trash2,
@@ -209,10 +210,40 @@ export function SalariesView({
   const editExtraMember = (id: string, fullName: string, role: string) => {
     saveExtras(extraStaff.map((x) => (x.id === id ? { ...x, fullName: fullName.trim() || x.fullName, role: role.trim() || x.role } : x)));
   };
+  // Membres retirés du plan salarial (comptes du personnel qu'on ne veut pas voir ici). Le compte
+  // lui-même n'est pas touché : il reste dans « Administration & Codes ».
+  const hiddenKey = `${scopedPlanKey}_hidden`;
+  const [hiddenIds, setHiddenIds] = useState<string[]>([]);
+  useEffect(() => {
+    const load = () => {
+      try {
+        const arr = JSON.parse(localStorage.getItem(hiddenKey) || '[]');
+        setHiddenIds(Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : []);
+      } catch {}
+    };
+    load();
+    window.addEventListener(DATA_UPDATED_EVENT, load);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
+  }, [hiddenKey]);
   const removeExtraMember = async (id: string) => {
-    const m = extraStaff.find((x) => x.id === id);
-    if (!(await askConfirm(`Retirer « ${m?.fullName || 'ce membre'} » du plan salarial ? Ses reçus déjà émis ne sont pas supprimés.`))) return;
-    saveExtras(extraStaff.filter((x) => x.id !== id));
+    const isExtra = extraStaff.some((x) => x.id === id);
+    const name = isExtra ? extraStaff.find((x) => x.id === id)?.fullName : staffUsers.find((x) => x.id === id)?.fullName;
+    if (!(await askConfirm(`Retirer « ${name || 'ce membre'} » du plan salarial ? Ses reçus déjà émis ne sont pas supprimés${isExtra ? '' : ' et son compte reste dans Administration & Codes'}.`))) return;
+    if (isExtra) {
+      saveExtras(extraStaff.filter((x) => x.id !== id));
+    } else {
+      let fresh: string[] = [];
+      try {
+        fresh = JSON.parse(localStorage.getItem(hiddenKey) || '[]') || [];
+      } catch {}
+      const next = Array.from(new Set([...fresh, id]));
+      setHiddenIds(next);
+      try {
+        localStorage.setItem(hiddenKey, JSON.stringify(next));
+        window.dispatchEvent(new Event(DATA_UPDATED_EVENT));
+      } catch {}
+    }
+    updatePlan(id, 0);
   };
 
   const [salaries, setSalaries] = useState<SalaryPayment[]>(() => {
@@ -232,10 +263,10 @@ export function SalariesView({
     // Le Fondateur et le DGA ne perçoivent pas de salaire : ils ne figurent ni dans le plan salarial
     // ni dans la liste des bénéficiaires.
     () => [
-      ...staffUsers.filter((s) => s.roleId !== 'parent' && s.roleId !== 'fondateur' && s.roleId !== 'fondateur_adjoint'),
+      ...staffUsers.filter((s) => s.roleId !== 'parent' && s.roleId !== 'fondateur' && s.roleId !== 'fondateur_adjoint' && !hiddenIds.includes(s.id)),
       ...(extraStaff as unknown as StaffUser[]),
     ],
-    [staffUsers, extraStaff]
+    [staffUsers, extraStaff, hiddenIds]
   );
 
   // État du reçu actuellement sélectionné pour l'aperçu et l'impression
@@ -535,7 +566,23 @@ export function SalariesView({
     const logoImgPromise = currentSchool.logoUrl ? loadCanvasImageSafe(currentSchool.logoUrl) : Promise.resolve(null);
     const stampImgPromise = currentSchool.stampUrl ? loadCanvasImageSafe(currentSchool.stampUrl) : Promise.resolve(null);
 
-    const [logoImg, stampImg] = await Promise.all([logoImgPromise, stampImgPromise]);
+    const emblemImgPromise = currentSchool.countryEmblemUrl ? loadCanvasImageSafe(currentSchool.countryEmblemUrl) : Promise.resolve(null);
+    // Code d'authenticité du reçu de salaire (imprimé masqué : début seulement).
+    const toIso = (d: string) => (d && d.includes('/') ? d.split('/').reverse().join('-') : d);
+    const codesPromise =
+      selectedSalary.receiptNumber && selectedSalary.receiptNumber !== '—'
+        ? fetchReceiptCodes([
+            {
+              number: selectedSalary.receiptNumber,
+              part: '1',
+              amount: selectedSalary.netSalary,
+              date: toIso(selectedSalary.paymentDate),
+              name: selectedSalary.staffName,
+              kind: 'Salaire',
+            },
+          ])
+        : Promise.resolve(null);
+    const [logoImg, stampImg, emblemImg, salaryCodes] = await Promise.all([logoImgPromise, stampImgPromise, emblemImgPromise, codesPromise]);
 
     // Fond blanc
     ctx.fillStyle = '#ffffff';
@@ -576,6 +623,15 @@ export function SalariesView({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText((currentSchool.shortName || 'SF').slice(0, 3), 160, 160);
+    }
+
+    // Deuxième logo : emblème du pays (à droite), comme sur les autres documents de l'école
+    if (emblemImg) {
+      ctx.save();
+      drawRoundRect(950, 70, 180, 180, 18);
+      ctx.clip();
+      ctx.drawImage(emblemImg, 950, 70, 180, 180);
+      ctx.restore();
     }
 
     // Coordonnées de l'école (Centre)
@@ -767,6 +823,12 @@ export function SalariesView({
     ctx.fillStyle = '#94a3b8';
     ctx.font = '16px sans-serif';
     ctx.fillText('Ce document officiel tient lieu de reçu libératoire de salaire pour la période indiquée. Émis via SchoolFlow Africa.', 600, 1680);
+
+    if (salaryCodes?.[0]?.masked) {
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(`Code d'authenticité : ${salaryCodes[0].masked}`, 600, 1712);
+    }
 
     return canvas;
   };

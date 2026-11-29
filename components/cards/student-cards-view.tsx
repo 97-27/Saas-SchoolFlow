@@ -856,29 +856,30 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
 
       <div className="space-y-5">
         {pending && (
-          <div className="p-4 sm:p-5 rounded-3xl border-2 border-slate-300 bg-white shadow-xs space-y-3">
+          // PLEIN ÉCRAN : la fiche de l'élève scanné occupe tout l'écran du téléphone.
+          <div className="fixed inset-0 z-[140] overflow-y-auto bg-white p-5 sm:px-[20%] sm:py-10 space-y-4">
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-16 h-20 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 font-extrabold shrink-0">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-28 h-36 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 text-3xl font-extrabold shrink-0">
                   {pending.avatar ? <img src={pending.avatar} alt="" className="w-full h-full object-cover" /> : (pending.firstName || '?')[0]}
                 </div>
-                <div className="min-w-0 text-xs space-y-0.5">
-                  <p className="text-sm font-extrabold text-slate-900 break-words">{pending.fullName}</p>
+                <div className="min-w-0 text-sm space-y-1">
+                  <p className="text-xl font-extrabold text-slate-900 break-words leading-tight">{pending.fullName}</p>
                   <p className="text-slate-700">Classe : <b>{pending.grade}</b></p>
                   <p className="text-slate-700">N° : <b>{pending.studentNumber || '—'}</b> • Matricule : <b>{pending.matricule || '—'}</b></p>
                   <p className="text-slate-700">Parent : <b>{pending.guardianName || '—'}</b> • {parentPhone(pending) || 'aucun numéro'}</p>
                   {mine(pending.id) && <p className="font-bold text-amber-800">Déjà pointé à {hhmm(mine(pending.id)!.at)} aujourd’hui.</p>}
                 </div>
               </div>
-              <button type="button" onClick={() => setPending(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
-                <X className="w-4 h-4" />
+              <button type="button" onClick={() => setPending(null)} className="p-2.5 rounded-xl text-slate-500 bg-slate-100 hover:bg-slate-200 cursor-pointer" aria-label="Fermer">
+                <X className="w-6 h-6" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setPendingPresent(false)} className={`py-2.5 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${!pendingPresent ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'}`}>
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => setPendingPresent(false)} className={`py-4 rounded-2xl text-base font-extrabold border-2 cursor-pointer ${!pendingPresent ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'}`}>
                 Absent
               </button>
-              <button type="button" onClick={() => setPendingPresent(true)} className={`py-2.5 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${pendingPresent ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}`}>
+              <button type="button" onClick={() => setPendingPresent(true)} className={`py-4 rounded-2xl text-base font-extrabold border-2 cursor-pointer ${pendingPresent ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}`}>
                 Présent
               </button>
             </div>
@@ -889,12 +890,12 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
                   register(pending);
                   setPending(null);
                 }}
-                className="w-full py-2.5 rounded-xl text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                className="w-full py-4 rounded-2xl text-base font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
               >
                 Valider la présence puis prévenir le parent
               </button>
             ) : waAbsent(pending) ? (
-              <a href={waAbsent(pending)} target="_blank" rel="noopener noreferrer" className="block w-full text-center py-2.5 rounded-xl text-xs font-extrabold text-white bg-rose-600 hover:bg-rose-700">
+              <a href={waAbsent(pending)} target="_blank" rel="noopener noreferrer" className="block w-full text-center py-4 rounded-2xl text-base font-extrabold text-white bg-rose-600 hover:bg-rose-700">
                 Envoyer l’absence au parent (WhatsApp)
               </a>
             ) : (
@@ -904,23 +905,24 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
           </div>
         )}
         {result && (
-          <div className={`p-4 sm:p-5 rounded-3xl border shadow-xs space-y-3 ${result.already ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50 border-emerald-300'}`}>
+          // PLEIN ÉCRAN : résultat du scan (arrivé / déjà scanné) lisible d'un coup d'œil sur téléphone.
+          <div className={`fixed inset-0 z-[140] overflow-y-auto p-5 sm:px-[20%] sm:py-10 space-y-4 ${result.already ? 'bg-amber-50' : 'bg-emerald-50'}`}>
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-14 h-16 rounded-xl overflow-hidden bg-white border border-emerald-200 flex items-center justify-center text-emerald-700 font-extrabold shrink-0">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-28 h-36 rounded-2xl overflow-hidden bg-white border border-emerald-200 flex items-center justify-center text-3xl text-emerald-700 font-extrabold shrink-0">
                   {result.student.avatar ? <img src={result.student.avatar} alt="" className="w-full h-full object-cover" /> : (result.student.firstName || '?')[0]}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold text-slate-900 break-words">{result.student.fullName}</p>
-                  <p className="text-xs text-slate-600">{result.student.grade} • {result.student.studentNumber}</p>
-                  <p className={`text-xs font-bold mt-0.5 flex items-center gap-1 ${result.already ? 'text-amber-800' : 'text-emerald-700'}`}>
+                  <p className="text-xl font-extrabold text-slate-900 break-words leading-tight">{result.student.fullName}</p>
+                  <p className="text-sm text-slate-600">{result.student.grade} • {result.student.studentNumber}</p>
+                  <p className={`text-base font-bold mt-1 flex items-center gap-1 ${result.already ? 'text-amber-800' : 'text-emerald-700'}`}>
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     {result.already ? `Déjà scanné à ${hhmm(result.at)}` : `Arrivé(e) à ${hhmm(result.at)}`}
                   </p>
                 </div>
               </div>
-              <button type="button" onClick={() => setResult(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white cursor-pointer">
-                <X className="w-4 h-4" />
+              <button type="button" onClick={() => setResult(null)} className="p-2.5 rounded-xl text-slate-500 bg-white/80 hover:bg-white cursor-pointer" aria-label="Fermer">
+                <X className="w-6 h-6" />
               </button>
             </div>
             <div className="p-3 rounded-2xl bg-white border border-slate-200 text-xs space-y-1">
@@ -934,7 +936,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => markNotified(result.student)}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold text-white bg-[#25D366] hover:bg-[#1ebe5b] cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-4 rounded-2xl text-base font-bold text-white bg-[#25D366] hover:bg-[#1ebe5b] cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4" /> Prévenir le parent sur WhatsApp
               </a>

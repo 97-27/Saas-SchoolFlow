@@ -293,8 +293,13 @@ export function ReportsView({
       {/* 0. Section Imprimable A4 Spécifique (Visible uniquement lors du Ctrl+P ou clic sur Imprimer) */}
       <div className="hidden print:block bg-white text-slate-900 p-6 font-sans space-y-5">
         {/* Entête Officiel */}
-        <div className="border-b-2 border-slate-900 pb-3 flex items-start justify-between">
-          <div>
+        <div className="border-b-2 border-slate-900 pb-3 flex items-center justify-between gap-4">
+          {/* Les deux logos de l'école : emblème du pays (gauche) et logo de l'établissement */}
+          {schoolState.countryEmblemUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={schoolState.countryEmblemUrl} alt="" className="h-16 w-auto object-contain shrink-0" />
+          )}
+          <div className="flex-1 text-center">
             <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 block">
               RÉPUBLIQUE DE CÔTE D&apos;IVOIRE • MINISTÈRE DE L&apos;ÉDUCATION NATIONALE
             </span>
@@ -305,15 +310,14 @@ export function ReportsView({
               {schoolState.shortName || 'Établissement'} • {schoolState.city || 'Non renseigné'} — Contact : {schoolPhonesText(schoolState)}
             </p>
           </div>
-          <div className="text-right">
-            <span className="inline-block px-3 py-1 bg-slate-100 border border-slate-300 font-bold text-xs rounded-lg uppercase">
-              Année Scolaire {schoolState.academicYear}
-            </span>
-            <p className="text-[10px] text-slate-500 mt-1 font-medium">
-              Édité le {formatDate(new Date().toISOString().split('T')[0])}
-            </p>
-          </div>
+          {schoolState.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={schoolState.logoUrl} alt="" className="h-16 w-auto object-contain shrink-0" />
+          )}
         </div>
+        <p className="text-[10px] text-slate-500 text-right font-medium -mt-3">
+          Année scolaire {schoolState.academicYear} • Édité le {formatDate(new Date().toISOString().split('T')[0])}
+        </p>
 
         {/* Titre */}
         <div className="text-center py-2 bg-slate-50 border border-slate-300 rounded-lg">
@@ -325,29 +329,62 @@ export function ReportsView({
           </p>
         </div>
 
-        {/* 4 Indicateurs Clés */}
-        <div className="grid grid-cols-4 gap-2.5">
+        {/* Indicateurs essentiels : scolarité, encaissé, effectif, salaires, dépenses, bénéfice */}
+        <div className="grid grid-cols-3 gap-2.5">
           <div className="border border-slate-300 p-2.5 rounded-lg text-center bg-slate-50">
             <span className="text-[9.5px] font-bold text-slate-500 uppercase block">Effectif Total</span>
             <span className="text-base font-black font-heading text-slate-900 block">{stats.totalStudents} Élèves</span>
             <span className="text-[9.5px] text-slate-500">♀ {stats.girlsCount} • ♂ {stats.boysCount}</span>
           </div>
           <div className="border border-slate-300 p-2.5 rounded-lg text-center bg-slate-50">
-            <span className="text-[9.5px] font-bold text-slate-500 uppercase block">Budget Exigible</span>
+            <span className="text-[9.5px] font-bold text-slate-500 uppercase block">Budget Exigible (scolarité)</span>
             <span className="text-base font-black font-heading text-slate-900 block">{formatFCFA(stats.totalExigible)}</span>
             <span className="text-[9.5px] text-slate-500">Scolarités nettes</span>
           </div>
           <div className="border border-emerald-400 p-2.5 rounded-lg text-center bg-emerald-50/50">
             <span className="text-[9.5px] font-bold text-emerald-800 uppercase block">Total Encaissé</span>
             <span className="text-base font-black font-heading text-emerald-950 block">{formatFCFA(stats.totalCollected)}</span>
-            <span className="text-[9.5px] text-emerald-800 font-bold">Taux : {stats.rate}%</span>
+            <span className="text-[9.5px] text-emerald-800 font-bold">Taux : {stats.rate}% • Reste : {formatFCFA(stats.totalOverdue)}</span>
           </div>
-          <div className="border border-rose-300 p-2.5 rounded-lg text-center bg-rose-50/50">
-            <span className="text-[9.5px] font-bold text-rose-800 uppercase block">Reste à Percevoir</span>
-            <span className="text-base font-black font-heading text-rose-950 block">{formatFCFA(stats.totalOverdue)}</span>
-            <span className="text-[9.5px] text-rose-800">Soldes en attente</span>
+          <div className="border border-blue-300 p-2.5 rounded-lg text-center bg-blue-50/50">
+            <span className="text-[9.5px] font-bold text-blue-800 uppercase block">Salaires versés</span>
+            <span className="text-base font-black font-heading text-blue-950 block">{formatFCFA(bilan.salaries)}</span>
+            <span className="text-[9.5px] text-blue-800">Personnel, à ce jour</span>
+          </div>
+          <div className="border border-amber-300 p-2.5 rounded-lg text-center bg-amber-50/50">
+            <span className="text-[9.5px] font-bold text-amber-800 uppercase block">Autres dépenses</span>
+            <span className="text-base font-black font-heading text-amber-950 block">{formatFCFA(bilan.otherExpenses)}</span>
+            <span className="text-[9.5px] text-amber-800">Électricité, eau, fournitures… (hors salaires)</span>
+          </div>
+          <div className={`border p-2.5 rounded-lg text-center ${bilan.profit >= 0 ? 'border-emerald-500 bg-emerald-50' : 'border-rose-400 bg-rose-50'}`}>
+            <span className="text-[9.5px] font-bold uppercase block">{bilan.profit >= 0 ? 'Bénéfice' : 'Déficit'}</span>
+            <span className="text-base font-black font-heading block">{formatFCFA(Math.abs(bilan.profit))}</span>
+            <span className="text-[9.5px] text-slate-600">Exigible − salaires − dépenses</span>
           </div>
         </div>
+
+        {/* Calcul du bénéfice, ligne par ligne */}
+        <table className="w-full text-left border-collapse border border-slate-300 text-[11px]">
+          <tbody>
+            <tr className="border-b border-slate-200">
+              <td className="p-1.5 border-r border-slate-300 font-bold">Scolarité exigible de tous les élèves</td>
+              <td className="p-1.5 text-right font-mono font-bold">{formatFCFA(bilan.exigibleAll)}</td>
+            </tr>
+            <tr className="border-b border-slate-200">
+              <td className="p-1.5 border-r border-slate-300">− Salaires versés au personnel</td>
+              <td className="p-1.5 text-right font-mono">{formatFCFA(bilan.salaries)}</td>
+            </tr>
+            <tr className="border-b border-slate-200">
+              <td className="p-1.5 border-r border-slate-300">− Autres dépenses (hors salaires)</td>
+              <td className="p-1.5 text-right font-mono">{formatFCFA(bilan.otherExpenses)}</td>
+            </tr>
+            <tr className="bg-slate-100 font-black border-t-2 border-slate-400">
+              <td className="p-1.5 border-r border-slate-300 uppercase">{bilan.profit >= 0 ? 'Bénéfice de l’école' : 'Déficit de l’école'}</td>
+              <td className="p-1.5 text-right font-mono">{formatFCFA(Math.abs(bilan.profit))}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="text-[9px] text-slate-500 -mt-3">Frais d’inscription non comptés : le calcul repose sur la scolarité seulement.</p>
 
         {/* Tableau des Cycles */}
         <div className="space-y-1.5">
@@ -391,8 +428,8 @@ export function ReportsView({
           </table>
         </div>
 
-        {/* Tableau des 5 Tranches */}
-        <div className="space-y-1.5">
+        {/* Ventilation par tranche : visible à l'écran seulement, pas dans le bilan imprimé (non essentiel) */}
+        <div className="hidden">
           <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-800">
             2. Ventilation par Tranche de Versement
           </h3>
