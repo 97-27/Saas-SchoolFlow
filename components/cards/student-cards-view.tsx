@@ -28,7 +28,16 @@ import {
   whatsappNumber,
 } from '@/components/cards/card-design';
 
-type ScanRecord = { at: string; by?: string; notifiedAt?: string; exitAt?: string; exitBy?: string; exitNotifiedAt?: string };
+type ScanRecord = { at: string; by?: string; late?: boolean; notifiedAt?: string; exitAt?: string; exitBy?: string; exitReason?: string; exitNotifiedAt?: string };
+type ScanMode = 'arrivee' | 'retard' | 'sortie';
+/** Motifs de sortie : le parent reçoit un message prêt à l'emploi avec le motif. */
+const EXIT_REASONS: { id: string; label: string; text: string }[] = [
+  { id: 'scolarite', label: 'Scolarité', text: 'renvoyé(e) à la maison pour un problème de scolarité (versement non à jour). Il/elle arrivera dans quelques minutes' },
+  { id: 'retard', label: 'Retard', text: 'renvoyé(e) à la maison à cause de ses retards répétés. Il/elle arrivera dans quelques minutes' },
+  { id: 'comportement', label: 'Comportement', text: 'renvoyé(e) à la maison à cause de son comportement. Il/elle arrivera dans quelques minutes' },
+  { id: 'sante', label: 'Santé', text: 'autorisé(e) à rentrer à la maison pour raison de santé' },
+  { id: 'autre', label: 'Autre', text: 'sorti(e) de l’école' },
+];
 type ScanMap = Record<string, ScanRecord>;
 
 const todayIso = () => {
@@ -627,14 +636,14 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
   const [scans, setScans] = useState<ScanMap>({});
   const [active, setActive] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ student: Student; at: string; already: boolean; kind?: 'arrivee' | 'sortie' } | null>(null);
-  // Arrivée (par défaut) ou sortie : le même scanner enregistre les entrées et les sorties des élèves.
-  const [mode, setMode] = useState<'arrivee' | 'sortie'>('arrivee');
-  const modeRef = useRef<'arrivee' | 'sortie'>('arrivee');
+  const [result, setResult] = useState<{ student: Student; at: string; already: boolean; kind?: 'arrivee' | 'sortie'; late?: boolean; reason?: string } | null>(null);
+  // Arrivée (par défaut), retard ou sortie : le même scanner enregistre les entrées et les sorties.
+  const [mode, setMode] = useState<ScanMode>('arrivee');
+  const modeRef = useRef<ScanMode>('arrivee');
   modeRef.current = mode;
   const [manual, setManual] = useState('');
   const [pending, setPending] = useState<Student | null>(null);
-  const [pendingPresent, setPendingPresent] = useState(false); // par défaut : ABSENT, à cocher présent à la main
+  const [exitReason, setExitReason] = useState('scolarite');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const lastRef = useRef<{ text: string; t: number }>({ text: '', t: 0 });
@@ -671,28 +680,28 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
   };
 
   const register = useCallback(
-    (student: Student) => {
+    (student: Student, late = false) => {
       const fresh = readScans();
       const key = `${todayIso()}_${student.id}`;
       const existing = fresh[key];
       if (existing) {
-        setResult({ student, at: existing.at, already: true });
+        setResult({ student, at: existing.at, already: true, late: !!existing.late });
         return;
       }
-      const rec: ScanRecord = { at: new Date().toISOString(), by: sessionName() };
+      const rec: ScanRecord = { at: new Date().toISOString(), by: sessionName(), ...(late ? { late: true } : {}) };
       const next = { ...fresh, [key]: rec };
       try {
         localStorage.setItem(scansKey, JSON.stringify(next));
       } catch {}
       setScans(next);
-      setResult({ student, at: rec.at, already: false });
+      setResult({ student, at: rec.at, already: false, late });
     },
     [readScans, scansKey]
   );
 
   /** Sortie de l'élève : enregistrée seulement s'il a été scanné à l'arrivée aujourd'hui. */
   const registerExit = useCallback(
-    (student: Student) => {
+    (student: Student, reason = 'autre') => {
       const fresh = readScans();
       const key = `${todayIso()}_${student.id}`;
       const existing = fresh[key];
@@ -703,17 +712,17 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
       }
       if (existing.exitAt) {
         setError('');
-        setResult({ student, at: existing.exitAt, already: true, kind: 'sortie' });
+        setResult({ student, at: existing.exitAt, already: true, kind: 'sortie', reason: existing.exitReason });
         return;
       }
       const exitAt = new Date().toISOString();
-      const next = { ...fresh, [key]: { ...existing, exitAt, exitBy: sessionName() } };
+      const next = { ...fresh, [key]: { ...existing, exitAt, exitBy: sessionName(), exitReason: reason } };
       try {
         localStorage.setItem(scansKey, JSON.stringify(next));
       } catch {}
       setScans(next);
       setError('');
-      setResult({ student, at: exitAt, already: false, kind: 'sortie' });
+      setResult({ student, at: exitAt, already: false, kind: 'sortie', reason });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [readScans, scansKey]
@@ -735,17 +744,12 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
         return;
       }
       setError('');
-      if (modeRef.current === 'sortie') {
-        registerExit(student);
-        return;
-      }
       // On affiche d'abord la fiche de l'élève : rien n'est enregistré tant qu'on n'a pas validé.
       setPending(student);
-      setPendingPresent(false);
       setResult(null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [registerExit]
+    []
   );
 
   const stop = useCallback(() => {
@@ -810,23 +814,21 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
     return students.filter((s) => s.fullName.toLowerCase().includes(q) || (s.studentNumber || '').toLowerCase() === q || (s.matricule || '').toLowerCase() === q).slice(0, 6);
   }, [manual, students]);
 
-  const waArrival = (s: Student, at: string) => {
-    const phone = whatsappNumber(parentPhone(s));
-    const text =
-      `Bonjour ${s.guardianName ? `Cher parent (${s.guardianName})` : 'Cher parent'},\n\n` +
-      `Votre enfant *${s.fullName}* (${s.grade}) est bien arrivé(e) à l'école ce ${frDate(todayIso())} à *${hhmm(at)}*.\n\n` +
-      `Merci pour votre compréhension.\n_${school.name}_${schoolContact(school) ? ` — ${schoolContact(school)}` : ''}`;
-    return phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : '';
+  const greet = (s: Student) => `Bonjour ${s.guardianName ? `Cher parent (${s.guardianName})` : 'Cher parent'},\n\n`;
+  const sign = () => `_${school.name}_${schoolContact(school) ? ` — ${schoolContact(school)}` : ''}`;
+  /** Texte du message au parent pour le résultat affiché (arrivée, retard ou sortie avec motif). */
+  const messageText = (r: NonNullable<typeof result>) => {
+    const s = r.student;
+    if (r.kind === 'sortie') {
+      const why = EXIT_REASONS.find((x) => x.id === r.reason) || EXIT_REASONS[EXIT_REASONS.length - 1];
+      return `${greet(s)}Votre enfant *${s.fullName}* (${s.grade}) a été ${why.text}. Heure de sortie : *${hhmm(r.at)}* ce ${frDate(todayIso())}.\n\n${sign()}`;
+    }
+    return r.late
+      ? `${greet(s)}Votre enfant *${s.fullName}* (${s.grade}) est arrivé(e) *en retard* à l'école ce ${frDate(todayIso())} à *${hhmm(r.at)}*.\n\nMerci de veiller à sa ponctualité.\n${sign()}`
+      : `${greet(s)}Votre enfant *${s.fullName}* (${s.grade}) est bien arrivé(e) à l'école ce ${frDate(todayIso())} à *${hhmm(r.at)}*.\n\n${sign()}`;
   };
-  const waExit = (s: Student, at: string) => {
-    const phone = whatsappNumber(parentPhone(s));
-    const text =
-      `Bonjour ${s.guardianName ? `Cher parent (${s.guardianName})` : 'Cher parent'},\n\n` +
-      `Votre enfant *${s.fullName}* (${s.grade}) est sorti(e) de l'école ce ${frDate(todayIso())} à *${hhmm(at)}*.\n\n` +
-      `_${school.name}_${schoolContact(school) ? ` — ${schoolContact(school)}` : ''}`;
-    return phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : '';
-  };
-  const waResult = result ? (result.kind === 'sortie' ? waExit(result.student, result.at) : waArrival(result.student, result.at)) : '';
+  const waResult = result && whatsappNumber(parentPhone(result.student)) ? `https://wa.me/${whatsappNumber(parentPhone(result.student))}?text=${encodeURIComponent(messageText(result))}` : '';
+  const smsResult = result && whatsappNumber(parentPhone(result.student)) ? `sms:+${whatsappNumber(parentPhone(result.student))}?body=${encodeURIComponent(messageText(result).replace(/[*_]/g, ''))}` : '';
   const waAbsent = (s: Student) => {
     const phone = whatsappNumber(parentPhone(s));
     const text =
@@ -859,10 +861,11 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Arrivée ou sortie">
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Arrivée, retard ou sortie">
           {(
             [
               ['arrivee', 'Arrivée'],
+              ['retard', 'Retard'],
               ['sortie', 'Sortie'],
             ] as const
           ).map(([id, label]) => (
@@ -876,7 +879,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
                 setPending(null);
               }}
               className={`py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
-                mode === id ? (id === 'arrivee' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-indigo-600 text-white border-indigo-600') : 'bg-white text-slate-600 border-slate-200'
+                mode === id ? (id === 'arrivee' ? 'bg-emerald-600 text-white border-emerald-600' : id === 'retard' ? 'bg-amber-500 text-white border-amber-500' : 'bg-indigo-600 text-white border-indigo-600') : 'bg-white text-slate-600 border-slate-200'
               }`}
             >
               {label}
@@ -918,12 +921,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
               type="button"
               onClick={() => {
                 setManual('');
-                if (mode === 'sortie') {
-                  registerExit(s);
-                  return;
-                }
                 setPending(s);
-                setPendingPresent(false);
                 setResult(null);
               }}
               className="w-full text-left px-3 py-2 rounded-xl border border-slate-200 hover:bg-emerald-50 text-xs cursor-pointer"
@@ -936,104 +934,136 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
 
       <div className="space-y-5">
         {pending && (
-          // PLEIN ÉCRAN : la fiche de l'élève scanné occupe tout l'écran du téléphone.
-          <div className="fixed inset-0 z-[140] overflow-y-auto bg-white p-5 sm:px-[20%] sm:py-10 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-28 h-36 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 text-3xl font-extrabold shrink-0">
-                  {pending.avatar ? <img src={pending.avatar} alt="" className="w-full h-full object-cover" /> : (pending.firstName || '?')[0]}
+          // Fenêtre CENTRÉE : fiche de l'élève scanné, petite et lisible sur téléphone.
+          <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/60 p-4">
+            <div className="w-full max-w-sm max-h-[92vh] overflow-y-auto bg-white rounded-3xl shadow-2xl p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-16 h-20 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 text-xl font-extrabold shrink-0">
+                    {pending.avatar ? <img src={pending.avatar} alt="" className="w-full h-full object-cover" /> : (pending.firstName || '?')[0]}
+                  </div>
+                  <div className="min-w-0 text-xs space-y-0.5">
+                    <p className="text-sm font-extrabold text-slate-900 break-words leading-tight">{pending.fullName}</p>
+                    <p className="text-slate-700">Classe : <b>{pending.grade}</b></p>
+                    <p className="text-slate-700">N° <b>{pending.studentNumber || '—'}</b> • Mat. <b>{pending.matricule || '—'}</b></p>
+                    <p className="text-slate-700">{pending.guardianName || '—'} • {parentPhone(pending) || 'aucun numéro'}</p>
+                  </div>
                 </div>
-                <div className="min-w-0 text-sm space-y-1">
-                  <p className="text-xl font-extrabold text-slate-900 break-words leading-tight">{pending.fullName}</p>
-                  <p className="text-slate-700">Classe : <b>{pending.grade}</b></p>
-                  <p className="text-slate-700">N° : <b>{pending.studentNumber || '—'}</b> • Matricule : <b>{pending.matricule || '—'}</b></p>
-                  <p className="text-slate-700">Parent : <b>{pending.guardianName || '—'}</b> • {parentPhone(pending) || 'aucun numéro'}</p>
-                  {mine(pending.id) && <p className="font-bold text-amber-800">Déjà pointé à {hhmm(mine(pending.id)!.at)} aujourd’hui.</p>}
-                </div>
+                <button type="button" onClick={() => setPending(null)} className="p-1.5 rounded-lg text-slate-500 bg-slate-100 hover:bg-slate-200 cursor-pointer" aria-label="Fermer">
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button type="button" onClick={() => setPending(null)} className="p-2.5 rounded-xl text-slate-500 bg-slate-100 hover:bg-slate-200 cursor-pointer" aria-label="Fermer">
-                <X className="w-6 h-6" />
-              </button>
+              {mine(pending.id) && mode !== 'sortie' && <p className="text-[11px] font-bold text-amber-800">Déjà pointé à {hhmm(mine(pending.id)!.at)} aujourd’hui.</p>}
+              {mode === 'sortie' ? (
+                <>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Motif de la sortie</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {EXIT_REASONS.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setExitReason(r.id)}
+                        className={`py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${exitReason === r.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200'}`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      registerExit(pending, exitReason);
+                      setPending(null);
+                    }}
+                    className="w-full py-2.5 rounded-xl text-xs font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
+                  >
+                    Valider la sortie puis prévenir le parent
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    register(pending, mode === 'retard');
+                    setPending(null);
+                  }}
+                  className={`w-full py-2.5 rounded-xl text-xs font-extrabold text-white cursor-pointer ${mode === 'retard' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+                >
+                  {mode === 'retard' ? 'Valider : présent en retard' : 'Présent — valider'}
+                </button>
+              )}
+              <p className="text-[10px] text-slate-400">Carte perdue ? Cherchez l’élève par nom ou matricule, vérifiez sa fiche, puis validez.</p>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => setPendingPresent(false)} className={`py-4 rounded-2xl text-base font-extrabold border-2 cursor-pointer ${!pendingPresent ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'}`}>
-                Absent
-              </button>
-              <button type="button" onClick={() => setPendingPresent(true)} className={`py-4 rounded-2xl text-base font-extrabold border-2 cursor-pointer ${pendingPresent ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}`}>
-                Présent
-              </button>
-            </div>
-            {pendingPresent ? (
-              <button
-                type="button"
-                onClick={() => {
-                  register(pending);
-                  setPending(null);
-                }}
-                className="w-full py-4 rounded-2xl text-base font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-              >
-                Valider la présence puis prévenir le parent
-              </button>
-            ) : waAbsent(pending) ? (
-              <a href={waAbsent(pending)} target="_blank" rel="noopener noreferrer" className="block w-full text-center py-4 rounded-2xl text-base font-extrabold text-white bg-rose-600 hover:bg-rose-700">
-                Envoyer l’absence au parent (WhatsApp)
-              </a>
-            ) : (
-              <p className="text-[11px] text-slate-500">Aucun numéro WhatsApp enregistré pour le parent.</p>
-            )}
-            <p className="text-[10px] text-slate-400">Carte perdue ? Cherchez l’élève par nom ou matricule, vérifiez sa fiche, puis cochez « Présent ».</p>
           </div>
         )}
         {result && (
-          // PLEIN ÉCRAN : résultat du scan (arrivé / déjà scanné) lisible d'un coup d'œil sur téléphone.
-          <div className={`fixed inset-0 z-[140] overflow-y-auto p-5 sm:px-[20%] sm:py-10 space-y-4 ${result.already ? 'bg-amber-50' : 'bg-emerald-50'}`}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-28 h-36 rounded-2xl overflow-hidden bg-white border border-emerald-200 flex items-center justify-center text-3xl text-emerald-700 font-extrabold shrink-0">
-                  {result.student.avatar ? <img src={result.student.avatar} alt="" className="w-full h-full object-cover" /> : (result.student.firstName || '?')[0]}
+          // Fenêtre CENTRÉE : résultat du scan, avec le choix du mode d'envoi au parent.
+          <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/60 p-4">
+            <div className={`w-full max-w-sm max-h-[92vh] overflow-y-auto rounded-3xl shadow-2xl p-4 space-y-3 ${result.already ? 'bg-amber-50' : 'bg-emerald-50'}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-16 h-20 rounded-xl overflow-hidden bg-white border border-emerald-200 flex items-center justify-center text-xl text-emerald-700 font-extrabold shrink-0">
+                    {result.student.avatar ? <img src={result.student.avatar} alt="" className="w-full h-full object-cover" /> : (result.student.firstName || '?')[0]}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold text-slate-900 break-words leading-tight">{result.student.fullName}</p>
+                    <p className="text-xs text-slate-600">{result.student.grade} • {result.student.studentNumber}</p>
+                    <p className={`text-xs font-bold mt-1 flex items-center gap-1 ${result.already ? 'text-amber-800' : 'text-emerald-700'}`}>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      {result.kind === 'sortie'
+                        ? result.already
+                          ? `Sortie déjà enregistrée à ${hhmm(result.at)}`
+                          : `Sorti(e) à ${hhmm(result.at)} • ${(EXIT_REASONS.find((x) => x.id === result.reason) || EXIT_REASONS[4]).label}`
+                        : result.already
+                        ? `Déjà scanné à ${hhmm(result.at)}`
+                        : result.late
+                        ? `Présent(e) en retard à ${hhmm(result.at)}`
+                        : `Présent(e) à ${hhmm(result.at)}`}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-xl font-extrabold text-slate-900 break-words leading-tight">{result.student.fullName}</p>
-                  <p className="text-sm text-slate-600">{result.student.grade} • {result.student.studentNumber}</p>
-                  <p className={`text-base font-bold mt-1 flex items-center gap-1 ${result.already ? 'text-amber-800' : 'text-emerald-700'}`}>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    {result.kind === 'sortie'
-                      ? result.already
-                        ? `Sortie déjà enregistrée à ${hhmm(result.at)}`
-                        : `Sorti(e) à ${hhmm(result.at)}`
-                      : result.already
-                      ? `Déjà scanné à ${hhmm(result.at)}`
-                      : `Arrivé(e) à ${hhmm(result.at)}`}
-                  </p>
-                </div>
+                <button type="button" onClick={() => setResult(null)} className="p-1.5 rounded-lg text-slate-500 bg-white/80 hover:bg-white cursor-pointer" aria-label="Fermer">
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button type="button" onClick={() => setResult(null)} className="p-2.5 rounded-xl text-slate-500 bg-white/80 hover:bg-white cursor-pointer" aria-label="Fermer">
-                <X className="w-6 h-6" />
-              </button>
+              <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs space-y-0.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Parent / tuteur</p>
+                <p className="font-bold text-slate-900">{result.student.guardianName || '—'}</p>
+                <p className="font-mono text-slate-700">{parentPhone(result.student) || 'Aucun numéro enregistré'}</p>
+              </div>
+              {waResult ? (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Prévenir le parent par</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <a
+                      href={waResult}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        if (result.kind !== 'sortie') markNotified(result.student);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-white bg-[#25D366] hover:bg-[#1ebe5b] cursor-pointer"
+                    >
+                      <MessageCircle className="w-4 h-4" /> WhatsApp
+                    </a>
+                    <a
+                      href={smsResult}
+                      onClick={() => {
+                        if (result.kind !== 'sortie') markNotified(result.student);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-700 hover:bg-slate-800 cursor-pointer"
+                    >
+                      SMS
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <p className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-600">Aucun numéro pour ce parent : renseignez-le dans la fiche de l’élève.</p>
+              )}
+              {mine(result.student.id)?.notifiedAt && (
+                <p className="text-[11px] text-emerald-800">Parent averti à {hhmm(mine(result.student.id)!.notifiedAt!)}.</p>
+              )}
             </div>
-            <div className="p-3 rounded-2xl bg-white border border-slate-200 text-xs space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Parent / tuteur</p>
-              <p className="font-bold text-slate-900">{result.student.guardianName || '—'}</p>
-              <p className="font-mono text-slate-700">{parentPhone(result.student) || 'Aucun numéro enregistré'}</p>
-            </div>
-            {waResult ? (
-              <a
-                href={waResult}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => {
-                  if (result.kind !== 'sortie') markNotified(result.student);
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-4 rounded-2xl text-base font-bold text-white bg-[#25D366] hover:bg-[#1ebe5b] cursor-pointer"
-              >
-                <MessageCircle className="w-4 h-4" /> Prévenir le parent sur WhatsApp
-              </a>
-            ) : (
-              <p className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-600">Aucun numéro WhatsApp pour ce parent : renseignez-le dans la fiche de l’élève.</p>
-            )}
-            {mine(result.student.id)?.notifiedAt && (
-              <p className="text-[11px] text-emerald-800">Parent averti à {hhmm(mine(result.student.id)!.notifiedAt!)}.</p>
-            )}
           </div>
         )}
 

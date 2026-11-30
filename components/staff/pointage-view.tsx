@@ -563,7 +563,7 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
                           `Pouvez-vous me donner le code d'absence pour enregistrer mon motif ?${codeNote.trim() ? ` Motif : ${codeNote.trim()}` : ''}`;
                         window.open(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`, '_blank');
                       }
-                      run('request_code', () => post({ action: 'request_code', to: codeTo, note: codeNote }), phone ? 'Demande enregistrée et WhatsApp ouvert.' : 'Demande envoyée à la Direction.').then(
+                      run('request_code', () => post({ action: 'request_code', to: codeTo, note: codeNote }), phone ? 'Demande enregistrée et WhatsApp ouvert.' : 'Demande enregistrée, mais WhatsApp ne peut pas s’ouvrir : aucun numéro n’est renseigné pour ce poste (Administration & Codes). Prévenez la personne directement.').then(
                         (ok) => ok && setCodeNote('')
                       );
                     }}

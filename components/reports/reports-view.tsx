@@ -299,25 +299,25 @@ export function ReportsView({
           {/* Les deux logos de l'école : emblème du pays (gauche) et logo de l'établissement */}
           {schoolState.countryEmblemUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={schoolState.countryEmblemUrl} alt="" className="h-16 w-auto object-contain shrink-0" />
+            <img src={schoolState.countryEmblemUrl} alt="" className="h-14 w-14 object-contain shrink-0" />
           )}
-          <div className="flex-1 text-center">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 block">
+          <div className="flex-1 min-w-0 text-center space-y-1">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block leading-snug">
               RÉPUBLIQUE DE CÔTE D&apos;IVOIRE • MINISTÈRE DE L&apos;ÉDUCATION NATIONALE
             </span>
-            <h1 className="text-xl font-black font-heading uppercase text-slate-950 mt-0.5">
+            <h1 className="text-base font-black font-heading uppercase text-slate-950 leading-tight break-words">
               {schoolState.name}
             </h1>
-            <p className="text-xs text-slate-600 font-medium">
+            <p className="text-[10px] text-slate-600 font-medium leading-snug break-words">
               {schoolState.shortName || 'Établissement'} • {schoolState.city || 'Non renseigné'} — Contact : {schoolPhonesText(schoolState)}
             </p>
           </div>
           {schoolState.logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={schoolState.logoUrl} alt="" className="h-16 w-auto object-contain shrink-0" />
+            <img src={schoolState.logoUrl} alt="" className="h-14 w-14 object-contain shrink-0" />
           )}
         </div>
-        <p className="text-[10px] text-slate-500 text-right font-medium -mt-3">
+        <p className="text-[10px] text-slate-500 text-right font-medium">
           Année scolaire {schoolState.academicYear} • Édité le {formatDate(new Date().toISOString().split('T')[0])}
         </p>
 
