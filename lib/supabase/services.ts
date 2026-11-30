@@ -697,17 +697,20 @@ export async function saveStudentToSupabase(
       // versements restent ceux de la BASE. Un appareil pas à jour ne peut donc plus effacer un
       // versement enregistré entre-temps sur un autre poste en corrigeant simplement un nom.
       let updatePayload: Record<string, any> = payload;
-      const needsDbMeta = opts.identityOnly || Array.isArray(opts.expectedVersements);
+      // Toujours lire la fiche en base : le lieu et la date de naissance déjà enregistrés ne
+      // doivent jamais être effacés par un écran qui ne les connaît pas.
       let dbMeta: any = {};
-      if (needsDbMeta) {
+      let dbBirth: string | null = null;
+      {
         const { data: current, error: readErr } = await supabase
           .from('students')
-          .select('address')
+          .select('address, date_of_birth')
           .eq('id', plan.id)
           .eq('school_id', schoolId)
           .maybeSingle();
         // Base illisible : on n'écrit rien plutôt que de risquer d'effacer des versements.
         if (readErr) return false;
+        dbBirth = (current as any)?.date_of_birth || null;
         const m = String(current?.address || '').match(/\[SF_META:([\s\S]*)\]\s*$/);
         if (m) {
           try {
@@ -747,6 +750,19 @@ export async function saveStudentToSupabase(
           ...identity
         } = payload;
         updatePayload = { ...identity, address: `${cleanAddress} [SF_META:${JSON.stringify(mergedMeta)}]` };
+      }
+      // Lieu et date de naissance déjà en base : jamais remplacés par du vide (ou par la date par défaut).
+      if (!student.placeOfBirth && dbMeta.placeOfBirth) {
+        const mm = String(updatePayload.address || '').match(/^([\s\S]*?) \[SF_META:([\s\S]*)\]\s*$/);
+        if (mm) {
+          try {
+            const meta = { ...JSON.parse(mm[2]), placeOfBirth: dbMeta.placeOfBirth };
+            updatePayload = { ...updatePayload, address: `${mm[1]} [SF_META:${JSON.stringify(meta)}]` };
+          } catch (e) {}
+        }
+      }
+      if ((!student.dateOfBirth || student.dateOfBirth === '2015-05-12') && dbBirth && dbBirth !== '2015-05-12') {
+        updatePayload = { ...updatePayload, date_of_birth: dbBirth };
       }
       const { error: updateErr } = await supabase
         .from('students')

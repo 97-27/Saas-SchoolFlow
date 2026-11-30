@@ -2823,8 +2823,24 @@ export function updateRegisteredStudent(
     // 1. Sauvegarder dans la clé globale (pilote uniquement) et la clé d'école
     const rawStudents = isPilotUpdate ? localStorage.getItem(STUDENTS_STORAGE_KEY) : null;
     const prevStudents: Student[] = rawStudents ? JSON.parse(rawStudents) : [];
+    // Une fiche venue d'un écran qui ne connaît pas la date ou le lieu de naissance (ou qui ne porte
+    // que la date par défaut) ne doit jamais les effacer : on garde ceux déjà enregistrés ici.
+    const keepBirth: Partial<Student> = {};
+    try {
+      const rawKeep = localStorage.getItem(`${STUDENTS_STORAGE_KEY}_${schoolSlug || 'epc-manoi'}`);
+      const known: Student | undefined = (rawKeep ? JSON.parse(rawKeep) : []).find(
+        (s: Student) => s && (s.id === student.id || s.studentNumber === student.studentNumber)
+      );
+      if (known) {
+        if (!student.placeOfBirth && known.placeOfBirth) keepBirth.placeOfBirth = known.placeOfBirth;
+        const isDefault = (d?: string) => !d || d === '2015-05-12';
+        if (isDefault(student.dateOfBirth) && !isDefault(known.dateOfBirth)) keepBirth.dateOfBirth = known.dateOfBirth;
+        if (!student.avatar && known.avatar) keepBirth.avatar = known.avatar;
+      }
+    } catch (e) {}
     const studentWithSlug = {
       ...student,
+      ...keepBirth,
       address: cleanDisplayAddress(student.address),
       schoolSlug: schoolSlug || 'epc-manoi',
       schoolId: schoolSlug || 'epc-manoi',

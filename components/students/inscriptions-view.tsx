@@ -1181,6 +1181,8 @@ export function InscriptionsView({
       gender: finalGender,
       avatar: currentSelectedStudent?.avatar || '',
       dateOfBirth: currentSelectedStudent?.dateOfBirth || '2015-05-12',
+      // Lieu de naissance : sans cette ligne, chaque enregistrement depuis Inscriptions l'effaçait.
+      placeOfBirth: currentSelectedStudent?.placeOfBirth || '',
       guardianName: guardianName.trim() || 'Parent',
       guardianPhone: whatsappPhone.trim(),
       whatsappPhone: whatsappPhone.trim(),
