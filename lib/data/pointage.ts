@@ -130,7 +130,8 @@ export type PointageRecord = {
   roleId?: string;
   arrival?: PointageStamp;
   departure?: PointageStamp;
-  absence?: { reason: string; at: string; by: 'self' | 'direction' };
+  /** authBy : nom de la personne de la Direction qui a authentifié l'absence en remettant le code. */
+  absence?: { reason: string; at: string; by: 'self' | 'direction'; authBy?: string };
 };
 
 /**

@@ -326,7 +326,7 @@ export function VersementsView({ school, schoolSlug }: VersementsViewProps) {
             onClick={() => {
               // Liste imprimée seule (sans menu ni boutons), lignes jamais coupées entre deux pages.
               const el = document.getElementById('versements-print');
-              if (el) void printOnePage(el.outerHTML, { title: 'Suivi des versements', minScale: 0.55 });
+              if (el) void printOnePage(el.outerHTML, { title: 'Suivi des versements', minScale: 0.85, fill: true, maxScale: 1.4 });
               else window.print();
             }}
             disabled={list.length === 0}

@@ -58,7 +58,7 @@ type Payload = {
   /** Numéros WhatsApp de la Direction par poste (fiches de Administration & Codes). */
   contacts: Record<string, { name: string; phone: string }>;
   meName: string;
-  myRequest: { to: string; note?: string; at: string; status: AbsenceRequest['status']; attempts: number } | null;
+  myRequest: { to: string; note?: string; at: string; status: AbsenceRequest['status']; attempts: number; code?: string; grantedBy?: string } | null;
   /** Direction : toutes les demandes du jour, avec le code remis. */
   requests: (AbsenceRequest & { id: string })[];
 };
@@ -320,6 +320,11 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
   const [codeNote, setCodeNote] = useState('');
   const [absenceCode, setAbsenceCode] = useState('');
   const [shownCode, setShownCode] = useState<{ id: string; code: string } | null>(null);
+  // Le code remis par la Direction arrive tout seul dans l'espace de la personne qui l'a demandé.
+  const receivedCode = data?.myRequest?.status === 'granted' ? data.myRequest.code || '' : '';
+  useEffect(() => {
+    if (receivedCode) setAbsenceCode(receivedCode);
+  }, [receivedCode]);
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -588,6 +593,11 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
               {/* Étape 3 : code reçu + motif */}
               {(data.myRequest?.status === 'pending' || data.myRequest?.status === 'granted') && (
                 <div className="space-y-2">
+                  {receivedCode && (
+                    <p className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                      Code reçu de la Direction{data.myRequest?.grantedBy ? ` (${data.myRequest.grantedBy})` : ''} : <span className="font-mono tracking-widest">{receivedCode}</span> — indiquez votre motif puis enregistrez.
+                    </p>
+                  )}
                   <input
                     value={absenceCode}
                     onChange={(e) => setAbsenceCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
@@ -803,6 +813,7 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
                   {rec?.absence?.reason && (
                     <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                       <span className="font-bold">Motif :</span> {rec.absence.reason}
+                      {rec.absence.authBy && <span className="block text-[11px] font-bold text-emerald-700 mt-0.5">✔ Authentifié par la Direction : {rec.absence.authBy}</span>}
                     </p>
                   )}
                   {data.canManage && !rec?.arrival && status !== 'non_travaille' && status !== 'inactif' && (

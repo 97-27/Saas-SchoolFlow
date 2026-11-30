@@ -21,6 +21,9 @@ export type PrintOnePageOptions = {
   landscape?: boolean;
   /** Réduction maximale autorisée (défaut 0,45). Au-delà, le contenu déborde sur une 2e page. */
   minScale?: number;
+  /** Agrandit un contenu court pour qu'il couvre toute la page (jusqu'à maxScale, défaut 1,6). */
+  fill?: boolean;
+  maxScale?: number;
 };
 
 function waitFor(el: HTMLElement | Document, test: () => boolean, timeoutMs: number): Promise<void> {
@@ -94,6 +97,20 @@ ${styles}
       if (h > usableHpx) {
         const scale = Math.max(minScale, Math.floor((usableHpx / h) * 100) / 100);
         (root.style as any).zoom = String(scale);
+      } else if (opts.fill) {
+        // Contenu plus court que la page : on l'agrandit (textes, espaces, logos) pour couvrir la page.
+        // La largeur visible reste celle de la page : la largeur de mise en page est divisée par le zoom.
+        let lo = 1;
+        let hi = opts.maxScale ?? 1.6;
+        for (let i = 0; i < 9; i++) {
+          const mid = (lo + hi) / 2;
+          (root.style as any).zoom = '1';
+          root.style.width = `${widthMm / mid}mm`;
+          if (root.scrollHeight * mid <= usableHpx) lo = mid;
+          else hi = mid;
+        }
+        root.style.width = `${widthMm / lo}mm`;
+        (root.style as any).zoom = String(Math.floor(lo * 100) / 100);
       }
     }
 

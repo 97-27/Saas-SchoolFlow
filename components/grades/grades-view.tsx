@@ -487,6 +487,18 @@ export function GradesView({
       alert('Aucune note saisie : saisissez au moins une note avant de clôturer cette matière.');
       return;
     }
+    // Un élève ne peut pas avoir une moyenne de zéro faute de notes : tous doivent avoir au moins une note.
+    const hasNotes = (e: any) => !!e && (noteValues(e, 'int').length > 0 || noteValues(e, 'dev').length > 0 || String(e?.comp ?? '').trim() !== '');
+    const missing = classStudents.filter((s) => !hasNotes((gradesMap as any)[s.id]));
+    if (missing.length > 0) {
+      alert(
+        `Clôture impossible : ${missing.length} élève(s) n’ont encore aucune note en ${selectedSubject} (${selectedTerm}) :\n` +
+          missing.slice(0, 8).map((s) => `• ${s.fullName}`).join('\n') +
+          (missing.length > 8 ? `\n… et ${missing.length - 8} autre(s)` : '') +
+          '\n\nSaisissez les notes de tous les élèves avant de clôturer.'
+      );
+      return;
+    }
     if (
       !(await askConfirm(
         `Clôturer les notes de ${selectedSubject} (${selectedClass}, ${selectedTerm}) ? Vous ne pourrez plus les modifier ; seule la Direction pourra les rouvrir.`,
@@ -1443,8 +1455,11 @@ export function GradesView({
                   <button
                     key={t}
                     type="button"
+                    // Les trimestres basculent seuls selon les dates des Paramètres : un enseignant ne peut
+                    // pas ouvrir un autre trimestre que le trimestre en cours.
+                    disabled={!canEditGradesConfig && !!currentSchool.currentTerm && t !== currentSchool.currentTerm}
                     onClick={() => setSelectedTerm(t)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                       selectedTerm === t
                         ? 'bg-slate-900 text-white shadow-2xs'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'

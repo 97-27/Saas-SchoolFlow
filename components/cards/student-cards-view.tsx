@@ -8,6 +8,7 @@ import {
   flushPendingPhotos,
   getLiveSchool,
   getLiveStudents,
+  getStudentDocumentRecord,
   getUnsentPhotoIds,
   saveStudentPhoto,
   updateRegisteredStudent,
@@ -29,15 +30,17 @@ import {
 } from '@/components/cards/card-design';
 
 type ScanRecord = { at: string; by?: string; late?: boolean; notifiedAt?: string; exitAt?: string; exitBy?: string; exitReason?: string; exitNotifiedAt?: string };
-type ScanMode = 'arrivee' | 'retard' | 'sortie';
+type ScanMode = 'arrivee' | 'sortie' | 'motif';
 /** Motifs de sortie : le parent reçoit un message prêt à l'emploi avec le motif. */
 const EXIT_REASONS: { id: string; label: string; text: string }[] = [
+  { id: 'fin_classes', label: 'Fin des cours', text: 'sorti(e) de l’école à la fin des cours' },
   { id: 'scolarite', label: 'Scolarité', text: 'renvoyé(e) à la maison pour un problème de scolarité (versement non à jour). Il/elle arrivera dans quelques minutes' },
-  { id: 'retard', label: 'Retard', text: 'renvoyé(e) à la maison à cause de ses retards répétés. Il/elle arrivera dans quelques minutes' },
+  { id: 'malade', label: 'Malade', text: 'autorisé(e) à rentrer à la maison car il/elle est malade' },
+  { id: 'retard', label: 'Retards', text: 'renvoyé(e) à la maison à cause de ses retards répétés. Il/elle arrivera dans quelques minutes' },
   { id: 'comportement', label: 'Comportement', text: 'renvoyé(e) à la maison à cause de son comportement. Il/elle arrivera dans quelques minutes' },
-  { id: 'sante', label: 'Santé', text: 'autorisé(e) à rentrer à la maison pour raison de santé' },
-  { id: 'autre', label: 'Autre', text: 'sorti(e) de l’école' },
+  { id: 'autre', label: 'Autre raison', text: 'sorti(e) de l’école' },
 ];
+const MOTIF_REASONS = EXIT_REASONS.filter((r) => r.id !== 'fin_classes');
 type ScanMap = Record<string, ScanRecord>;
 
 const todayIso = () => {
@@ -644,6 +647,13 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
   const [manual, setManual] = useState('');
   const [pending, setPending] = useState<Student | null>(null);
   const [exitReason, setExitReason] = useState('scolarite');
+  const docsOf = (s: Student) => {
+    try {
+      return getStudentDocumentRecord(s.id, slug);
+    } catch {
+      return null;
+    }
+  };
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const lastRef = useRef<{ text: string; t: number }>({ text: '', t: 0 });
@@ -865,8 +875,8 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
           {(
             [
               ['arrivee', 'Arrivée'],
-              ['retard', 'Retard'],
               ['sortie', 'Sortie'],
+              ['motif', 'Motif'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -879,7 +889,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
                 setPending(null);
               }}
               className={`py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
-                mode === id ? (id === 'arrivee' ? 'bg-emerald-600 text-white border-emerald-600' : id === 'retard' ? 'bg-amber-500 text-white border-amber-500' : 'bg-indigo-600 text-white border-indigo-600') : 'bg-white text-slate-600 border-slate-200'
+                mode === id ? (id === 'arrivee' ? 'bg-emerald-600 text-white border-emerald-600' : id === 'motif' ? 'bg-rose-600 text-white border-rose-600' : 'bg-indigo-600 text-white border-indigo-600') : 'bg-white text-slate-600 border-slate-200'
               }`}
             >
               {label}
@@ -936,29 +946,53 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
         {pending && (
           // Fenêtre CENTRÉE : fiche de l'élève scanné, petite et lisible sur téléphone.
           <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/60 p-4">
-            <div className="w-full max-w-sm max-h-[92vh] overflow-y-auto bg-white rounded-3xl shadow-2xl p-4 space-y-3">
+            <div className="w-full max-w-md max-h-[94vh] overflow-y-auto bg-white rounded-3xl shadow-2xl p-5 space-y-3.5">
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-16 h-20 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 text-xl font-extrabold shrink-0">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-24 h-32 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 text-3xl font-extrabold shrink-0">
                     {pending.avatar ? <img src={pending.avatar} alt="" className="w-full h-full object-cover" /> : (pending.firstName || '?')[0]}
                   </div>
-                  <div className="min-w-0 text-xs space-y-0.5">
-                    <p className="text-sm font-extrabold text-slate-900 break-words leading-tight">{pending.fullName}</p>
+                  <div className="min-w-0 text-sm space-y-1">
+                    <p className="text-lg font-extrabold text-slate-900 break-words leading-tight">{pending.fullName}</p>
                     <p className="text-slate-700">Classe : <b>{pending.grade}</b></p>
                     <p className="text-slate-700">N° <b>{pending.studentNumber || '—'}</b> • Mat. <b>{pending.matricule || '—'}</b></p>
-                    <p className="text-slate-700">{pending.guardianName || '—'} • {parentPhone(pending) || 'aucun numéro'}</p>
+                    <p className="text-slate-700">Parent : <b>{pending.guardianName || '—'}</b></p>
+                    <p className="text-slate-700 font-mono">{parentPhone(pending) || 'aucun numéro'}</p>
                   </div>
                 </div>
-                <button type="button" onClick={() => setPending(null)} className="p-1.5 rounded-lg text-slate-500 bg-slate-100 hover:bg-slate-200 cursor-pointer" aria-label="Fermer">
-                  <X className="w-4 h-4" />
+                <button type="button" onClick={() => setPending(null)} className="p-2 rounded-xl text-slate-500 bg-slate-100 hover:bg-slate-200 cursor-pointer" aria-label="Fermer">
+                  <X className="w-5 h-5" />
                 </button>
               </div>
-              {mine(pending.id) && mode !== 'sortie' && <p className="text-[11px] font-bold text-amber-800">Déjà pointé à {hhmm(mine(pending.id)!.at)} aujourd’hui.</p>}
-              {mode === 'sortie' ? (
+              {(() => {
+                const d = docsOf(pending);
+                const paid = Number((pending as any).paidAmount) || 0;
+                const left = Number((pending as any).balanceRemaining ?? Math.max(0, (Number((pending as any).tuitionAmount) || 0) - paid)) || 0;
+                const chip = (ok: boolean, label: string) => (
+                  <span key={label} className={`px-2 py-1 rounded-lg text-[11px] font-bold border ${ok ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
+                    {ok ? '✔' : '✘'} {label}
+                  </span>
+                );
+                return (
+                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Dossier de l’élève</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {chip(left <= 0, left <= 0 ? 'Scolarité soldée' : `Scolarité : reste ${left.toLocaleString('fr-FR')} F`)}
+                      {d && chip(d.hasBirthCertificate, 'Extrait de naissance')}
+                      {d && chip(d.hasReportCard, 'Bulletin précédent')}
+                      {d && chip(d.hasRegistrationForm, 'Fiche d’inscription')}
+                      {d && d.otherDocs.map((o) => chip(true, o.title))}
+                    </div>
+                    {paid > 0 && <p className="text-[11px] text-slate-500">Déjà versé : {paid.toLocaleString('fr-FR')} F</p>}
+                  </div>
+                );
+              })()}
+              {mine(pending.id) && mode === 'arrivee' && <p className="text-[11px] font-bold text-amber-800">Déjà pointé à {hhmm(mine(pending.id)!.at)} aujourd’hui.</p>}
+              {mode === 'motif' ? (
                 <>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Motif de la sortie</p>
                   <div className="grid grid-cols-2 gap-2">
-                    {EXIT_REASONS.map((r) => (
+                    {MOTIF_REASONS.map((r) => (
                       <button
                         key={r.id}
                         type="button"
@@ -975,22 +1009,45 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
                       registerExit(pending, exitReason);
                       setPending(null);
                     }}
-                    className="w-full py-2.5 rounded-xl text-xs font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
+                    className="w-full py-3 rounded-xl text-sm font-extrabold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer"
                   >
                     Valider la sortie puis prévenir le parent
                   </button>
                 </>
-              ) : (
+              ) : mode === 'sortie' ? (
                 <button
                   type="button"
                   onClick={() => {
-                    register(pending, mode === 'retard');
+                    registerExit(pending, 'fin_classes');
                     setPending(null);
                   }}
-                  className={`w-full py-2.5 rounded-xl text-xs font-extrabold text-white cursor-pointer ${mode === 'retard' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+                  className="w-full py-3 rounded-xl text-sm font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
                 >
-                  {mode === 'retard' ? 'Valider : présent en retard' : 'Présent — valider'}
+                  Valider la sortie (fin des cours) puis prévenir le parent
                 </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      register(pending, false);
+                      setPending(null);
+                    }}
+                    className="py-3.5 rounded-xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                  >
+                    Présent
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      register(pending, true);
+                      setPending(null);
+                    }}
+                    className="py-3.5 rounded-xl text-sm font-extrabold text-white bg-amber-500 hover:bg-amber-600 cursor-pointer"
+                  >
+                    En retard
+                  </button>
+                </div>
               )}
               <p className="text-[10px] text-slate-400">Carte perdue ? Cherchez l’élève par nom ou matricule, vérifiez sa fiche, puis validez.</p>
             </div>
@@ -999,7 +1056,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
         {result && (
           // Fenêtre CENTRÉE : résultat du scan, avec le choix du mode d'envoi au parent.
           <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/60 p-4">
-            <div className={`w-full max-w-sm max-h-[92vh] overflow-y-auto rounded-3xl shadow-2xl p-4 space-y-3 ${result.already ? 'bg-amber-50' : 'bg-emerald-50'}`}>
+            <div className={`w-full max-w-md max-h-[94vh] overflow-y-auto rounded-3xl shadow-2xl p-5 space-y-3.5 ${result.already ? 'bg-amber-50' : 'bg-emerald-50'}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-16 h-20 rounded-xl overflow-hidden bg-white border border-emerald-200 flex items-center justify-center text-xl text-emerald-700 font-extrabold shrink-0">
@@ -1013,7 +1070,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
                       {result.kind === 'sortie'
                         ? result.already
                           ? `Sortie déjà enregistrée à ${hhmm(result.at)}`
-                          : `Sorti(e) à ${hhmm(result.at)} • ${(EXIT_REASONS.find((x) => x.id === result.reason) || EXIT_REASONS[4]).label}`
+                          : `Sorti(e) à ${hhmm(result.at)} • ${(EXIT_REASONS.find((x) => x.id === result.reason) || EXIT_REASONS[EXIT_REASONS.length - 1]).label}`
                         : result.already
                         ? `Déjà scanné à ${hhmm(result.at)}`
                         : result.late

@@ -136,7 +136,7 @@ export function ServiceMonthsTracker({ service, schoolSlug, schoolName }: { serv
               onClick={() => {
                 // Liste imprimée seule (sans menu ni boutons), lignes jamais coupées entre deux pages.
                 const el = document.getElementById(printId);
-                if (el) void printOnePage(el.outerHTML, { title: `${label} — mois non payés`, minScale: 0.55 });
+                if (el) void printOnePage(el.outerHTML, { title: `${label} — mois non payés`, minScale: 0.85, fill: true, maxScale: 1.4 });
                 else window.print();
               }}
               disabled={list.length === 0} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50">

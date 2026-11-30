@@ -1751,7 +1751,7 @@ export function BoardingView({
         <tbody>${rows}</tbody>
       </table>
     </div>`;
-    void printOnePage(html, { title: `Liste internat — ${currentSchool.name}`, minScale: 0.5 });
+    void printOnePage(html, { title: `Liste internat — ${currentSchool.name}`, minScale: 0.85, fill: true, maxScale: 1.4 });
   };
 
   return (

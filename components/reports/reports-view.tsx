@@ -501,7 +501,7 @@ export function ReportsView({
             onClick={() => {
               // Le bilan s'imprime SEUL, sur UNE page A4 : plus de blocs coupés entre deux pages.
               const el = printRef.current;
-              if (el) void printOnePage(el.innerHTML, { title: 'Bilan financier et statistique', minScale: 0.6 });
+              if (el) void printOnePage(el.innerHTML, { title: 'Bilan financier et statistique', minScale: 0.6, fill: true, maxScale: 1.5 });
               else window.print();
             }}
             className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 transition-all shadow-2xs cursor-pointer"

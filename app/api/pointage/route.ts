@@ -146,7 +146,15 @@ async function readRequest(schoolId: string, date: string, staffId: string): Pro
 }
 
 /** Ce que la personne qui a fait la demande a le droit de voir : jamais le code. */
-const publicRequest = (r: AbsenceRequest) => ({ to: r.to, note: r.note, at: r.at, status: r.status, attempts: r.attempts || 0 });
+// Le code remis par la Direction est renvoyé à la personne qui l'a demandé (dans l'application).
+const publicRequest = (r: AbsenceRequest) => ({
+  to: r.to,
+  note: r.note,
+  at: r.at,
+  status: r.status,
+  attempts: r.attempts || 0,
+  ...(r.status === 'granted' ? { code: r.code, grantedBy: r.grantedBy } : {}),
+});
 
 async function readRecord(schoolId: string, date: string, staffId: string): Promise<PointageRecord | null | undefined> {
   const row = await kvGet(schoolId, recordKey(date, staffId));
@@ -536,7 +544,7 @@ export async function POST(request: NextRequest) {
       return jsonError(locked ? 'Trop d’essais : redemandez un code à la Direction.' : `Code incorrect (${5 - attempts} essai(s) restant(s)).`, 403);
     }
     usedRequest = req;
-    rec.absence = { reason, at: new Date().toISOString(), by: 'self' };
+    rec.absence = { reason, at: new Date().toISOString(), by: 'self', ...(req.grantedBy ? { authBy: req.grantedBy } : {}) };
   } else {
     // Position : obligatoire si la Direction a enregistré celle de l'école.
     const lat = Number(body?.lat);

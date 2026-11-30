@@ -134,6 +134,58 @@ export function AttendanceView({
   const [unlockReason, setUnlockReason] = useState<string>('');
   const [unlockTeacherName, setUnlockTeacherName] = useState<string>('');
 
+  // Réouverture d'un appel verrouillé : le Fondateur, le DGA et le Directeur rouvrent directement ;
+  // les autres demandent un code à la Direction (dans l'application), le code revient ici.
+  type UnlockReq = { id: string; scope: string; label: string; name: string; reason: string; at: string; status: string; code?: string; grantedBy?: string };
+  const [unlockMgr, setUnlockMgr] = useState(false);
+  const [unlockReqs, setUnlockReqs] = useState<UnlockReq[]>([]);
+  const [unlockCode, setUnlockCode] = useState('');
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [unlockMsg, setUnlockMsg] = useState('');
+  const unlockCall = async (method: 'GET' | 'POST', payload?: any) => {
+    const res = await fetch('/api/unlock-requests', {
+      method,
+      cache: 'no-store',
+      ...(payload ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : {}),
+    });
+    const j = await res.json().catch(() => null);
+    if (!res.ok || !j?.success) throw new Error(j?.error || 'Action impossible. Réessayez.');
+    return j;
+  };
+  const refreshUnlock = async () => {
+    try {
+      const j = await unlockCall('GET');
+      setUnlockMgr(!!j.manager);
+      setUnlockReqs(j.items || []);
+    } catch {}
+  };
+  useEffect(() => {
+    refreshUnlock();
+    const t = setInterval(refreshUnlock, 8000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const sessionLabel = () => {
+    try {
+      const s = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null');
+      return s?.fullName || s?.name || s?.roleId || '';
+    } catch {
+      return '';
+    }
+  };
+  const myUnlockReq = unlockReqs.find((r) => r.scope === lockKey && (r.status === 'pending' || r.status === 'granted' || r.status === 'locked'));
+  const unlockFeedback = async (fn: () => Promise<void>) => {
+    setUnlockBusy(true);
+    setUnlockMsg('');
+    try {
+      await fn();
+    } catch (e: any) {
+      setUnlockMsg(e?.message || 'Action impossible.');
+    } finally {
+      setUnlockBusy(false);
+    }
+  };
+
   // Map des présences : [slotId_date_studentId] -> { status, reason }. Persistée dans
   // localStorage (clé propre à l'école) : sans cette persistance, "Valider & Verrouiller
   // l'Appel" n'écrivait qu'un simple drapeau de verrouillage, jamais les présences/absences
@@ -487,6 +539,39 @@ export function AttendanceView({
 
   return (
     <div className="space-y-6 pb-12">
+      {/* Direction : demandes de réouverture d'appel envoyées par les enseignants */}
+      {unlockMgr && unlockReqs.filter((r) => r.status !== 'used').length > 0 && (
+        <div className="bg-white p-4 rounded-2xl border border-amber-300 shadow-xs space-y-2">
+          <p className="text-sm font-extrabold text-slate-900 font-heading">Demandes de réouverture d’appel</p>
+          {unlockReqs
+            .filter((r) => r.status !== 'used')
+            .map((r) => (
+              <div key={r.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0 text-xs">
+                  <p className="font-bold text-slate-900">{r.name} — {r.label}</p>
+                  <p className="text-slate-600">« {r.reason} »</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {r.code && <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-mono text-base font-extrabold tracking-[0.25em]">{r.code}</span>}
+                  <button
+                    type="button"
+                    disabled={unlockBusy}
+                    onClick={() =>
+                      unlockFeedback(async () => {
+                        await unlockCall('POST', { action: 'grant', id: r.id, by: sessionLabel(), renew: r.status === 'locked' });
+                        await refreshUnlock();
+                      })
+                    }
+                    className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    {r.status === 'granted' ? 'Code envoyé à l’enseignant' : r.status === 'locked' ? 'Nouveau code' : 'Donner le code'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          {unlockMsg && <p className="text-xs font-semibold text-rose-700">{unlockMsg}</p>}
+        </div>
+      )}
       {/* 1. Header principal */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 print:hidden">
         <div>
@@ -1152,7 +1237,89 @@ export function AttendanceView({
               </button>
             </div>
 
-            <form onSubmit={handleConfirmUnlock} className="space-y-4 text-xs">
+            {!unlockMgr && (
+              <div className="space-y-3 text-xs">
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 leading-relaxed">
+                  Cet appel est validé et verrouillé. Pour le rouvrir, la Direction (Fondateur, DGA ou Directeur) doit vous remettre un code : envoyez-lui votre demande ici.
+                </div>
+                {!myUnlockReq || myUnlockReq.status === 'locked' ? (
+                  <>
+                    <input
+                      type="text"
+                      value={unlockTeacherName}
+                      onChange={(e) => setUnlockTeacherName(e.target.value)}
+                      placeholder="Votre nom"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium"
+                    />
+                    <textarea
+                      rows={3}
+                      value={unlockReason}
+                      onChange={(e) => setUnlockReason(e.target.value)}
+                      placeholder="Motif : ex. un élève présent a été marqué absent par erreur…"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium resize-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={unlockBusy || unlockReason.trim().length < 3 || unlockTeacherName.trim().length < 2}
+                      onClick={() =>
+                        unlockFeedback(async () => {
+                          await unlockCall('POST', {
+                            action: 'request',
+                            scope: lockKey,
+                            label: `${selectedClass} • ${currentSlotObj.label} • ${selectedDate}`,
+                            name: unlockTeacherName,
+                            reason: unlockReason,
+                          });
+                          await refreshUnlock();
+                        })
+                      }
+                      className="w-full px-4 py-2.5 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      {unlockBusy ? 'Envoi…' : 'Envoyer la demande à la Direction'}
+                    </button>
+                  </>
+                ) : myUnlockReq.status === 'pending' ? (
+                  <p className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-semibold">
+                    Demande envoyée. En attente du code de la Direction… (cette fenêtre se met à jour toute seule)
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">
+                      Code remis par la Direction{myUnlockReq.grantedBy ? ` (${myUnlockReq.grantedBy})` : ''} :{' '}
+                      <span className="font-mono tracking-widest text-base">{myUnlockReq.code}</span>
+                    </p>
+                    <input
+                      value={unlockCode || myUnlockReq.code || ''}
+                      onChange={(e) => setUnlockCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      inputMode="numeric"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono tracking-widest"
+                    />
+                    <button
+                      type="button"
+                      disabled={unlockBusy}
+                      onClick={() =>
+                        unlockFeedback(async () => {
+                          await unlockCall('POST', { action: 'redeem', id: myUnlockReq.id, code: unlockCode || myUnlockReq.code });
+                          try {
+                            localStorage.setItem(lockKey, 'false');
+                          } catch {}
+                          setIsSessionLocked(false);
+                          setShowUnlockModal(false);
+                          setUnlockCode('');
+                          setUnlockReason('');
+                          await refreshUnlock();
+                        })
+                      }
+                      className="w-full px-4 py-2.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                    >
+                      Rouvrir l’appel
+                    </button>
+                  </div>
+                )}
+                {unlockMsg && <p className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">{unlockMsg}</p>}
+              </div>
+            )}
+            {unlockMgr && <form onSubmit={handleConfirmUnlock} className="space-y-4 text-xs">
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 leading-relaxed">
                 Par mesure de sécurité administrative et d&apos;intégrité des données, toute modification d&apos;une feuille d&apos;appel déjà clôturée doit être justifiée.
               </div>
@@ -1200,7 +1367,7 @@ export function AttendanceView({
                   Valider la Réouverture
                 </button>
               </div>
-            </form>
+            </form>}
           </div>
         </div>
       )}
