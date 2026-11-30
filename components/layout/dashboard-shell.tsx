@@ -13,6 +13,7 @@ import { RealtimeNotifier } from './realtime-notifier';
 import { FiguresPrivacyHost } from '@/components/ui/masked-figure';
 import { PwaBanners } from './pwa-banners';
 import { SetupReminder } from './setup-reminder';
+import { DeletionReasonHost } from '@/components/students/deletion-reason-host';
 import { BrandLoader } from '@/components/ui/brand-loader';
 import { useSingleTab } from '@/lib/client/single-tab';
 import { AppWindow } from 'lucide-react';
@@ -302,6 +303,9 @@ export function DashboardShell({
             </DataReadyGate>
           </main>
         </div>
+
+        {/* Motif demandé avant toute suppression d'élève (page « Élèves supprimés ») */}
+        <DeletionReasonHost />
 
         {/* Fin de trimestre proche (3 jours) : rappel, une fois par jour et par appareil */}
         {termAlert && (

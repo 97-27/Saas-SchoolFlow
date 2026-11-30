@@ -8,7 +8,7 @@ import { Student, School, Invoice } from '@/lib/data/types';
 import { GenderBadge } from '@/components/ui/badge';
 import { formatFCFA, formatDate } from '@/lib/utils/formatters';
 import { availableClasses, mockStudents } from '@/lib/data/mock-data';
-import { getLiveStudents, getLiveInvoices, getLiveSchool, saveLivePaymentInvoice, DATA_UPDATED_EVENT, updateRegisteredStudent, deleteLiveStudents, broadcastLiveUpdate, saveLiveTransportData, deleteServiceReceipts } from '@/lib/data/live-store';
+import { getLiveStudents, getLiveInvoices, getLiveSchool, saveLivePaymentInvoice, DATA_UPDATED_EVENT, updateRegisteredStudent, deleteLiveStudents, requestDeletionReason, broadcastLiveUpdate, saveLiveTransportData, deleteServiceReceipts } from '@/lib/data/live-store';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
 import { ServicePrintListButton } from '@/components/services/service-print-list';
 import {
@@ -725,6 +725,9 @@ export function TransportView({
   // 2. Supprimer définitivement l'élève et tous ses reçus (si doublon accidentel)
   const handleDeleteEntireTransportStudent = async () => {
     if (!selectedStudentForReceipt) return;
+    // Motif de la suppression demandé AVANT de toucher aux données (annuler = rien n'est supprimé).
+    const reason = await requestDeletionReason([selectedStudentForReceipt.id, selectedStudentForReceipt.studentNumber, selectedStudentForReceipt.matricule].filter(Boolean) as string[], schoolSlug);
+    if (!reason) return;
     setIsDeletingTransport(true);
     try {
       const studentId = selectedStudentForReceipt.id;
@@ -757,7 +760,7 @@ export function TransportView({
       // Supprimer définitivement l'élève et tous ses reçus (confirmé par la base)
       saveLiveTransportData(nextMap, nextPayments, schoolSlug);
       const idsToDelete = [studentId, studentNumber, matricule].filter(Boolean) as string[];
-      const confirmed = await deleteLiveStudents(idsToDelete, schoolSlug);
+      const confirmed = await deleteLiveStudents(idsToDelete, schoolSlug, { reason });
 
       setShowDeleteTransportModal(false);
       setSelectedStudentForReceipt(null);

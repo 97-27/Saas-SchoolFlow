@@ -178,6 +178,7 @@ export function Sidebar({
         { page: 'inscriptions', title: 'Inscriptions', href: `${baseUrl}/inscriptions`, active: pathname.includes('/inscriptions') },
         { page: 'eleves', title: "Vue d'ensemble", href: `${baseUrl}/eleves`, active: pathname.endsWith('/eleves') },
         { page: 'documents', title: 'Documents scolaires', href: `${baseUrl}/documents`, active: pathname.includes('/documents') },
+        { page: 'eleves-supprimes', title: 'Élèves supprimés', href: `${baseUrl}/eleves-supprimes`, active: pathname.includes('/eleves-supprimes') },
       ]),
     },
     {

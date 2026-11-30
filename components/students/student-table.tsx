@@ -34,7 +34,7 @@ import {
   Trash2,
   AlertTriangle,
 } from 'lucide-react';
-import { getLiveStudents, getLiveSchool, updateRegisteredStudent, deleteLiveStudents, syncSchoolDataWithServer, startCrossDeviceSync, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
+import { getLiveStudents, getLiveSchool, updateRegisteredStudent, deleteLiveStudents, requestDeletionReason, syncSchoolDataWithServer, startCrossDeviceSync, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
 
 import { useRouter } from 'next/navigation';
@@ -1440,10 +1440,13 @@ export function StudentTable({
                   // qui pourrait désigner un autre enfant.
                   const targets = studentToDelete;
                   const ids = targets.map((s) => s.id).filter(Boolean) as string[];
+                  // Motif demandé d'abord : annuler laisse tout en place.
+                  const reason = await requestDeletionReason(ids, schoolSlug);
+                  if (!reason) return;
                   setStudents((prev) => prev.filter((s) => !ids.includes(s.id)));
                   setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
                   setStudentToDelete(null);
-                  const confirmed = await deleteLiveStudents(ids, schoolSlug);
+                  const confirmed = await deleteLiveStudents(ids, schoolSlug, { reason });
                   if (confirmed) {
                     setSuccessMessage(
                       targets.length === 1

@@ -26,6 +26,13 @@ import { isLegacyDemoStudent } from '@/lib/data/legacy-ids';
 import { normalizePhone, isStudentTombstoneId, normalizePersonName, studentDisplayName } from '@/lib/data/student-match';
 import { reportClientError } from '@/lib/client/error-report';
 import { syncClassCatalog } from '@/lib/data/school-structure';
+import {
+  askDeletionReason,
+  buildDeletedRecord,
+  saveDeletedRecords,
+  flushDeletedRecords,
+  type DeletionReason,
+} from '@/lib/data/deleted-students';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -736,10 +743,67 @@ export async function deleteServiceReceipts(
   return true;
 }
 
+/** Fiches (et reçus) de cet appareil visées par une suppression, pour le motif et l'historique. */
+function localDeletionTargets(idsToDelete: string[], slug: string): { targets: Student[]; invoices: Invoice[] } {
+  const ids = new Set((idsToDelete || []).filter(Boolean));
+  const read = <T,>(key: string): T[] => {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  const byId = new Map<string, Student>();
+  [...read<Student>(`${STUDENTS_STORAGE_KEY}_${slug}`), ...read<Student>(STUDENTS_STORAGE_KEY)].forEach((s) => {
+    if (s && s.id && ids.has(s.id) && !byId.has(s.id)) byId.set(s.id, s);
+  });
+  const invoices = [...read<Invoice>(`${INVOICES_STORAGE_KEY}_${slug}`), ...read<Invoice>(INVOICES_STORAGE_KEY)];
+  return { targets: Array.from(byId.values()), invoices };
+}
+
+/**
+ * Demande à l'utilisateur POURQUOI il supprime (parents, transfert, impayés…). À appeler avant de
+ * toucher à quoi que ce soit : null = annulé, rien ne doit être supprimé.
+ */
+export async function requestDeletionReason(idsToDelete: string[], schoolSlug?: string): Promise<DeletionReason | null> {
+  if (typeof window === 'undefined') return null;
+  const { targets } = localDeletionTargets(idsToDelete, schoolSlug || 'epc-manoi');
+  const names = targets.map((s) => s.fullName || `${s.lastName || ''} ${s.firstName || ''}`.trim()).filter(Boolean);
+  return askDeletionReason(names.length ? names : ['cet élève']);
+}
+
 /**
  * Supprime un ou plusieurs élèves de manière centralisée et définitive de toutes les pages.
+ * Le motif (donné par l'appelant, sinon demandé ici) et la fiche de l'élève sont gardés dans la
+ * page « Élèves supprimés » avant toute suppression.
  */
-export function deleteLiveStudents(idsToDelete: string[], schoolSlug?: string): Promise<boolean> {
+export async function deleteLiveStudents(
+  idsToDelete: string[],
+  schoolSlug?: string,
+  opts: { reason?: DeletionReason | null } = {}
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !idsToDelete || idsToDelete.length === 0) return false;
+  const slug = schoolSlug || 'epc-manoi';
+  const { targets, invoices } = localDeletionTargets(idsToDelete, slug);
+  if (targets.length > 0) {
+    const reason = opts.reason ?? (await requestDeletionReason(idsToDelete, slug));
+    if (!reason) return false; // annulé : rien n'est supprimé
+    let by = { name: '', role: '' };
+    try {
+      const s = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}');
+      by = { name: s.fullName || s.name || '', role: s.roleId || '' };
+    } catch (e) {}
+    void flushDeletedRecords();
+    await saveDeletedRecords(
+      slug,
+      targets.map((s) => buildDeletedRecord(s, invoices, reason, by))
+    );
+  }
+  return deleteLiveStudentsNow(idsToDelete, schoolSlug);
+}
+
+function deleteLiveStudentsNow(idsToDelete: string[], schoolSlug?: string): Promise<boolean> {
   if (typeof window === 'undefined' || !idsToDelete || idsToDelete.length === 0) return Promise.resolve(false);
 
   const safeIdsToDelete = idsToDelete.filter(Boolean);

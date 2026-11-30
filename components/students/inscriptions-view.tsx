@@ -46,6 +46,7 @@ import {
   getLiveSchool,
   saveRegisteredStudent,
   deleteLiveStudents,
+  requestDeletionReason,
   getDeletedStudentIds,
   DATA_UPDATED_EVENT,
   syncSchoolDataWithServer,
@@ -1306,17 +1307,19 @@ export function InscriptionsView({
   };
 
   // Suppression définitive du reçu et de l'élève sélectionné
-  const handleDeleteCurrentReceipt = () => {
+  const handleDeleteCurrentReceipt = async () => {
     if (!currentSelectedStudent) return;
+    const idsToDelete = [
+      currentSelectedStudent.id,
+      currentSelectedStudent.studentNumber,
+      currentIdStr,
+    ].filter(Boolean) as string[];
+    // Motif demandé d'abord : annuler laisse tout en place.
+    const reason = await requestDeletionReason(idsToDelete, schoolSlug);
+    if (!reason) return;
     setIsDeletingReceipt(true);
     try {
-      const idsToDelete = [
-        currentSelectedStudent.id,
-        currentSelectedStudent.studentNumber,
-        currentIdStr,
-      ].filter(Boolean) as string[];
-
-      deleteLiveStudents(idsToDelete, schoolSlug);
+      void deleteLiveStudents(idsToDelete, schoolSlug, { reason });
 
       const stuName = currentSelectedStudent.fullName || `${currentSelectedStudent.lastName} ${currentSelectedStudent.firstName}`.trim() || currentIdStr;
       setSuccessToast(`✓ Le reçu de ${stuName} (${currentIdStr}) a été supprimé définitivement.`);

@@ -8,7 +8,7 @@ import { Student, School, Invoice } from '@/lib/data/types';
 import { GenderBadge } from '@/components/ui/badge';
 import { formatFCFA, formatDate, splitFullNameNomFirst } from '@/lib/utils/formatters';
 import { availableClasses, mockStudents } from '@/lib/data/mock-data';
-import { getLiveStudents, getLiveInvoices, getLiveSchool, DATA_UPDATED_EVENT, getDeletedStudentIds, broadcastLiveUpdate, saveLivePaymentInvoice, updateRegisteredStudent, deleteLiveStudents, saveLiveBoardingData, deleteServiceReceipts, saveBoardingCapacity, type ServicePaymentMeta } from '@/lib/data/live-store';
+import { getLiveStudents, getLiveInvoices, getLiveSchool, DATA_UPDATED_EVENT, getDeletedStudentIds, broadcastLiveUpdate, saveLivePaymentInvoice, updateRegisteredStudent, deleteLiveStudents, requestDeletionReason, saveLiveBoardingData, deleteServiceReceipts, saveBoardingCapacity, type ServicePaymentMeta } from '@/lib/data/live-store';
 import { resolveBoarders } from '@/lib/data/boarding';
 import { printOnePage } from '@/lib/client/print-one-page';
 import { findStudentByRef, UUID_RE } from '@/lib/data/student-match';
@@ -1042,6 +1042,9 @@ export function BoardingView({
   // Suppression totale et définitive du doublon ou élève de toute la base
   const handleDeleteEntireBoarderStudent = async () => {
     if (!activeBoarder) return;
+    // Motif de la suppression demandé AVANT de toucher aux données (annuler = rien n'est supprimé).
+    const reason = await requestDeletionReason([activeBoarder.student.id, activeBoarder.student.studentNumber, activeBoarder.student.matricule].filter(Boolean) as string[], schoolSlug);
+    if (!reason) return;
     setIsDeletingBoarding(true);
     try {
       const studentId = activeBoarder.student.id;
@@ -1058,7 +1061,7 @@ export function BoardingView({
 
       // Supprimer définitivement l'élève et tous ses reçus (confirmé par la base)
       const idsToDelete = [studentId, studentNumber, matricule].filter(Boolean) as string[];
-      const confirmed = await deleteLiveStudents(idsToDelete, schoolSlug);
+      const confirmed = await deleteLiveStudents(idsToDelete, schoolSlug, { reason });
 
       setShowDeleteBoardingModal(false);
       setActiveBoarderIndex((prev) => Math.max(0, prev - 1));

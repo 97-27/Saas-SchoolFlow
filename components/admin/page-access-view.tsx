@@ -34,6 +34,7 @@ const PAGE_LABELS: Record<string, string> = {
   sante: 'Santé & Suivi médical',
   'notes-diverses': 'Notes diverses',
   corbeille: 'Corbeille & Journal',
+  'eleves-supprimes': 'Élèves supprimés',
   archives: 'Archives des années',
   parametres: 'Paramètres',
   acces: 'Accès par poste (cette page)',

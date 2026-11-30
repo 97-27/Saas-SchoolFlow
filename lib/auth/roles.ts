@@ -71,6 +71,7 @@ export const ALL_PAGES = [
   'sante',
   'notes-diverses',
   'corbeille',
+  'eleves-supprimes',
   'archives',
   'parametres',
   'acces',
@@ -134,9 +135,9 @@ const ROLE_PAGES: Record<string, string[]> = {
   fondateur_adjoint: ALL_PAGES,
   informaticien: ALL_PAGES.filter((p) => !['administration', 'parametres', 'corbeille', 'archives', 'acces'].includes(p)),
   // « pointage » : chaque membre du personnel pointe son arrivée / son départ (page commune).
-  directeur: ['eleves', 'documents', ...PEDAGOGY, 'communication', 'bulletins-parents', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
+  directeur: ['eleves', 'documents', 'eleves-supprimes', ...PEDAGOGY, 'communication', 'bulletins-parents', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   // « archives » : le Comptable n'y entre qu'avec le code des chiffres (vérifié par /api/archives).
-  comptable: ['dashboard', 'inscriptions', 'eleves', ...SERVICES, ...FINANCE, 'reductions', 'salaires', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses', 'archives'],
+  comptable: ['dashboard', 'inscriptions', 'eleves', 'eleves-supprimes', ...SERVICES, ...FINANCE, 'reductions', 'salaires', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses', 'archives'],
   secretaire: ['eleves', 'documents', ...PEDAGOGY, ...SERVICES, 'cartes', 'pointage'],
   assistant_direction: ['eleves', 'documents', 'classes', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   educateur: ['eleves', 'classes', 'presences', 'bulletins', 'distinctions', 'cartes', 'pointage', 'sante', 'notes-diverses'],

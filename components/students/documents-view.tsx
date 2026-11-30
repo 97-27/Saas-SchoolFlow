@@ -9,6 +9,7 @@ import {
   getLiveStudents,
   getLiveSchool,
   deleteLiveStudents,
+  requestDeletionReason,
   DATA_UPDATED_EVENT,
   DOCS_STATUS_KEY,
   StudentDocumentRecord,
@@ -1259,9 +1260,12 @@ export function DocumentsView({
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   const ids = studentToDelete.map((s) => s.id);
-                  deleteLiveStudents(ids, schoolSlug);
+                  // Motif demandé d'abord : annuler laisse tout en place.
+                  const reason = await requestDeletionReason(ids, schoolSlug);
+                  if (!reason) return;
+                  void deleteLiveStudents(ids, schoolSlug, { reason });
                   setSelectedStudentIds((prev) => prev.filter((id) => !ids.includes(id)));
                   setStudentToDelete(null);
                   setUploadSuccessToast(
