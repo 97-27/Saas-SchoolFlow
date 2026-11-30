@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jsonError, requireSession, isStaff } from '@/lib/server/auth';
-import { kvListPrefix, kvPut, kvSchoolId } from '@/lib/supabase/kv';
-import { DELETE_ROLES } from '@/lib/auth/roles';
-import { DELETED_STUDENTS_PREFIX, DELETION_REASONS, type DeletedStudentRecord } from '@/lib/data/deleted-students';
+import { kvGet, kvListPrefix, kvPut, kvSchoolId } from '@/lib/supabase/kv';
+import { DELETE_ROLES, FOUNDER_ROLES } from '@/lib/auth/roles';
+import {
+  DELETED_STUDENTS_PREFIX,
+  DELETION_REASONS,
+  type DeletedService,
+  type DeletedStudentRecord,
+} from '@/lib/data/deleted-students';
 
 export const dynamic = 'force-dynamic';
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -38,17 +43,50 @@ export async function GET(request: NextRequest) {
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const txt = (v: unknown, max: number) => String(v ?? '').slice(0, max);
 
+function cleanService(s: any): DeletedService {
+  return {
+    subscribed: Boolean(s?.subscribed),
+    monthlyRate: num(s?.monthlyRate),
+    discount: num(s?.discount),
+    paidMonths: (Array.isArray(s?.paidMonths) ? s.paidMonths : []).slice(0, 12).map((m: any) => txt(m, 20)),
+    paidAmount: num(s?.paidAmount),
+    dueAmount: num(s?.dueAmount),
+    detail: txt(s?.detail, 120),
+  };
+}
+
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if ('error' in auth) return auth.error;
   const { session, slug } = auth;
-  if (!DELETE_ROLES.includes(session.roleId)) return jsonError('Votre poste ne peut pas supprimer d’élève.', 403);
   let body: any;
   try {
     body = await request.json();
   } catch {
     return jsonError('Requête invalide.', 400);
   }
+
+  // Élèves restaurés (Fondateur et DGA) : la fiche est gardée, marquée « restauré ».
+  if (body?.action === 'restored') {
+    if (!FOUNDER_ROLES.includes(session.roleId)) return jsonError('Seuls le Fondateur et le DGA peuvent restaurer.', 403);
+    const ids: string[] = (Array.isArray(body?.ids) ? body.ids : []).map((x: any) => String(x).replace(/[^a-zA-Z0-9_-]/g, '')).filter(Boolean).slice(0, 200);
+    const sid = await kvSchoolId(slug);
+    if (!sid) return jsonError('Service momentanément indisponible. Réessayez.', 503);
+    let marked = 0;
+    for (const id of ids) {
+      const row = await kvGet(sid, DELETED_STUDENTS_PREFIX + id);
+      if (!row) continue;
+      try {
+        const rec = JSON.parse(row.value) as DeletedStudentRecord;
+        rec.restoredAt = new Date().toISOString();
+        rec.restoredBy = txt(body?.by, 100) || session.roleId;
+        if (await kvPut(sid, DELETED_STUDENTS_PREFIX + id, JSON.stringify(rec), `${session.roleId}|${session.staffId || ''}`)) marked += 1;
+      } catch {}
+    }
+    return NextResponse.json({ success: true, marked }, { headers: NO_STORE });
+  }
+
+  if (!DELETE_ROLES.includes(session.roleId)) return jsonError('Votre poste ne peut pas supprimer d’élève.', 403);
   const records: any[] = Array.isArray(body?.records) ? body.records.slice(0, 200) : [];
   if (records.length === 0) return jsonError('Aucune fiche à enregistrer.', 400);
   const schoolId = await kvSchoolId(slug);
@@ -106,6 +144,18 @@ export async function POST(request: NextRequest) {
           amount: num(v?.amount),
           date: txt(v?.date, 20),
         })),
+      },
+      extraFees: (Array.isArray(raw.extraFees) ? raw.extraFees : []).slice(0, 6).map((x: any) => ({
+        label: txt(x?.label, 60),
+        total: num(x?.total),
+        paid: num(x?.paid),
+        date: txt(x?.date, 20),
+        ...(x?.legacy === 'paid' || x?.legacy === 'unpaid' ? { legacy: x.legacy } : {}),
+      })),
+      services: {
+        internat: cleanService(raw.services?.internat),
+        cantine: cleanService(raw.services?.cantine),
+        transport: cleanService(raw.services?.transport),
       },
       receipts: (Array.isArray(raw.receipts) ? raw.receipts : []).slice(0, 60).map((r: any) => ({
         number: txt(r?.number, 40),

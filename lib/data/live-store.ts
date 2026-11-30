@@ -797,7 +797,7 @@ export async function deleteLiveStudents(
     void flushDeletedRecords();
     await saveDeletedRecords(
       slug,
-      targets.map((s) => buildDeletedRecord(s, invoices, reason, by))
+      targets.map((s) => buildDeletedRecord(s, invoices, reason, by, slug))
     );
   }
   return deleteLiveStudentsNow(idsToDelete, schoolSlug);

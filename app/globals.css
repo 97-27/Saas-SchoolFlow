@@ -209,6 +209,14 @@ h1, h2, h3, h4, h5, h6, .font-heading {
   }
 }
 
+/* Champs volontairement compacts (ex. code et motif d'absence du pointage) : plus petits que les 16 px
+   imposés ci-dessus. */
+@media (max-width: 768px) {
+  .sf-compact-input.sf-compact-input.sf-compact-input.sf-compact-input {
+    font-size: 13px !important;
+  }
+}
+
 /* Téléphones en « mode sombre » : sans cette déclaration, le navigateur (Chrome/Samsung Internet
    « assombrir les pages ») peut rendre le texte tapé en BLANC sur les champs restés clairs → la
    lettre est bien saisie mais reste invisible. L'application est conçue en clair : on le impose,

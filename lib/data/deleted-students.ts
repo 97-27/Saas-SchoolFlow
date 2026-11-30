@@ -39,6 +39,35 @@ export interface DeletedReceipt {
   status?: string;
 }
 
+/** Frais annexes ou tenue : montant total, somme versée, date. paid < 0 = seulement « payé / non payé » connu. */
+export interface DeletedExtraFee {
+  label: string;
+  total: number;
+  paid: number;
+  date: string;
+  /** Anciennes fiches : seul l'état « Payé / Non payé » était noté. */
+  legacy?: 'paid' | 'unpaid';
+}
+
+/** Situation d'un service (internat, cantine, transport) au moment de la suppression. */
+export interface DeletedService {
+  subscribed: boolean;
+  monthlyRate: number;
+  discount: number;
+  paidMonths: string[];
+  /** Montant déjà payé pour ce service (reçus, sinon mois cochés × tarif − remise). */
+  paidAmount: number;
+  /** Total dû sur l'année (9 mois × tarif − remise). */
+  dueAmount: number;
+  detail: string; // pavillon et chambre, régime alimentaire…
+}
+
+export interface DeletedServices {
+  internat: DeletedService;
+  cantine: DeletedService;
+  transport: DeletedService;
+}
+
 export interface DeletedStudentRecord {
   id: string; // identifiant de l'élève supprimé
   deletedAt: string;
@@ -75,18 +104,115 @@ export interface DeletedStudentRecord {
     tuitionStatus: string;
     versements: { n: number; amount: number; date: string }[];
   };
+  /** Frais annexes et tenue scolaire. */
+  extraFees: DeletedExtraFee[];
+  services: DeletedServices;
   receipts: DeletedReceipt[];
+  /** Renseignés quand l'élève a été restauré. */
+  restoredAt?: string;
+  restoredBy?: string;
 }
 
 const num = (v: unknown) => Number(v) || 0;
 const str = (v: unknown, max = 300) => String(v ?? '').slice(0, max);
+
+const SERVICE_MONTHS = 9;
+
+/** Frais annexes et tenue, relus dans les remarques de la fiche (détail, ou ancien « Payé / Non payé »). */
+export function parseExtraFees(notes: string | undefined): DeletedExtraFee[] {
+  const text = String(notes || '');
+  const out: DeletedExtraFee[] = [];
+  const detail = text.split('\n').map((l) => l.trim()).find((l) => l.startsWith('Détail autres frais :'));
+  const grab = (tag: string) => {
+    const m = detail?.match(new RegExp(`${tag}=(\\d+)\\|(\\d+)\\|([0-9-]*)`));
+    return m ? { total: Number(m[1]), paid: Number(m[2]), date: m[3] } : null;
+  };
+  const legacy = text.match(/Frais Annexes \((Payé|Non payé)\).*?Tenue tout cousu \((Payé|Non payé)\)/i);
+  const defs: Array<[string, string, number]> = [['FA', 'Frais annexes', 1], ['TC', 'Tenue scolaire (tout cousu)', 2]];
+  for (const [tag, label, idx] of defs) {
+    const d = grab(tag);
+    if (d && (d.total > 0 || d.paid > 0)) out.push({ label, ...d });
+    else if (legacy) {
+      const paid = /^Payé$/i.test(legacy[idx]);
+      out.push({ label, total: 0, paid: 0, date: '', legacy: paid ? 'paid' : 'unpaid' });
+    }
+  }
+  return out;
+}
+
+const readJson = <T>(key: string, fallback: T): T => {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || 'null');
+    return v ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+/** Internat, cantine et transport de l'élève, lus sur cet appareil AVANT la suppression. */
+export function readServicesSnapshot(student: Student, invoices: Invoice[], slug: string): DeletedServices {
+  const pilot = !slug || slug === 'epc-manoi';
+  const k = (base: string) => (pilot ? base : `${base}_${slug}`);
+  const keys = new Set([student.id, student.studentNumber, student.matricule].filter(Boolean) as string[]);
+  const pick = (map: Record<string, any> | null | undefined) => {
+    for (const key of keys) if (map && map[key] !== undefined) return map[key];
+    return undefined;
+  };
+  const monthsOf = (map: Record<string, any>) => {
+    const m = pick(map) || {};
+    return Object.keys(m).filter((x) => m[x]);
+  };
+  const invPaid = (kind: string) =>
+    (invoices || [])
+      .filter((i) => i && i.studentId === student.id && String(i.feeType || '').toLowerCase().includes(kind))
+      .reduce((s, i) => s + num(i.paidAmount), 0);
+
+  const empty = (): DeletedService => ({ subscribed: false, monthlyRate: 0, discount: 0, paidMonths: [], paidAmount: 0, dueAmount: 0, detail: '' });
+  const build = (kind: string, rate: number, discount: number, months: string[], detail: string, subscribed: boolean): DeletedService => {
+    const computed = Math.max(0, months.length * rate - discount);
+    const fromInvoices = invPaid(kind);
+    return {
+      subscribed,
+      monthlyRate: rate,
+      discount,
+      paidMonths: months,
+      paidAmount: fromInvoices > 0 ? fromInvoices : computed,
+      dueAmount: Math.max(0, rate * SERVICE_MONTHS - discount),
+      detail,
+    };
+  };
+
+  const out: DeletedServices = { internat: empty(), cantine: empty(), transport: empty() };
+  try {
+    const subs: any[] = readJson(k('schoolflow_boarding_subscriptions_v3'), []);
+    const sub = (Array.isArray(subs) ? subs : []).find((b) => b && (keys.has(b.studentId) || (b.matricule && keys.has(b.matricule))));
+    const months = monthsOf(readJson(k('schoolflow_boarding_monthly_payments_v3'), {}));
+    if (sub || student.isBoarding || months.length > 0) {
+      out.internat = build('internat', num(sub?.monthlyRate), 0, months, [sub?.pavilion, sub?.roomNumber].filter(Boolean).join(' · '), true);
+    }
+    const cMap: Record<string, any> = readJson(k('schoolflow_canteen_subscriptions_v3'), {});
+    const cSub = pick(cMap);
+    const cMonths = monthsOf(readJson(k('schoolflow_canteen_monthly_payments_v3'), {}));
+    if (cSub || cMonths.length > 0 || student.isCanteen) {
+      out.cantine = build('cantine', num(cSub?.rate) || 25000, num(cSub?.discount), cMonths, String(cSub?.diet || ''), true);
+    }
+    const tMap: Record<string, any> = readJson(k('schoolflow_transport_subscriptions_v2'), {});
+    const tSub = pick(tMap);
+    const tMonths = monthsOf(readJson(k('schoolflow_transport_monthly_payments_v2'), {}));
+    if (tSub || tMonths.length > 0 || student.isTransport) {
+      out.transport = build('transport', num(tSub?.rate) || 35000, num(tSub?.discount), tMonths, String(tSub?.zone || tSub?.route || ''), true);
+    }
+  } catch {}
+  return out;
+}
 
 /** Photographie d'un élève (et de ses reçus) à garder avant sa suppression. */
 export function buildDeletedRecord(
   student: Student,
   invoices: Invoice[],
   reason: DeletionReason,
-  by: { name: string; role: string }
+  by: { name: string; role: string },
+  slug: string = 'epc-manoi'
 ): DeletedStudentRecord {
   const inst: any = student.installments || {};
   const versements = [1, 2, 3, 4, 5]
@@ -131,6 +257,8 @@ export function buildDeletedRecord(
       tuitionStatus: str(student.tuitionStatus, 20),
       versements,
     },
+    extraFees: parseExtraFees(student.notes),
+    services: readServicesSnapshot(student, invoices, slug),
     receipts: (invoices || [])
       .filter((inv) => inv && inv.studentId === student.id)
       .slice(0, 60)

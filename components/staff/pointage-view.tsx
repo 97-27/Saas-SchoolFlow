@@ -552,7 +552,7 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
                     onChange={(e) => setCodeNote(e.target.value)}
                     maxLength={200}
                     placeholder="Message (facultatif) : ex. je suis souffrant, puis-je avoir un code ?"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white focus:outline-none focus:border-amber-600"
+                    className="sf-compact-input w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white focus:outline-none focus:border-amber-600"
                   />
                   <button
                     type="button"
@@ -594,8 +594,8 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
               {(data.myRequest?.status === 'pending' || data.myRequest?.status === 'granted') && (
                 <div className="space-y-2">
                   {receivedCode && (
-                    <p className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-                      Code reçu de la Direction{data.myRequest?.grantedBy ? ` (${data.myRequest.grantedBy})` : ''} : <span className="font-mono tracking-widest">{receivedCode}</span> — indiquez votre motif puis enregistrez.
+                    <p className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
+                      Code reçu de la Direction{data.myRequest?.grantedBy ? ` (${data.myRequest.grantedBy})` : ''} : <span className="font-mono text-xs font-bold tracking-wider">{receivedCode}</span> — indiquez votre motif puis enregistrez.
                     </p>
                   )}
                   <input
@@ -604,15 +604,15 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
                     inputMode="numeric"
                     autoComplete="off"
                     placeholder="Code remis par la Direction"
-                    className="w-full sm:w-64 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono tracking-widest text-slate-900 bg-white focus:outline-none focus:border-emerald-600"
+                    className="sf-compact-input w-full sm:w-52 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono tracking-wider text-slate-900 bg-white focus:outline-none focus:border-emerald-600"
                   />
                   <textarea
                     value={absenceReason}
                     onChange={(e) => setAbsenceReason(e.target.value)}
-                    rows={3}
+                    rows={2}
                     maxLength={300}
                     placeholder="Motif : ex. malade (certificat médical), décès dans la famille, convocation officielle…"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white focus:outline-none focus:border-emerald-600"
+                    className="sf-compact-input w-full px-3 py-2 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white focus:outline-none focus:border-emerald-600"
                   />
                   <button
                     type="button"
@@ -649,8 +649,8 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
       {data.canManage && data.requests.length > 0 && (
         <div className="bg-white p-4 sm:p-6 rounded-3xl border border-amber-200 shadow-xs space-y-3">
           <div className="flex items-center gap-2">
-            <FileText className="w-5 h-5 text-amber-600" />
-            <h2 className="text-base font-extrabold text-slate-900 font-heading">Demandes de code d’absence</h2>
+            <FileText className="w-4 h-4 text-amber-600" />
+            <h2 className="text-sm font-extrabold text-slate-900 font-heading">Demandes de code d’absence</h2>
             <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
               {data.requests.filter((r) => r.status === 'pending' || r.status === 'locked').length} en attente
             </span>
@@ -664,7 +664,7 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
               return (
                 <div key={r.id} className="p-3 rounded-2xl border border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center gap-2.5 justify-between">
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 break-words">
+                    <p className="text-xs font-bold text-slate-900 break-words">
                       {r.fullName} <span className="text-[11px] font-medium text-slate-500">• {ROLE_LABELS_SHORT[r.roleId] || 'Personnel'}</span>
                     </p>
                     <p className="text-[11px] text-slate-500">
@@ -678,7 +678,7 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
                     ) : (
                       <>
                         {code && (
-                          <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-mono text-lg font-extrabold tracking-[0.3em]">{code}</span>
+                          <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-mono text-sm font-bold tracking-[0.2em]">{code}</span>
                         )}
                         <button
                           type="button"
@@ -693,7 +693,7 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
                               'Code prêt : communiquez-le à la personne.'
                             )
                           }
-                          className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
                         >
                           {r.status === 'granted' ? 'Afficher le code' : r.status === 'locked' ? 'Nouveau code' : 'Donner le code'}
                         </button>
