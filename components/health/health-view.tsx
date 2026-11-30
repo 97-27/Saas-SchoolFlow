@@ -1,4 +1,5 @@
 'use client';
+import { FrenchDateInput } from '@/components/ui/french-date-input';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -581,12 +582,9 @@ export function HealthView({ initialStudents, school, schoolSlug }: HealthViewPr
                     placeholder="Nom du vaccin"
                     className="flex-1 px-3 py-1.5 text-xs rounded-lg bg-slate-50 border border-slate-200"
                   />
-                  <input
-                    type="date"
-                    value={newVaccineDate}
-                    onChange={(e) => setNewVaccineDate(e.target.value)}
-                    className="px-3 py-1.5 text-xs rounded-lg bg-slate-50 border border-slate-200"
-                  />
+                  <div className="w-44">
+                    <FrenchDateInput value={newVaccineDate} onChange={setNewVaccineDate} />
+                  </div>
                   <button
                     type="button"
                     onClick={handleAddVaccine}
@@ -653,13 +651,7 @@ export function HealthView({ initialStudents, school, schoolSlug }: HealthViewPr
               </div>
               <div>
                 <label className="text-[11px] font-bold text-slate-600 block mb-1">Date *</label>
-                <input
-                  required
-                  type="date"
-                  value={incidentDate}
-                  onChange={(e) => setIncidentDate(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200"
-                />
+                <FrenchDateInput value={incidentDate} onChange={setIncidentDate} />
               </div>
               <div>
                 <label className="text-[11px] font-bold text-slate-600 block mb-1">Motif / Description *</label>

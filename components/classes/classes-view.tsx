@@ -1,4 +1,5 @@
 'use client';
+import { FrenchDateInput } from '@/components/ui/french-date-input';
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
@@ -604,18 +605,16 @@ export function ClassesView({
                       {/* Date de Naissance — modifiable directement (clic pour éditer) */}
                       <td className="py-3.5 px-3 text-center font-mono font-bold text-slate-700 whitespace-nowrap">
                         {editingDobId === stu.id ? (
-                          <input
-                            type="date"
-                            autoFocus
-                            value={editingDobValue}
-                            onChange={(e) => setEditingDobValue(e.target.value)}
-                            onBlur={() => saveBirthDate(stu, editingDobValue)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') saveBirthDate(stu, editingDobValue);
-                              if (e.key === 'Escape') setEditingDobId(null);
-                            }}
-                            className="px-2 py-1 rounded-lg border border-emerald-400 bg-white text-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                          />
+                          <span className="inline-flex items-center gap-1 min-w-[150px]">
+                            <FrenchDateInput value={editingDobValue} onChange={(v) => saveBirthDate(stu, v)} />
+                            <button
+                              type="button"
+                              onClick={() => setEditingDobId(null)}
+                              className="px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
+                            >
+                              Annuler
+                            </button>
+                          </span>
                         ) : (
                           <button
                             type="button"

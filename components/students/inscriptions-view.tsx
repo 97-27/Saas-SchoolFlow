@@ -162,7 +162,7 @@ function FeeEditor({ title, fee, legacyPaid, today, onChange }: { title: string;
       <div className="flex items-end gap-2">
         <label className="flex-1 space-y-0.5">
           <span className="text-[10px] font-bold text-slate-500">Date du versement</span>
-          <input type="date" value={fee.date} onChange={(e) => onChange({ date: e.target.value })} className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs" />
+          <FrenchDateInput value={fee.date} onChange={(v) => onChange({ date: v })} />
         </label>
         {fee.total > 0 && !feeSettled(fee) && (
           <button type="button" onClick={() => onChange({ paid: fee.total, date: fee.date || today })} className="px-2 py-1.5 rounded-lg bg-emerald-600 text-white text-[10.5px] font-extrabold">

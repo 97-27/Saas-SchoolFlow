@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Check } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 interface FrenchDateInputProps {
   value: string; // Format 'YYYY-MM-DD' or 'DD/MM/YYYY'
@@ -9,7 +10,7 @@ interface FrenchDateInputProps {
   className?: string;
   disabled?: boolean;
   placeholder?: string;
-  align?: 'left' | 'right' | 'auto';
+  align?: 'left' | 'right' | 'auto'; // conservé pour compatibilité : le calendrier s'ouvre toujours au centre
   showDirectInput?: boolean;
 }
 
@@ -29,6 +30,11 @@ const MONTHS_NAMES_FR = [
 ];
 
 const WEEKDAYS_FR = ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'];
+const MIN_YEAR = 1940;
+const MAX_YEAR = 2100;
+const YEARS = Array.from({ length: MAX_YEAR - MIN_YEAR + 1 }, (_, i) => MIN_YEAR + i);
+
+const pad = (n: number) => String(n).padStart(2, '0');
 
 export function FrenchDateInput({
   value,
@@ -36,267 +42,265 @@ export function FrenchDateInput({
   className = '',
   disabled = false,
   placeholder = 'JJ/MM/AAAA',
-  align = 'auto',
-  showDirectInput = true,
 }: FrenchDateInputProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Parse existing value into year, month, day de manière robuste (ISO, FR slash, FR tiret, horodatage)
+  useEffect(() => setMounted(true), []);
+
+  // Analyse robuste de la valeur (ISO, FR slash, FR tiret, horodatage)
   const parsed = useMemo(() => {
     const now = new Date();
-    let y = now.getFullYear();
-    let m = now.getMonth() + 1;
-    let d = now.getDate();
-
+    const fallback = { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate(), valid: false };
     if (value && typeof value === 'string') {
       const clean = value.trim().split('T')[0];
-      // Format AAAA-MM-JJ ou AAAA/MM/JJ
-      const isoMatch = clean.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
-      if (isoMatch) {
-        const parsedY = parseInt(isoMatch[1], 10);
-        const parsedM = parseInt(isoMatch[2], 10);
-        const parsedD = parseInt(isoMatch[3], 10);
-        if (parsedY >= 1970 && parsedM >= 1 && parsedM <= 12 && parsedD >= 1 && parsedD <= 31) {
-          return { year: parsedY, month: parsedM, day: parsedD };
-        }
+      const iso = clean.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+      if (iso) {
+        const y = parseInt(iso[1], 10);
+        const m = parseInt(iso[2], 10);
+        const d = parseInt(iso[3], 10);
+        if (y >= MIN_YEAR && m >= 1 && m <= 12 && d >= 1 && d <= 31) return { year: y, month: m, day: d, valid: true };
       }
-      // Format JJ/MM/AAAA ou JJ-MM-AAAA
-      const frMatch = clean.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-      if (frMatch) {
-        const parsedD = parseInt(frMatch[1], 10);
-        const parsedM = parseInt(frMatch[2], 10);
-        const parsedY = parseInt(frMatch[3], 10);
-        if (parsedY >= 1970 && parsedM >= 1 && parsedM <= 12 && parsedD >= 1 && parsedD <= 31) {
-          return { year: parsedY, month: parsedM, day: parsedD };
-        }
+      const fr = clean.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+      if (fr) {
+        const d = parseInt(fr[1], 10);
+        const m = parseInt(fr[2], 10);
+        const y = parseInt(fr[3], 10);
+        if (y >= MIN_YEAR && m >= 1 && m <= 12 && d >= 1 && d <= 31) return { year: y, month: m, day: d, valid: true };
       }
     }
-    return { year: y, month: m, day: d };
+    return fallback;
   }, [value]);
 
-  // Formatted display string DD/MM/YYYY
   const displayDateStr = useMemo(() => {
-    if (!value) return '';
-    const dayStr = String(parsed.day).padStart(2, '0');
-    const monthStr = String(parsed.month).padStart(2, '0');
-    return `${dayStr}/${monthStr}/${parsed.year}`;
+    if (!value || !parsed.valid) return '';
+    return `${pad(parsed.day)}/${pad(parsed.month)}/${parsed.year}`;
   }, [value, parsed]);
 
-  // Local text input state for direct keyboard typing
   const [inputText, setInputText] = useState(displayDateStr);
-
   useEffect(() => {
     setInputText(displayDateStr);
   }, [displayDateStr]);
 
-  // View state in calendar (year and month 0-11)
   const [viewYear, setViewYear] = useState<number>(parsed.year);
   const [viewMonth, setViewMonth] = useState<number>(parsed.month - 1);
-
-  // Synchroniser view state quand value change
   useEffect(() => {
     setViewYear(parsed.year);
     setViewMonth(parsed.month - 1);
   }, [parsed.year, parsed.month]);
 
-  // Fermer quand on clique à l'extérieur
+  // Fermeture avec Échap ; la page derrière ne défile pas pendant que le calendrier est ouvert.
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setIsOpen(false);
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
   }, [isOpen]);
 
-  const handlePrevMonth = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (viewMonth === 0) {
-      setViewMonth(11);
-      setViewYear((y) => y - 1);
-    } else {
-      setViewMonth((m) => m - 1);
-    }
+  const shiftMonth = (delta: number) => {
+    const d = new Date(viewYear, viewMonth + delta, 1);
+    if (d.getFullYear() < MIN_YEAR || d.getFullYear() > MAX_YEAR) return;
+    setViewYear(d.getFullYear());
+    setViewMonth(d.getMonth());
   };
 
-  const handleNextMonth = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (viewMonth === 11) {
-      setViewMonth(0);
-      setViewYear((y) => y + 1);
-    } else {
-      setViewMonth((m) => m + 1);
-    }
-  };
-
-  const handleSelectDay = (dayNum: number, targetMonth: number, targetYear: number) => {
-    const formattedMonth = String(targetMonth + 1).padStart(2, '0');
-    const formattedDay = String(dayNum).padStart(2, '0');
-    const isoString = `${targetYear}-${formattedMonth}-${formattedDay}`;
-    onChange(isoString);
+  const commit = (y: number, m: number, d: number) => {
+    onChange(`${y}-${pad(m)}-${pad(d)}`);
     setIsOpen(false);
   };
 
-  const handleSetToday = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const today = new Date();
-    const y = today.getFullYear();
-    const m = String(today.getMonth() + 1).padStart(2, '0');
-    const d = String(today.getDate()).padStart(2, '0');
-    const isoString = `${y}-${m}-${d}`;
-    onChange(isoString);
-    setViewYear(y);
-    setViewMonth(today.getMonth());
-    setIsOpen(false);
+  const handleSetToday = () => {
+    const t = new Date();
+    commit(t.getFullYear(), t.getMonth() + 1, t.getDate());
   };
 
-  // Traitement de la saisie manuelle au clavier (supporte JJ/MM/AAAA ou JJ-MM-AAAA)
+  const tryParseTyped = (raw: string) => {
+    const fr = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (fr) return { d: +fr[1], m: +fr[2], y: +fr[3] };
+    const iso = raw.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+    if (iso) return { y: +iso[1], m: +iso[2], d: +iso[3] };
+    return null;
+  };
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
     setInputText(raw);
-
-    // Format JJ/MM/AAAA ou JJ-MM-AAAA
-    const frMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-    if (frMatch) {
-      const d = parseInt(frMatch[1], 10);
-      const m = parseInt(frMatch[2], 10);
-      const y = parseInt(frMatch[3], 10);
-      if (d >= 1 && d <= 31 && m >= 1 && m <= 12 && y >= 1970 && y <= 2100) {
-        const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        onChange(iso);
-        setViewYear(y);
-        setViewMonth(m - 1);
-      }
-    }
-
-    // Format AAAA-MM-JJ
-    const isoMatch = raw.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
-    if (isoMatch) {
-      const y = parseInt(isoMatch[1], 10);
-      const m = parseInt(isoMatch[2], 10);
-      const d = parseInt(isoMatch[3], 10);
-      if (d >= 1 && d <= 31 && m >= 1 && m <= 12 && y >= 1970 && y <= 2100) {
-        const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        onChange(iso);
-        setViewYear(y);
-        setViewMonth(m - 1);
-      }
+    const p = tryParseTyped(raw);
+    if (p && p.d >= 1 && p.d <= 31 && p.m >= 1 && p.m <= 12 && p.y >= MIN_YEAR && p.y <= MAX_YEAR) {
+      onChange(`${p.y}-${pad(p.m)}-${pad(p.d)}`);
+      setViewYear(p.y);
+      setViewMonth(p.m - 1);
     }
   };
 
   const handleInputBlur = () => {
-    // Si la saisie n'a pas été validée, rétablir la dernière date valide
     if (!inputText.trim()) {
       setInputText(displayDateStr);
       return;
     }
-    const frMatch = inputText.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-    if (frMatch) {
-      const d = parseInt(frMatch[1], 10);
-      const m = parseInt(frMatch[2], 10);
-      const y = parseInt(frMatch[3], 10);
-      if (d >= 1 && d <= 31 && m >= 1 && m <= 12 && y >= 1970 && y <= 2100) {
-        const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        onChange(iso);
-        return;
-      }
+    const p = tryParseTyped(inputText);
+    if (p && p.d >= 1 && p.d <= 31 && p.m >= 1 && p.m <= 12 && p.y >= MIN_YEAR && p.y <= MAX_YEAR) {
+      onChange(`${p.y}-${pad(p.m)}-${pad(p.d)}`);
+      return;
     }
     setInputText(displayDateStr);
   };
 
-  // Calcul de la grille des jours du mois
   const calendarGrid = useMemo(() => {
-    const firstDayOfMonth = new Date(viewYear, viewMonth, 1);
-    let startDayOfWeek = firstDayOfMonth.getDay() - 1;
-    if (startDayOfWeek === -1) startDayOfWeek = 6;
-
-    const daysInCurrentMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const daysInPrevMonth = new Date(viewYear, viewMonth, 0).getDate();
-
-    const cells: Array<{
-      day: number;
-      month: number;
-      year: number;
-      isCurrentMonth: boolean;
-      isSelected: boolean;
-      isToday: boolean;
-    }> = [];
-
+    let start = new Date(viewYear, viewMonth, 1).getDay() - 1;
+    if (start === -1) start = 6;
+    const daysIn = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const daysPrev = new Date(viewYear, viewMonth, 0).getDate();
     const now = new Date();
-    const isNowSameMonth = now.getFullYear() === viewYear && now.getMonth() === viewMonth;
-    const nowDay = now.getDate();
-
-    // Jours du mois précédent
-    for (let i = startDayOfWeek - 1; i >= 0; i--) {
-      const prevDay = daysInPrevMonth - i;
-      const prevMonth = viewMonth === 0 ? 11 : viewMonth - 1;
-      const prevYear = viewMonth === 0 ? viewYear - 1 : viewYear;
+    const cells: Array<{ day: number; month: number; year: number; cur: boolean; sel: boolean; today: boolean }> = [];
+    const mk = (day: number, offset: number, cur: boolean) => {
+      const dt = new Date(viewYear, viewMonth + offset, 1);
       cells.push({
-        day: prevDay,
-        month: prevMonth,
-        year: prevYear,
-        isCurrentMonth: false,
-        isSelected:
-          parsed.year === prevYear &&
-          parsed.month - 1 === prevMonth &&
-          parsed.day === prevDay,
-        isToday: false,
+        day,
+        month: dt.getMonth(),
+        year: dt.getFullYear(),
+        cur,
+        sel: parsed.valid && parsed.year === dt.getFullYear() && parsed.month - 1 === dt.getMonth() && parsed.day === day,
+        today: now.getFullYear() === dt.getFullYear() && now.getMonth() === dt.getMonth() && now.getDate() === day,
       });
-    }
-
-    // Jours du mois courant
-    for (let d = 1; d <= daysInCurrentMonth; d++) {
-      const isSelected =
-        parsed.year === viewYear &&
-        parsed.month - 1 === viewMonth &&
-        parsed.day === d;
-      cells.push({
-        day: d,
-        month: viewMonth,
-        year: viewYear,
-        isCurrentMonth: true,
-        isSelected,
-        isToday: isNowSameMonth && nowDay === d,
-      });
-    }
-
-    // Jours du mois suivant
-    const remaining = (7 - (cells.length % 7)) % 7;
-    for (let n = 1; n <= remaining; n++) {
-      const nextMonth = viewMonth === 11 ? 0 : viewMonth + 1;
-      const nextYear = viewMonth === 11 ? viewYear + 1 : viewYear;
-      cells.push({
-        day: n,
-        month: nextMonth,
-        year: nextYear,
-        isCurrentMonth: false,
-        isSelected:
-          parsed.year === nextYear &&
-          parsed.month - 1 === nextMonth &&
-          parsed.day === n,
-        isToday: false,
-      });
-    }
-
+    };
+    for (let i = start - 1; i >= 0; i--) mk(daysPrev - i, -1, false);
+    for (let d = 1; d <= daysIn; d++) mk(d, 0, true);
+    // Toujours 6 lignes : la fenêtre garde la même hauteur d'un mois à l'autre.
+    let n = 1;
+    while (cells.length < 42) mk(n++, 1, false);
     return cells;
   }, [viewYear, viewMonth, parsed]);
 
-  // Positionnement du popup pour éviter tout rognage
-  const popupAlignmentClass = useMemo(() => {
-    if (align === 'right') return 'right-0 left-auto';
-    if (align === 'left') return 'left-0 right-auto';
-    // auto : aligne à droite sur grand écran pour éviter de déborder d'une colonne de droite
-    return 'right-0 sm:right-0 left-auto';
-  }, [align]);
+  const popup = isOpen && mounted && (
+    <div
+      className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[2px] animate-in fade-in duration-150"
+      onMouseDown={(e) => e.target === e.currentTarget && setIsOpen(false)}
+      onTouchStart={(e) => e.target === e.currentTarget && setIsOpen(false)}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Choisir une date"
+    >
+      <div className="w-full max-w-[22rem] max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 bg-white rounded-3xl shadow-2xl border border-slate-200 text-slate-800 animate-in zoom-in-95 duration-150">
+        {/* Date choisie */}
+        <div className="flex items-start justify-between mb-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Date</p>
+            <p className="text-lg font-extrabold text-slate-900 font-heading leading-tight">
+              {parsed.valid ? `${pad(parsed.day)} ${MONTHS_NAMES_FR[parsed.month - 1]} ${parsed.year}` : 'Aucune date choisie'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsOpen(false)}
+            aria-label="Fermer"
+            className="p-2 -mr-1 -mt-1 rounded-xl text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Mois et année */}
+        <div className="flex items-center gap-1.5 mb-3">
+          <button
+            type="button"
+            onClick={() => shiftMonth(-1)}
+            aria-label="Mois précédent"
+            className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-slate-600 bg-slate-50 hover:bg-slate-100 active:scale-95 transition cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <select
+            value={viewMonth}
+            onChange={(e) => setViewMonth(Number(e.target.value))}
+            aria-label="Mois"
+            className="flex-1 min-w-0 h-10 px-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+          >
+            {MONTHS_NAMES_FR.map((m, i) => (
+              <option key={m} value={i}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <select
+            value={viewYear}
+            onChange={(e) => setViewYear(Number(e.target.value))}
+            aria-label="Année"
+            className="w-[5.5rem] shrink-0 h-10 px-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+          >
+            {YEARS.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => shiftMonth(1)}
+            aria-label="Mois suivant"
+            className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-slate-600 bg-slate-50 hover:bg-slate-100 active:scale-95 transition cursor-pointer"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Jours */}
+        <div className="grid grid-cols-7 gap-1 text-center mb-1">
+          {WEEKDAYS_FR.map((wd) => (
+            <span key={wd} className="text-[11px] font-bold text-slate-400 py-1">
+              {wd}
+            </span>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {calendarGrid.map((c, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => commit(c.year, c.month + 1, c.day)}
+              className={`relative aspect-square min-h-[2.5rem] rounded-xl flex items-center justify-center text-sm transition active:scale-90 cursor-pointer ${
+                c.sel
+                  ? 'bg-emerald-600 text-white font-extrabold shadow-md shadow-emerald-600/30'
+                  : c.cur
+                  ? 'text-slate-800 font-semibold hover:bg-emerald-50 hover:text-emerald-800'
+                  : 'text-slate-300 hover:bg-slate-50'
+              } ${c.today && !c.sel ? 'ring-2 ring-emerald-500/50' : ''}`}
+            >
+              {c.day}
+            </button>
+          ))}
+        </div>
+
+        {/* Raccourcis */}
+        <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleSetToday}
+            className="h-10 rounded-xl text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer"
+          >
+            Aujourd&apos;hui
+          </button>
+          <button
+            type="button"
+            onClick={() => commit(2026, 9, 7)}
+            title="Rentrée scolaire officielle"
+            className="h-10 rounded-xl text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 transition cursor-pointer"
+          >
+            Rentrée 07/09/2026
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
-    <div className={`relative inline-block w-full ${className}`} ref={containerRef}>
-      {/* Champ de saisie direct + bouton d'ouverture de calendrier */}
+    <div className={`relative inline-block w-full ${className}`}>
       <div
         className={`w-full flex items-center justify-between rounded-xl bg-white border border-slate-200 transition-all shadow-2xs ${
           disabled ? 'opacity-50 cursor-not-allowed bg-slate-100' : 'hover:border-emerald-500/70 focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-500'
@@ -305,127 +309,26 @@ export function FrenchDateInput({
         <input
           ref={inputRef}
           type="text"
+          inputMode="numeric"
           disabled={disabled}
           value={inputText}
           onChange={handleInputChange}
           onBlur={handleInputBlur}
           placeholder={placeholder}
-          className="w-full px-3 py-2 text-xs font-mono font-bold text-slate-900 bg-transparent focus:outline-none placeholder:text-slate-400 placeholder:font-normal"
+          className="w-full min-w-0 px-3 py-2 text-xs font-mono font-bold text-slate-900 bg-transparent focus:outline-none placeholder:text-slate-400 placeholder:font-normal"
         />
-
         <button
           type="button"
           disabled={disabled}
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={() => setIsOpen(true)}
           title="Ouvrir le calendrier"
+          aria-label="Ouvrir le calendrier"
           className="p-2 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-r-xl transition-colors cursor-pointer shrink-0"
         >
           <CalendarIcon className="w-4 h-4" />
         </button>
       </div>
-
-      {/* POPUP DU CALENDRIER SÉCURISÉ CONTRE LE ROGNAGE */}
-      {isOpen && (
-        <div
-          className={`absolute ${popupAlignmentClass} mt-1.5 z-50 w-[268px] max-w-[calc(100vw-24px)] p-2.5 bg-white rounded-2xl border border-slate-200 shadow-2xl animate-in fade-in zoom-in-95 duration-150 text-slate-800`}
-        >
-          {/* Header Calendrier: < Mois Année > */}
-          <div className="flex items-center justify-between px-1 mb-2">
-            <button
-              type="button"
-              onClick={handlePrevMonth}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
-              title="Mois précédent"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            <span className="text-xs font-bold text-slate-900 font-heading">
-              {MONTHS_NAMES_FR[viewMonth]} {viewYear}
-            </span>
-
-            <button
-              type="button"
-              onClick={handleNextMonth}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
-              title="Mois suivant"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* En-tête des Jours: Lu Ma Me Je Ve Sa Di */}
-          <div className="grid grid-cols-7 gap-0.5 text-center mb-1">
-            {WEEKDAYS_FR.map((wd) => (
-              <span key={wd} className="text-[10px] font-bold text-slate-400 py-0.5">
-                {wd}
-              </span>
-            ))}
-          </div>
-
-          {/* Grille des Jours */}
-          <div className="grid grid-cols-7 gap-0.5 text-center">
-            {calendarGrid.map((c, idx) => (
-              <div key={idx} className="flex flex-col items-center justify-center p-0">
-                <button
-                  type="button"
-                  onClick={() => handleSelectDay(c.day, c.month, c.year)}
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center text-[11px] transition-all relative cursor-pointer ${
-                    c.isSelected
-                      ? 'bg-slate-900 text-white font-bold shadow-xs scale-105'
-                      : c.isCurrentMonth
-                      ? 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium'
-                      : 'text-slate-300 hover:bg-slate-50 font-normal'
-                  }`}
-                >
-                  {c.day}
-                  {(c.isToday || (c.isSelected && !c.isCurrentMonth)) && (
-                    <span
-                      className={`absolute bottom-0.5 w-1 h-1 rounded-full ${
-                        c.isSelected ? 'bg-emerald-400' : 'bg-emerald-600'
-                      }`}
-                    />
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {/* Raccourcis bas de calendrier */}
-          <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[10.5px]">
-            <button
-              type="button"
-              onClick={handleSetToday}
-              className="px-2 py-0.5 rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-bold transition-colors cursor-pointer"
-            >
-              Aujourd&apos;hui
-            </button>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange('2026-09-07');
-                setViewYear(2026);
-                setViewMonth(8);
-                setIsOpen(false);
-              }}
-              className="px-2 py-0.5 rounded-lg text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold transition-colors cursor-pointer"
-              title="Rentrée scolaire officielle"
-            >
-              07/09/2026
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="px-2 py-0.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-semibold transition-colors cursor-pointer"
-            >
-              Fermer
-            </button>
-          </div>
-        </div>
-      )}
+      {popup ? createPortal(popup, document.body) : null}
     </div>
   );
 }

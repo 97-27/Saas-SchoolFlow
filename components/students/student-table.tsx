@@ -1026,13 +1026,7 @@ export function StudentTable({
                     {formatDate(editPaymentDate)}
                   </span>
                 </label>
-                <input
-                  type="date"
-                  required
-                  value={editPaymentDate}
-                  onChange={(e) => setEditPaymentDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-sans font-semibold text-slate-800 transition-all cursor-pointer"
-                />
+                <FrenchDateInput value={editPaymentDate} onChange={setEditPaymentDate} />
               </div>
 
               {/* Actions */}

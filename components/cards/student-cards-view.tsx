@@ -1,4 +1,5 @@
 'use client';
+import { FrenchDateInput } from '@/components/ui/french-date-input';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CreditCard, Printer, ScanLine, Search, Camera, CameraOff, MessageCircle, CheckCircle2, AlertTriangle, Users, X } from 'lucide-react';
@@ -282,13 +283,13 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
                     <td className="py-2 px-3 font-bold text-slate-900">{s.fullName}</td>
                     <td className="py-2 px-3 text-slate-600">{s.grade}</td>
                     <td className="py-2 px-3">
-                      <input
-                        type="date"
-                        disabled={!canEdit}
-                        defaultValue={hasRealBirthDate(s) ? s.dateOfBirth : ''}
-                        onBlur={(e) => e.target.value && e.target.value !== s.dateOfBirth && saveIdentity(s, { dateOfBirth: e.target.value })}
-                        className="px-2 py-1 rounded-lg border border-slate-300 text-xs disabled:bg-slate-50"
-                      />
+                      <div className="min-w-[150px]">
+                        <FrenchDateInput
+                          disabled={!canEdit}
+                          value={hasRealBirthDate(s) ? s.dateOfBirth || '' : ''}
+                          onChange={(v) => v && v !== s.dateOfBirth && saveIdentity(s, { dateOfBirth: v })}
+                        />
+                      </div>
                     </td>
                     <td className="py-2 px-3">
                       <input
