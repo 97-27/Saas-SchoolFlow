@@ -474,3 +474,48 @@ div[class*="dev-tools-indicator"] {
 
 @media print { .sf-sms-btn { display: none !important; } }
 
+/* Impression des listes et tableaux (pages qui impriment la page elle-même) : texte plus grand,
+   lignes aérées, tableau sur toute la largeur, aucun défilement ni zone coupée, et l'en-tête du
+   tableau répété à chaque page. Les reçus (isolés par .print-receipt-only) ne sont pas touchés. */
+@media print {
+  body:not(.print-receipt-only) main {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+  }
+  body:not(.print-receipt-only) main .overflow-x-auto,
+  body:not(.print-receipt-only) main .overflow-auto,
+  body:not(.print-receipt-only) main .overflow-y-auto,
+  body:not(.print-receipt-only) main [class*='max-h-'] {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  body:not(.print-receipt-only) main table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+  body:not(.print-receipt-only) main table th,
+  body:not(.print-receipt-only) main table td {
+    padding: 6px 8px !important;
+    line-height: 1.45 !important;
+    vertical-align: middle;
+  }
+  body:not(.print-receipt-only) main table thead {
+    display: table-header-group;
+  }
+  body:not(.print-receipt-only) main table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  body:not(.print-receipt-only) main .text-\[9px\],
+  body:not(.print-receipt-only) main .text-\[10px\],
+  body:not(.print-receipt-only) main .text-\[10\.5px\],
+  body:not(.print-receipt-only) main .text-\[11px\] {
+    font-size: 11.5px !important;
+  }
+  body:not(.print-receipt-only) main .text-xs {
+    font-size: 12.5px !important;
+  }
+}
+

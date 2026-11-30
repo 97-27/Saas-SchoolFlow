@@ -880,6 +880,41 @@ export async function batchUpsertStudents(students: Student[], schoolSlug: strin
 
     const toUpdate = payloads.filter((p: any) => p.id);
     const toInsert = payloads.filter((p: any) => !p.id);
+
+    // Lieu et date de naissance déjà en base : une copie ancienne (autre appareil) qui ne les
+    // porte pas ne doit jamais les remplacer par du vide ou par la date par défaut.
+    if (toUpdate.length > 0) {
+      try {
+        const current = new Map<string, { address: string; date_of_birth: string | null }>();
+        const ids = toUpdate.map((p: any) => p.id as string);
+        for (let i = 0; i < ids.length; i += 150) {
+          const { data } = await supabase
+            .from('students')
+            .select('id, address, date_of_birth')
+            .eq('school_id', schoolId)
+            .in('id', ids.slice(i, i + 150));
+          (data || []).forEach((r: any) => current.set(r.id, r));
+        }
+        for (const p of toUpdate as any[]) {
+          const cur = current.get(p.id);
+          if (!cur) continue;
+          const mDb = String(cur.address || '').match(/\[SF_META:([\s\S]*)\]\s*$/);
+          const mIn = String(p.address || '').match(/^([\s\S]*?) \[SF_META:([\s\S]*)\]\s*$/);
+          if (mDb && mIn) {
+            try {
+              const dbM = JSON.parse(mDb[1]);
+              const inM = JSON.parse(mIn[2]);
+              if (!inM.placeOfBirth && dbM.placeOfBirth) {
+                p.address = `${mIn[1]} [SF_META:${JSON.stringify({ ...inM, placeOfBirth: dbM.placeOfBirth })}]`;
+              }
+            } catch (e) {}
+          }
+          if ((!p.date_of_birth || p.date_of_birth === '2015-05-12') && cur.date_of_birth && cur.date_of_birth !== '2015-05-12') {
+            p.date_of_birth = cur.date_of_birth;
+          }
+        }
+      } catch (e) {}
+    }
     let ok = true;
     if (toUpdate.length > 0) {
       const { error } = await supabase.from('students').upsert(toUpdate);
