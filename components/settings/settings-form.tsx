@@ -1,5 +1,6 @@
 'use client';
 import { currentAcademicYear } from '@/lib/data/school-calendar';
+import { DirectionContactsCard } from './direction-contacts-card';
 
 import React, { useState, useEffect } from 'react';
 import { School } from '@/lib/data/types';
@@ -1539,6 +1540,8 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
                     👨‍🏫 <strong>Directeur / Direction des Études :</strong> Signataire des bulletins scolaires et certificats de scolarité.
                   </p>
                 </div>
+
+                <DirectionContactsCard slug={school.slug || 'epc-manoi'} founderName={school.founderName} directorName={school.directorName || school.studiesDirectorName} />
 
                 {/* Digital Stamp Upload avec Visuel d'Exemple Réaliste */}
                 <div className="sm:col-span-2 p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200/60 flex flex-col sm:flex-row items-center gap-4">

@@ -205,6 +205,17 @@ export async function GET(request: NextRequest) {
     if (!POINTAGE_MANAGER_ROLES.includes(s.roleId) || s.status === 'Verrouillé' || !s.phone || contacts[s.roleId]) continue;
     contacts[s.roleId] = { name: s.fullName, phone: s.phone };
   }
+  // Numéros saisis dans Paramètres : prioritaires sur ceux des fiches.
+  try {
+    const row = await kvGet(schoolId, `schoolflow_direction_contacts_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`);
+    const saved = row ? JSON.parse(row.value) : null;
+    for (const r of POINTAGE_MANAGER_ROLES) {
+      const c = saved?.[r];
+      if (c && String(c.phone || '').replace(/\D/g, '').length >= 8) {
+        contacts[r] = { name: String(c.name || contacts[r]?.name || ''), phone: String(c.phone) };
+      }
+    }
+  } catch {}
 
   // Demandes de code d'absence du jour : la Direction voit tout (avec le code), les autres seulement la leur.
   const canManage = POINTAGE_MANAGER_ROLES.includes(session.roleId);

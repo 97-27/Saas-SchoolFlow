@@ -140,7 +140,8 @@ const ROLE_PAGES: Record<string, string[]> = {
   secretaire: ['eleves', 'documents', ...PEDAGOGY, ...SERVICES, 'cartes', 'pointage'],
   assistant_direction: ['eleves', 'documents', 'classes', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   educateur: ['eleves', 'classes', 'presences', 'bulletins', 'distinctions', 'cartes', 'pointage', 'sante', 'notes-diverses'],
-  enseignant: [...PEDAGOGY, 'pointage', 'notes-diverses'],
+  // Enseignant : seulement Présences/Absences et Notes (ni Classes & niveaux, ni Bulletins, ni Tableau d'honneur).
+  enseignant: ['presences', 'notes', 'pointage', 'notes-diverses'],
   // « communication » est la boîte de réception de la Direction : les parents ont leur page.
   parent: ['bulletins-parents', 'messagerie-parent', 'notes-diverses'],
   // Élève : ses notes et bulletins uniquement (même page que les parents, limitée à lui).
