@@ -37,6 +37,7 @@ import {
 import { SchoolFlowLogo } from '@/components/ui/schoolflow-logo';
 import { effectivePages, homePage, type PageOverrides } from '@/lib/auth/roles';
 import { readPageOverrides } from '@/lib/data/page-access';
+import { getTeacherScope, teachesPrimary } from '@/lib/data/teacher-scope';
 
 interface SidebarProps {
   schoolSlug?: string;
@@ -156,7 +157,15 @@ export function Sidebar({
 
   // Menu construit à partir des pages autorisées du poste (lib/auth/roles.ts) : le menu et la
   // protection des pages (proxy.ts) lisent la même liste et ne peuvent plus se contredire.
-  const can = (page: string) => effectivePages(roleId, pageOverrides).includes(page);
+  // « Notes & Bulletins Primaire » : un enseignant sans classe de maternelle / primaire ne la voit pas.
+  const [teachesPrim, setTeachesPrim] = useState(true);
+  useEffect(() => {
+    const upd = () => setTeachesPrim(roleId !== 'enseignant' || teachesPrimary(getTeacherScope(schoolSlug)));
+    upd();
+    window.addEventListener(DATA_UPDATED_EVENT, upd);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, upd);
+  }, [roleId, schoolSlug]);
+  const can = (page: string) => (page === 'primaire' && !teachesPrim ? false : effectivePages(roleId, pageOverrides).includes(page));
   let navItems: any[] = [];
   const communicationGroupItem = {
     key: 'communication',

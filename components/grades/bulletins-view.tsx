@@ -9,6 +9,10 @@ import { defaultSchool } from '@/lib/data/mock-data';
 import { getGradesSubmission } from '@/lib/data/grades-submissions';
 import { isBulletinPublished, setBulletinPublished, addBulletinEvent, currentActor } from '@/lib/data/bulletin-publish';
 import { SecondarySubjectsPanel } from '@/components/grades/subjects-config';
+import { ClassTeamPanel } from '@/components/grades/class-team-panel';
+import { getSubjectsForClass } from '@/components/grades/grades-view';
+import { teacherNamesFor, getTeacherScope, classAllowed } from '@/lib/data/teacher-scope';
+import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
 import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
 import { getLiveStaffUsers,type StaffUser, getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassRankings, getValidatedClassRankings, getGradesPortalStatus, saveGradesPortalStatus, isAveragesOpen, isBulletinValidationOpen, type GradesPortalStatus } from '@/lib/data/live-store';
 import { WindowControl } from '@/components/grades/window-control';
@@ -279,9 +283,6 @@ function OfficialLandscapeBulletin({
               <tr key={sub.name} className="hover:bg-slate-50/80">
                 <td className="py-[3px] px-2.5 font-bold border-r border-slate-100 text-slate-900 leading-tight">
                   {sub.name}
-                  {sub.prof && sub.prof !== '—' && (
-                    <span className="block text-[9px] font-semibold text-slate-500 not-italic">Prof. {sub.prof}</span>
-                  )}
                 </td>
                 <td className="py-[3px] px-2 text-center font-bold border-r border-slate-100 text-slate-800">
                   {sub.coef}
@@ -292,8 +293,11 @@ function OfficialLandscapeBulletin({
                 <td className="py-[3px] px-2.5 text-center font-mono font-bold border-r border-slate-100 text-xs text-slate-800">
                   {sub.totalPoints}
                 </td>
-                <td className="py-[3px] px-2.5 text-[10px] text-slate-600 italic leading-tight">
-                  {sub.appreciation}
+                <td className="py-[3px] px-2.5 text-[10px] text-slate-600 leading-tight">
+                  {sub.prof && sub.prof !== '—' ? (
+                    <span className="block text-[9px] font-extrabold text-slate-800 not-italic">Prof. {sub.prof}</span>
+                  ) : null}
+                  <span className="block italic">{sub.appreciation}</span>
                 </td>
               </tr>
             ))}
@@ -447,9 +451,17 @@ export function BulletinsView({
   const modalBulletinRef = useRef<HTMLDivElement>(null);
   const imgElementRef = useRef<HTMLImageElement>(null);
 
+  // Classes du secondaire de l'école (sections, séries, classes ajoutées) ; un enseignant n'a que les siennes.
   const availableClassesForCycle = useMemo(() => {
-    return ['6ème', '5ème', '4ème', '3ème', '2nde A', '2nde C', '1ère A', '1ère D', 'Tle A', 'Tle D'];
-  }, []);
+    refreshExtraClasses(schoolSlug);
+    const scope = getTeacherScope(schoolSlug);
+    return classesOfCycle(currentSchool, 'secondaire').filter((c) => classAllowed(scope, c));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentSchool, schoolSlug]);
+  useEffect(() => {
+    if (availableClassesForCycle.length > 0 && !availableClassesForCycle.includes(selectedClass)) setSelectedClass(availableClassesForCycle[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availableClassesForCycle]);
 
   // Synchroniser la classe sélectionnée
   const handleCycleChange = (cycle: 'college') => {
@@ -468,22 +480,14 @@ export function BulletinsView({
   }, [schoolSlug]);
 
   const subjectsList = useMemo(() => {
-    const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const splitList = (s?: string) => String(s || '').split(/[,;/\n]+/).map((x) => norm(x)).filter((x) => x.length >= 3);
-    const gradeNorm = norm(selectedClass);
-    return getBulletinSubjectsForClass(selectedClass).map((sub) => {
-      const subN = norm(sub.name);
-      const names = teachers
-        .filter((t) => {
-          const subjOk = splitList(t.subjectOrGrade).some((x) => subN.includes(x) || x.includes(subN.split(' ')[0]));
-          const cls = norm(t.assignedClasses || '');
-          const classOk = !cls || cls.includes('toutes') || cls.includes('tous') || cls.includes(gradeNorm) || splitList(t.assignedClasses).some((c) => gradeNorm.startsWith(c));
-          return subjOk && classOk;
-        })
-        .map((t) => t.fullName);
-      return { ...sub, prof: names.length ? names.join(' / ') : '—' };
+    // Matières, coefficients et professeurs : liste de la page Notes (matières personnalisables par la Direction),
+    // professeur = celui qui tient la matière dans cette classe (fiches Administration & Codes) ; Conduite = professeur principal.
+    return getSubjectsForClass(selectedClass).map((sub) => {
+      const prof = teacherNamesFor(schoolSlug, selectedClass, sub.name);
+      return { name: sub.name, coef: sub.coeff, prof: prof || '—' };
     });
-  }, [selectedClass, teachers]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedClass, teachers, schoolSlug]);
 
   // Calcul des moyennes réelles à partir des notes saisies dans le module Pédagogie
   const studentsWithGrades = useMemo(() => {
@@ -1044,6 +1048,7 @@ export function BulletinsView({
       {canDirect && (
         <div className="space-y-3 print:hidden">
           <SecondarySubjectsPanel schoolSlug={schoolSlug} />
+          <ClassTeamPanel schoolSlug={schoolSlug} school={currentSchool} />
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5">
             <div className="min-w-0">
               <p className="text-xs font-extrabold text-slate-900">Les enseignants peuvent consulter les bulletins</p>

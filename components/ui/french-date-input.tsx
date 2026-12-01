@@ -36,6 +36,12 @@ const YEARS = Array.from({ length: MAX_YEAR - MIN_YEAR + 1 }, (_, i) => MIN_YEAR
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** Jour réellement existant ce mois-là (avril = 30 jours, février = 28/29 selon l'année bissextile). */
+function validYMD(y: number, m: number, d: number): boolean {
+  if (!(m >= 1 && m <= 12 && d >= 1)) return false;
+  return d <= new Date(y, m, 0).getDate();
+}
+
 export function FrenchDateInput({
   value,
   onChange,
@@ -60,14 +66,14 @@ export function FrenchDateInput({
         const y = parseInt(iso[1], 10);
         const m = parseInt(iso[2], 10);
         const d = parseInt(iso[3], 10);
-        if (y >= MIN_YEAR && m >= 1 && m <= 12 && d >= 1 && d <= 31) return { year: y, month: m, day: d, valid: true };
+        if (y >= MIN_YEAR && validYMD(y, m, d)) return { year: y, month: m, day: d, valid: true };
       }
       const fr = clean.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
       if (fr) {
         const d = parseInt(fr[1], 10);
         const m = parseInt(fr[2], 10);
         const y = parseInt(fr[3], 10);
-        if (y >= MIN_YEAR && m >= 1 && m <= 12 && d >= 1 && d <= 31) return { year: y, month: m, day: d, valid: true };
+        if (y >= MIN_YEAR && validYMD(y, m, d)) return { year: y, month: m, day: d, valid: true };
       }
     }
     return fallback;
@@ -132,7 +138,7 @@ export function FrenchDateInput({
     const raw = e.target.value;
     setInputText(raw);
     const p = tryParseTyped(raw);
-    if (p && p.d >= 1 && p.d <= 31 && p.m >= 1 && p.m <= 12 && p.y >= MIN_YEAR && p.y <= MAX_YEAR) {
+    if (p && validYMD(p.y, p.m, p.d) && p.y >= MIN_YEAR && p.y <= MAX_YEAR) {
       onChange(`${p.y}-${pad(p.m)}-${pad(p.d)}`);
       setViewYear(p.y);
       setViewMonth(p.m - 1);
@@ -145,7 +151,7 @@ export function FrenchDateInput({
       return;
     }
     const p = tryParseTyped(inputText);
-    if (p && p.d >= 1 && p.d <= 31 && p.m >= 1 && p.m <= 12 && p.y >= MIN_YEAR && p.y <= MAX_YEAR) {
+    if (p && validYMD(p.y, p.m, p.d) && p.y >= MIN_YEAR && p.y <= MAX_YEAR) {
       onChange(`${p.y}-${pad(p.m)}-${pad(p.d)}`);
       return;
     }

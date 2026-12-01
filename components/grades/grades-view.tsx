@@ -18,6 +18,8 @@ import {
 } from '@/lib/data/live-store';
 import { GenderBadge } from '@/components/ui/badge';
 import { secondaryOverrideFor } from '@/lib/data/curriculum';
+import { getTeacherScope, classAllowed, subjectAllowed, isConduite, isMainTeacherOf } from '@/lib/data/teacher-scope';
+import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
 import { getGradesSubmission, setGradesSubmission, type GradesSubmission } from '@/lib/data/grades-submissions';
 import {
   getGradesConfig,
@@ -380,13 +382,25 @@ export function GradesView({
   }, [initialStudents, schoolSlug, school]);
 
   // Config des cycles
+  const [scopeTick, setScopeTick] = useState(0);
+  useEffect(() => {
+    const on = () => {
+      refreshExtraClasses(schoolSlug);
+      setScopeTick((t) => t + 1);
+    };
+    on();
+    window.addEventListener(DATA_UPDATED_EVENT, on);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, on);
+  }, [schoolSlug]);
+  // Un enseignant ne voit que ses classes, ses matières ; la Conduite revient au professeur principal.
+  const teacherScope = useMemo(() => getTeacherScope(schoolSlug), [schoolSlug, scopeTick]);
   const cyclesConfig = useMemo(() => {
     return {
       secondaire: {
         label: 'Secondaire (6ème à Terminale)',
         sub: 'Saisie & gestion des notes trimestrielles',
         icon: GraduationCap,
-        classes: ['6ème', '5ème', '4ème', '3ème', '2nde A', '2nde C', '1ère A', '1ère D', 'Tle A', 'Tle D'],
+        classes: classesOfCycle(currentSchool, 'secondaire').filter((c) => classAllowed(teacherScope, c)),
       },
       pedagogie: {
         label: 'Pédagogie & Fiches de Cours',
@@ -395,11 +409,16 @@ export function GradesView({
         classes: ['6ème', '5ème', '4ème', '3ème', '2nde A', '1ère D', 'Tle D'],
       },
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentSchool, teacherScope, scopeTick]);
 
   const currentSubjects = useMemo(() => {
-    return getSubjectsForClass(selectedClass);
-  }, [selectedClass]);
+    const all = getSubjectsForClass(selectedClass);
+    if (!teacherScope) return all;
+    const main = isMainTeacherOf(teacherScope, schoolSlug, selectedClass);
+    return all.filter((sub) => (isConduite(sub.name) ? main : subjectAllowed(teacherScope, sub.name)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedClass, teacherScope, scopeTick]);
 
   // Si la matière sélectionnée n'est pas dans la liste de la classe, sélectionner la 1ère
   useEffect(() => {
@@ -409,6 +428,14 @@ export function GradesView({
       setSelectedSubject(currentSubjects[0].name);
     }
   }, [selectedClass, currentSubjects, selectedSubject, activeTab]);
+
+  // La classe choisie reste toujours parmi celles autorisées (enseignant : seulement les siennes).
+  useEffect(() => {
+    if (activeTab === 'pedagogie') return;
+    const list = cyclesConfig.secondaire.classes;
+    if (list.length > 0 && !list.includes(selectedClass)) setSelectedClass(list[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cyclesConfig, selectedClass, activeTab]);
 
   const handleTabChange = (tab: 'secondaire' | 'pedagogie') => {
     setActiveTab(tab);
@@ -1439,6 +1466,11 @@ export function GradesView({
               <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-2">
                 2. Matière / Discipline :
               </span>
+              {teacherScope && currentSubjects.length === 0 && (
+                <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 mb-2">
+                  Aucune de vos matières n’est enseignée dans {selectedClass}. Vos matières et vos classes sont celles que la Direction a enregistrées dans « Administration & Codes ».
+                </p>
+              )}
               <div className="flex items-center gap-2 flex-wrap">
                 {currentSubjects.map((sub) => {
                   const isSelected = selectedSubject === sub.name;

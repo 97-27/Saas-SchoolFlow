@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { clientIp, isLoginBlocked, recordLoginFailure, clearLoginFailures, jsonError } from '@/lib/server/auth';
 import {
   PLATFORM_COOKIE,
-  checkPlatformCode,
+  verifyPlatformCode,
+  platformCodeAvailable,
   createPlatformToken,
   platformCodeConfigured,
   platformCookieOptions,
@@ -11,7 +12,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
-  if (!platformCodeConfigured()) {
+  if (!(await platformCodeAvailable())) {
     return jsonError(
       'L’espace plateforme n’est pas encore activé : définissez la variable PLATFORM_ADMIN_CODE (8 caractères minimum) dans l’hébergement, puis redéployez.',
       503
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
     body = await request.json();
   } catch (e) {}
 
-  if (!checkPlatformCode(String(body?.code || ''))) {
+  if (!(await verifyPlatformCode(String(body?.code || '')))) {
     recordLoginFailure(key);
     await new Promise((r) => setTimeout(r, 500));
     return jsonError('Code incorrect.', 403);

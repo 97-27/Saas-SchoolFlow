@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { createSessionToken, verifySessionToken } from './session';
+import { readPlatformOwnerSecret } from '@/lib/supabase/services';
 
 /**
  * Espace plateforme (propriétaire de SchoolFlow). Accès protégé par un code secret défini dans la
@@ -44,4 +45,36 @@ export function platformCookieOptions(maxAge: number = PLATFORM_MAX_AGE) {
     path: '/',
     maxAge,
   };
+}
+
+// ─── Code modifiable depuis le tableau de bord (haché, stocké en base) ───
+const toHex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+export async function hashPlatformCode(code: string, salt: string): Promise<string> {
+  const data = new TextEncoder().encode(`${salt}:${String(code || '').trim()}`);
+  return toHex(await crypto.subtle.digest('SHA-256', data));
+}
+export function newSalt(): string {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/** Vrai si un code d'accès existe (défini ici dans le tableau de bord, ou par la variable d'hébergement). */
+export async function platformCodeAvailable(): Promise<boolean> {
+  return platformCodeConfigured() || !!(await readPlatformOwnerSecret());
+}
+
+/**
+ * Vérifie le code saisi : si le propriétaire a défini un nouveau code (tableau de bord), seul ce code
+ * est accepté ; sinon le code de la variable PLATFORM_ADMIN_CODE.
+ */
+export async function verifyPlatformCode(input: string): Promise<boolean> {
+  const secret = await readPlatformOwnerSecret();
+  if (secret) {
+    const h = await hashPlatformCode(input, secret.salt);
+    let diff = h.length ^ secret.hash.length;
+    for (let i = 0; i < Math.max(h.length, secret.hash.length); i++) diff |= (h.charCodeAt(i) || 0) ^ (secret.hash.charCodeAt(i) || 0);
+    return diff === 0;
+  }
+  return checkPlatformCode(input);
 }

@@ -1,0 +1,133 @@
+/**
+ * PÉRIMÈTRE D'UN ENSEIGNANT : les classes et les matières que la Direction lui a attribuées dans
+ * « Administration & Codes ». Un enseignant ne voit que cela (notes, bulletins, présences).
+ * Équipe pédagogique par classe : professeur principal (qui note la Conduite) + matières sans professeur.
+ */
+import { getLiveStaffUsers } from '@/lib/data/live-store';
+import { splitTeachingList } from '@/lib/data/teaching';
+import { cycleOfGrade } from '@/lib/data/school-structure';
+
+const norm = (s: string) =>
+  String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+export type TeacherScope = {
+  staffId: string;
+  name: string;
+  classes: string[]; // vide = toutes
+  subjects: string[]; // vide = toutes
+};
+
+const isAll = (v: string) => /^toutes?\b/i.test(v.trim());
+
+/** null si la personne connectée n'est pas un enseignant (aucune restriction). */
+export function getTeacherScope(slug: string): TeacherScope | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const session = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null');
+    if (session?.roleId !== 'enseignant') return null;
+    const me = getLiveStaffUsers(slug).find(
+      (u) =>
+        u.roleId === 'enseignant' &&
+        ((session.staffId && u.id === session.staffId) || (session.authCode && String(u.authCode).toUpperCase() === String(session.authCode).toUpperCase()))
+    );
+    return {
+      staffId: me?.id || String(session.staffId || ''),
+      name: me?.fullName || String(session.fullName || ''),
+      classes: splitTeachingList(me?.assignedClasses || '').filter((c) => !isAll(c)),
+      subjects: splitTeachingList(me?.subjectOrGrade || '').filter((c) => !isAll(c)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function classAllowed(scope: TeacherScope | null, cls: string): boolean {
+  if (!scope || scope.classes.length === 0) return true;
+  return scope.classes.some((a) => cls === a || cls.startsWith(a + ' ') || cls.startsWith(a));
+}
+
+const ALIASES: string[][] = [
+  ['education civique', 'edhc', 'droits de l homme', 'civique'],
+  ['eps', 'education physique'],
+  ['arts plastiques', 'musique', 'education musicale', 'arts'],
+  ['langues vivantes', 'espagnol', 'allemand'],
+  ['svt', 'sciences de la vie'],
+  ['physique chimie', 'physique', 'chimie'],
+  ['histoire geographie', 'histoire', 'geographie'],
+];
+
+/** « SVT » correspond à « Sciences de la Vie et de la Terre (SVT) », « Éducation civique et morale » à « EDHC », etc. */
+export function subjectMatches(assigned: string, subjectName: string): boolean {
+  const a = norm(assigned);
+  const b = norm(subjectName);
+  if (!a || !b) return false;
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+  return ALIASES.some((g) => g.some((k) => a.includes(k)) && g.some((k) => b.includes(k)));
+}
+
+export const isConduite = (name: string) => norm(name).startsWith('conduite');
+
+export function subjectAllowed(scope: TeacherScope | null, subjectName: string): boolean {
+  if (!scope || scope.subjects.length === 0) return true;
+  return scope.subjects.some((s) => subjectMatches(s, subjectName));
+}
+
+/** Un enseignant qui n'a aucune classe de maternelle / primaire ne voit pas « Notes & Bulletins Primaire ». */
+export function teachesPrimary(scope: TeacherScope | null): boolean {
+  if (!scope || scope.classes.length === 0) return true;
+  return scope.classes.some((c) => {
+    const cy = cycleOfGrade(c);
+    return cy === 'primaire' || cy === 'maternelle';
+  });
+}
+
+// ─── Équipe pédagogique : professeur principal par classe ───
+const mapSlug = (slug: string) => (slug === 'college-excellence' ? 'epc-manoi' : slug);
+export const classTeamKey = (slug: string) => `schoolflow_class_team_v1_${mapSlug(slug)}`;
+export type ClassTeam = Record<string, { mainId: string; mainName: string }>;
+
+export function readClassTeam(slug: string): ClassTeam {
+  if (typeof window === 'undefined') return {};
+  try {
+    const p = JSON.parse(localStorage.getItem(classTeamKey(slug)) || '{}');
+    return p && typeof p === 'object' ? p : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveClassTeam(slug: string, team: ClassTeam): void {
+  try {
+    localStorage.setItem(classTeamKey(slug), JSON.stringify(team));
+  } catch {}
+}
+
+/** Cet enseignant est-il le professeur principal de cette classe ? (c'est lui qui note la Conduite) */
+export function isMainTeacherOf(scope: TeacherScope | null, slug: string, cls: string): boolean {
+  if (!scope) return false;
+  const t = readClassTeam(slug)[cls];
+  return !!t && (t.mainId === scope.staffId || (!!t.mainName && t.mainName === scope.name));
+}
+
+/** Enseignants (fiches) qui tiennent cette classe. */
+export function teachersOfClass(slug: string, cls: string) {
+  return getLiveStaffUsers(slug).filter((u) => {
+    if (u.roleId !== 'enseignant') return false;
+    const classes = splitTeachingList(u.assignedClasses || '').filter((c) => !isAll(c));
+    return classes.length === 0 || classes.some((a) => cls === a || cls.startsWith(a));
+  });
+}
+
+/** Professeur(s) d'une matière dans une classe d'après les fiches (« A / B »), '' si aucun. */
+export function teacherNamesFor(slug: string, cls: string, subjectName: string): string {
+  if (isConduite(subjectName)) return readClassTeam(slug)[cls]?.mainName || '';
+  const names = teachersOfClass(slug, cls)
+    .filter((u) => splitTeachingList(u.subjectOrGrade || '').some((s) => !isAll(s) && subjectMatches(s, subjectName)))
+    .map((u) => u.fullName);
+  return names.join(' / ');
+}

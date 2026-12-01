@@ -3154,3 +3154,28 @@ async function readServiceRevenue(): Promise<ServiceRevenueMap> {
   } catch (e) {}
   return out;
 }
+
+// ─── Code d'accès du propriétaire de la plateforme (modifiable depuis son tableau de bord) ───
+const OWNER_ROLE = 'system_platform_owner';
+export type PlatformOwnerSecret = { salt: string; hash: string; updatedAt: string };
+
+export async function readPlatformOwnerSecret(): Promise<PlatformOwnerSecret | null> {
+  try {
+    const id = await getSchoolId('epc-manoi');
+    if (!id) return null;
+    const d = (await readSystemRow(id, OWNER_ROLE))?.data;
+    return d?.salt && d?.hash ? { salt: String(d.salt), hash: String(d.hash), updatedAt: String(d.updatedAt || '') } : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+export async function writePlatformOwnerSecret(secret: PlatformOwnerSecret): Promise<boolean> {
+  try {
+    const id = await getSchoolId('epc-manoi');
+    if (!id) return false;
+    return await writeSystemRow(id, OWNER_ROLE, 'Code propriétaire plateforme (Système)', 'SYS-PLATFORM-OWNER', secret);
+  } catch (e) {
+    return false;
+  }
+}

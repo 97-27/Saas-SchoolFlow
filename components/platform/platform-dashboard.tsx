@@ -23,6 +23,13 @@ import { currentAcademicYear } from '@/lib/data/school-calendar';
 import { tierById, exceedsTier } from '@/lib/data/subscription-tiers';
 import type { PlatformSchoolRow, PaymentEvent, PlatformCodes } from '@/lib/supabase/services';
 
+const PLATFORM_TIPS = [
+  { icon: '🏫', title: 'Toutes vos écoles', text: 'Abonnements, élèves et activité de chaque établissement en un coup d’œil.' },
+  { icon: '💳', title: 'Paiements maîtrisés', text: 'Confirmez un règlement, rétablissez ou suspendez l’accès avec un message à l’école.' },
+  { icon: '🥇', title: 'Cartes dorées et codes promo', text: 'Créez des accès offerts et des réductions, suivez leur utilisation.' },
+  { icon: '🔐', title: 'Votre code, sous contrôle', text: 'Changez votre code d’accès à tout moment depuis le tableau de bord.' },
+];
+
 const PLAN_LABEL: Record<string, string> = { mensuel: 'Mensuel', annuel: '1 an', triennal: '3 ans' };
 const PLAN_PRICE: Record<string, number> = { mensuel: 30000, annuel: 250000, triennal: 750000 };
 const METHOD_LABEL: Record<string, string> = { wave: 'Wave', orange: 'Orange Money', card: 'Carte bancaire', code: 'Code d’activation', autre: 'Autre', virement: 'Virement', especes: 'Espèces' };
@@ -62,6 +69,12 @@ export function PlatformDashboard() {
   const [toast, setToast] = useState<Toast>(null);
   const [payFor, setPayFor] = useState<PlatformSchoolRow | null>(null);
   const [svcSchool, setSvcSchool] = useState<string>('all');
+  const [tip, setTip] = useState(0);
+  const [codeOpen, setCodeOpen] = useState(false);
+  useEffect(() => {
+    const t = window.setInterval(() => setTip((v) => (v + 1) % PLATFORM_TIPS.length), 3500);
+    return () => window.clearInterval(t);
+  }, []);
 
   const showToast = (t: Toast) => {
     setToast(t);
@@ -192,8 +205,25 @@ export function PlatformDashboard() {
   // ─────────────────────────── Écran de connexion
   if (phase !== 'ready') {
     return (
-      <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-        <form onSubmit={submitLogin} className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-800 p-6 space-y-4 shadow-2xl">
+      <main className="relative overflow-hidden min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <style>{`@keyframes pf-float{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-24px) scale(1.08)}}@keyframes pf-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}.pf-blob{animation:pf-float 9s ease-in-out infinite}.pf-in{animation:pf-in .6s ease both}`}</style>
+        <div className="pf-blob absolute -top-24 -left-20 w-80 h-80 rounded-full bg-emerald-600/25 blur-3xl" />
+        <div className="pf-blob absolute -bottom-28 -right-16 w-96 h-96 rounded-full bg-sky-600/20 blur-3xl" style={{ animationDelay: '-3s' }} />
+        <div className="relative z-10 w-full max-w-5xl grid lg:grid-cols-2 gap-8 items-center">
+          <div className="hidden lg:block space-y-5 pr-6">
+            <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold"><span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> Plateforme en ligne</p>
+            <h2 className="text-3xl font-black font-heading leading-tight">Pilotez toutes vos écoles<br /><span className="text-emerald-400">depuis un seul endroit.</span></h2>
+            <div className="space-y-2.5">
+              {PLATFORM_TIPS.map((t, i) => (
+                <div key={t.title} className={`pf-in flex items-start gap-3 rounded-2xl border p-3 transition-all duration-500 ${i === tip ? 'bg-slate-800/80 border-emerald-500/50 scale-[1.02]' : 'bg-slate-900/50 border-slate-800 opacity-70'}`} style={{ animationDelay: `${i * 120}ms` }}>
+                  <span className="text-xl leading-none">{t.icon}</span>
+                  <div><p className="text-sm font-extrabold">{t.title}</p><p className="text-xs text-slate-400 leading-snug">{t.text}</p></div>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-500">SchoolFlow Africa — version {process.env.NEXT_PUBLIC_BUILD_ID ? String(process.env.NEXT_PUBLIC_BUILD_ID).slice(0, 7) : 'dev'} • accès réservé au propriétaire</p>
+          </div>
+        <form onSubmit={submitLogin} className="pf-in w-full max-w-sm mx-auto rounded-3xl bg-slate-900/90 backdrop-blur border border-slate-800 p-6 space-y-4 shadow-2xl">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center">
               <ShieldCheck className="w-5 h-5 text-white" />
@@ -233,6 +263,7 @@ export function PlatformDashboard() {
             </>
           )}
         </form>
+      </div>
       </main>
     );
   }
@@ -253,6 +284,9 @@ export function PlatformDashboard() {
         <div className="flex items-center gap-2 shrink-0">
           <button onClick={load} disabled={loading} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer" title="Actualiser">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+          <button onClick={() => setCodeOpen(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer text-xs font-bold" title="Modifier mon code d’accès">
+            <KeyRound className="w-4 h-4" /> <span className="hidden sm:inline">Mon code</span>
           </button>
           <button onClick={logout} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 cursor-pointer" title="Se déconnecter">
             <LogOut className="w-4 h-4" />
@@ -418,6 +452,7 @@ export function PlatformDashboard() {
           <span className="min-w-0">{toast.text}</span>
         </div>
       )}
+    {codeOpen && <OwnerCodeModal onClose={() => setCodeOpen(false)} onDone={(t) => { setCodeOpen(false); showToast({ type: 'ok', text: t }); }} onError={(t) => showToast({ type: 'err', text: t })} />}
     </main>
   );
 }
@@ -812,6 +847,34 @@ function AccessPanel({ school, onChanged, onError }: { school: PlatformSchoolRow
     <div className="space-y-2 border-t border-slate-200 pt-2">
       <h3 className="font-extrabold text-[11px] uppercase text-slate-500">Contrôle de l’accès</h3>
 
+      {/* Statut du paiement : c'est le propriétaire qui décide (message affiché à l'école en cas de problème). */}
+      <div className={`rounded-xl border p-2.5 space-y-2 ${a.blocked ? 'border-orange-300 bg-orange-50' : 'border-emerald-300 bg-emerald-50'}`}>
+        <p className={`text-[11px] font-extrabold ${a.blocked ? 'text-orange-800' : 'text-emerald-800'}`}>
+          {a.blocked ? '⚠ Problème de paiement signalé — l’école n’a plus accès' : '✓ Paiement en règle — l’école a accès'}
+        </p>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            disabled={busy || !a.blocked}
+            onClick={() => send({ blocked: false }, 'Paiement réglé : accès rétabli pour l’école.')}
+            className="py-2 rounded-lg font-extrabold text-white text-[11px] cursor-pointer bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            ✓ Paiement réglé (activer)
+          </button>
+          <button
+            disabled={busy || a.blocked}
+            onClick={async () => {
+              const msg = message.trim() || 'Un problème de paiement a été constaté sur votre abonnement. Merci de contacter SchoolFlow pour régulariser et retrouver l’accès.';
+              if (!(await askConfirm(`Signaler un problème de paiement à « ${school.name} » ? L’accès sera coupé et ce message affiché :\n\n« ${msg} »`, { confirmLabel: 'Désactiver' }))) return;
+              send({ blocked: true, blockMessage: msg }, 'Problème de paiement signalé : accès suspendu.');
+            }}
+            className="py-2 rounded-lg font-extrabold text-white text-[11px] cursor-pointer bg-orange-500 hover:bg-orange-600 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            ⚠ Problème de paiement (désactiver)
+          </button>
+        </div>
+        <p className="text-[10px] text-slate-500">Le message que vous écrivez dans le champ ci-dessous est celui que l’école verra.</p>
+      </div>
+
       {/* Les trois actions réunies : suspendre • bannir (supprimer) • carte dorée */}
       <div className="grid grid-cols-3 gap-1.5">
         <button
@@ -1041,5 +1104,60 @@ function CodesPanel({ codes, schools, onChanged, onError }: { codes: PlatformCod
         </div>
       </div>
     </section>
+  );
+}
+
+
+/** Le propriétaire modifie son code d'accès (le code actuel est redemandé). */
+function OwnerCodeModal({ onClose, onDone, onError }: { onClose: () => void; onDone: (t: string) => void; onError: (t: string) => void }) {
+  const [cur, setCur] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const strong = next.length >= 8;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr('');
+    if (next !== again) return setErr('Les deux nouveaux codes ne sont pas identiques.');
+    if (!strong) return setErr('Le nouveau code doit contenir au moins 8 caractères.');
+    setBusy(true);
+    try {
+      const res = await fetch('/api/platform/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: cur, next }) });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setErr(json?.error || 'Modification impossible.');
+        return;
+      }
+      onDone('Code d’accès modifié. Utilisez-le à votre prochaine connexion.');
+    } catch {
+      onError('Serveur injoignable.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = 'w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-mono focus:border-emerald-600 outline-none';
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4" onClick={onClose}>
+      <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl space-y-3.5 border-t-4 border-emerald-600">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><KeyRound className="w-5 h-5" /></div>
+          <div>
+            <h3 className="font-extrabold text-base text-slate-900">Modifier mon code d’accès</h3>
+            <p className="text-[11px] text-slate-500">Seul ce nouveau code ouvrira l’espace plateforme.</p>
+          </div>
+          <button type="button" onClick={onClose} className="ml-auto p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer" aria-label="Fermer"><X className="w-4 h-4" /></button>
+        </div>
+        <label className="block text-xs font-bold text-slate-600">Code actuel<input type="password" autoComplete="off" value={cur} onChange={(e) => setCur(e.target.value)} className={field + ' mt-1'} /></label>
+        <label className="block text-xs font-bold text-slate-600">Nouveau code (8 caractères minimum)<input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={field + ' mt-1'} /></label>
+        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full transition-all ${next.length >= 12 ? 'w-full bg-emerald-600' : strong ? 'w-2/3 bg-amber-500' : next.length ? 'w-1/3 bg-rose-500' : 'w-0'}`} /></div>
+        <label className="block text-xs font-bold text-slate-600">Confirmer le nouveau code<input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} className={field + ' mt-1'} /></label>
+        {err && <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2.5">{err}</p>}
+        <p className="text-[11px] text-slate-500 leading-snug">Notez ce code en lieu sûr : en cas d’oubli, il faudra le réinitialiser directement dans la base de données.</p>
+        <button type="submit" disabled={busy || !cur || !next || !again} className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm cursor-pointer">
+          {busy ? 'Enregistrement…' : 'Enregistrer le nouveau code'}
+        </button>
+      </form>
+    </div>
   );
 }

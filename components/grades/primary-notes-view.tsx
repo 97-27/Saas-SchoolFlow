@@ -5,6 +5,7 @@ import { Award, BookOpen, FileText, Plus, Printer, Settings2, Trash2, RotateCcw,
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import { addBulletinEvent, currentActor } from '@/lib/data/bulletin-publish';
+import { getTeacherScope, classAllowed, teachesPrimary } from '@/lib/data/teacher-scope';
 import { schoolPhonesText } from '@/lib/data/school-phones';
 import { getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassRankings, clearValidatedClassRankings } from '@/lib/data/live-store';
 import { defaultSchool, mockSchools } from '@/lib/data/mock-data';
@@ -140,9 +141,16 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   // CP1…CM2 + classes de primaire ajoutées par la Direction.
   const primaryClasses = useMemo(() => {
     refreshExtraClasses(schoolSlug);
-    return [...PRIMAIRE_CLASSES, ...extraClassNames('primaire')];
+    const scope = getTeacherScope(schoolSlug);
+    return [...PRIMAIRE_CLASSES, ...extraClassNames('primaire')].filter((c) => classAllowed(scope, c));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schoolSlug, students]);
+
+  useEffect(() => {
+    if (primaryClasses.length > 0 && !primaryClasses.includes(cls)) setCls(primaryClasses[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [primaryClasses]);
+  const noPrimaryAccess = role === 'enseignant' && !teachesPrimary(getTeacherScope(schoolSlug));
 
   const canConfig = ['fondateur', 'fondateur_adjoint', 'directeur'].includes(role);
   const scale = cur.primaryScale;
@@ -270,6 +278,15 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
       onObservation={(v) => setMark(r.s.id, '_app', v)}
     />
   );
+
+  if (noPrimaryAccess) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-1">
+        <p className="text-sm font-extrabold text-amber-900">Cette page concerne le primaire</p>
+        <p className="text-xs text-amber-800">Vos classes (enregistrées par la Direction) ne comprennent ni maternelle ni primaire.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 text-xs">
