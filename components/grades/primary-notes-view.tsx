@@ -4,10 +4,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Award, BookOpen, FileText, Plus, Printer, Settings2, Trash2, RotateCcw, Check } from 'lucide-react';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
+import { addBulletinEvent, currentActor } from '@/lib/data/bulletin-publish';
+import { schoolPhonesText } from '@/lib/data/school-phones';
 import { getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassRankings, clearValidatedClassRankings } from '@/lib/data/live-store';
 import { defaultSchool, mockSchools } from '@/lib/data/mock-data';
 import { PRIMAIRE_CLASSES, extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
-import { defaultSubjectsForClass } from '@/components/grades/grades-view';
+import { SubjectEditor } from '@/components/grades/subjects-config';
 import {
   DEFAULT_PRIMARY_SUBJECTS,
   appreciationFor,
@@ -19,7 +21,6 @@ import {
   rankLabel,
   saveCurriculum,
   type Curriculum,
-  type SecondaryGroup,
   type Subj,
 } from '@/lib/data/curriculum';
 import type { School, Student } from '@/lib/data/types';
@@ -204,6 +205,10 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   }, [published, laureateSig, cls, term]);
 
   const togglePublish = () => {
+    // Seuls le Fondateur, le DGA et le Directeur valident et publient ; les enseignants en sont informés.
+    if (!canConfig) return;
+    const actor = currentActor();
+    if (!published) addBulletinEvent(schoolSlug, { by: actor.name, roleLabel: actor.roleLabel, cls, term, kind: 'validated' });
     persistNotes({ ...notes, [pubKey]: { v: published ? '0' : '1' } });
     if (published) {
       clearValidatedClassRankings(cls, term, schoolSlug);
@@ -230,11 +235,6 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     say('✓ Matières et barème enregistrés.');
   };
 
-  const GROUPS: { id: SecondaryGroup; label: string; sample: string }[] = [
-    { id: 'g65', label: '6ème et 5ème', sample: '6ème' },
-    { id: 'g43', label: '4ème et 3ème', sample: '4ème' },
-    { id: 'lycee', label: 'Lycée (2nde, 1ère, Terminale)', sample: '2nde A' },
-  ];
 
   const tabBtn = (id: Tab, label: string, Icon: any) => (
     <button
@@ -407,30 +407,6 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
               </button>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
-              <p className="font-extrabold text-slate-900">Secondaire — matières et coefficients</p>
-              {GROUPS.map((g) => {
-                const custom = draft.secondary[g.id];
-                return (
-                  <div key={g.id} className="space-y-2 pt-2 border-t border-slate-100 first:border-0 first:pt-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-bold text-slate-800">{g.label} {custom ? <span className="text-emerald-700">· personnalisé</span> : <span className="text-slate-400">· liste par défaut</span>}</p>
-                      {custom ? (
-                        <button type="button" onClick={() => { const s = { ...draft.secondary }; delete s[g.id]; setDraft({ ...draft, secondary: s }); }} className="text-[11px] font-bold text-slate-500 hover:text-rose-700 cursor-pointer">Revenir à la liste par défaut</button>
-                      ) : (
-                        <button type="button" onClick={() => setDraft({ ...draft, secondary: { ...draft.secondary, [g.id]: defaultSubjectsForClass(g.sample).map((s) => ({ ...s })) } })} className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer">Personnaliser</button>
-                      )}
-                    </div>
-                    {custom ? (
-                      <SubjectEditor list={custom} onChange={(l) => setDraft({ ...draft, secondary: { ...draft.secondary, [g.id]: l } })} />
-                    ) : (
-                      <p className="text-[11px] text-slate-500">{defaultSubjectsForClass(g.sample).map((s) => s.name).join(', ')}</p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={saveDraft} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
                 <Check className="w-3.5 h-3.5" /> Enregistrer
@@ -449,7 +425,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                 <Trash2 className="w-3.5 h-3.5" /> Effacer les notes de {cls} ({term})
               </button>
             </div>
-            <p className="text-[11px] text-slate-500">Les nouvelles matières sont aussi proposées aux enseignants dans « Administration & Codes ». Les matières du secondaire s’appliquent aux pages Notes et Bulletins.</p>
+            <p className="text-[11px] text-slate-500">Les matières du secondaire se règlent dans la page « Bulletins Secondaires ».</p>
           </div>
         )}
       </div>
@@ -467,38 +443,6 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     </div>
   );
 
-}
-
-function SubjectEditor({ list, onChange }: { list: Subj[]; onChange: (l: Subj[]) => void }) {
-  return (
-    <div className="space-y-1.5">
-      {list.map((s, i) => (
-        <div key={i} className="flex items-center gap-1.5">
-          <input
-            value={s.name}
-            onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-            placeholder="Nom de la matière"
-            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-900"
-          />
-          <span className="text-[10px] font-bold text-slate-500">Coef.</span>
-          <input
-            type="number"
-            step="0.5"
-            min="0.5"
-            value={s.coeff}
-            onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, coeff: Number(e.target.value) || 1 } : x)))}
-            className="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-center"
-          />
-          <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer" aria-label="Supprimer la matière">
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ))}
-      <button type="button" onClick={() => onChange([...list, { name: '', coeff: 1 }])} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 cursor-pointer">
-        <Plus className="w-3 h-3" /> Ajouter une matière
-      </button>
-    </div>
-  );
 }
 
 export type BulletinProps = {
@@ -532,18 +476,36 @@ export function BulletinSheet(p: BulletinProps) {
   const totalPts = p.subjects.reduce((a, x) => a + (num(p.marks[x.name]) !== null ? (num(p.marks[x.name]) as number) * x.coeff : 0), 0);
   return (
     <div className="p-4 sm:p-5 text-slate-900 bg-white text-[11px] leading-snug" style={{ aspectRatio: undefined }}>
-      <div className="flex items-center justify-between gap-3 border-b-2 border-slate-800 pb-2">
-        <div className="min-w-0">
-          <p className="text-[9px] font-bold uppercase text-slate-500">République de Côte d’Ivoire — Ministère de l’Éducation Nationale</p>
-          <p className="text-sm font-black uppercase">{school.name}</p>
-          <p className="text-[10px] text-slate-600">{school.city}{school.motto ? ` — ${school.motto}` : ''}</p>
+      <div className="border-b-2 border-slate-800 pb-2">
+        <p className="text-center text-[9px] font-bold uppercase tracking-wide text-slate-600">République de Côte d’Ivoire — Ministère de l’Éducation Nationale</p>
+        <div className="flex items-center justify-between gap-2 mt-1">
+          <div className="h-14 w-14 shrink-0 flex items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {school.logoUrl ? <img src={school.logoUrl} alt="Logo de l’école" className="max-h-full max-w-full object-contain" /> : null}
+          </div>
+          <div className="flex-1 min-w-0 text-center leading-tight">
+            <p className="text-[13px] font-black uppercase break-words">
+              {school.name}
+              {school.shortName ? ` (${school.shortName})` : ''}
+            </p>
+            {school.motto ? <p className="text-[10px] italic font-semibold text-emerald-900">« {school.motto} »</p> : null}
+            {school.slogan ? <p className="text-[9.5px] italic text-amber-700">✦ {school.slogan}</p> : null}
+            <p className="text-[9.5px] text-slate-700">
+              {[school.district, school.city, school.country].filter(Boolean).join(' — ')}
+              {schoolPhonesText(school) ? ` • Tél : ${schoolPhonesText(school)}` : ''}
+            </p>
+            {school.ministryCode ? <p className="text-[9.5px] font-bold font-mono text-slate-900">Code d’agrément : {school.ministryCode}</p> : null}
+          </div>
+          <div className="h-14 w-14 shrink-0 flex items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={school.countryEmblemUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9d/Coat_of_arms_of_Ivory_Coast.svg/300px-Coat_of_arms_of_Ivory_Coast.svg.png'}
+              alt="Emblème national"
+              className="max-h-full max-w-full object-contain"
+            />
+          </div>
         </div>
-        {school.logoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={school.logoUrl} alt="" className="h-14 w-14 object-contain shrink-0" />
-        ) : null}
       </div>
-
       <div className="text-center py-2">
         <p className="text-sm font-black uppercase tracking-wide">Bulletin de notes — {p.term}</p>
         <p className="text-[10px] text-slate-600">Année scolaire {school.academicYear}</p>

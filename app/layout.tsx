@@ -4,6 +4,7 @@ import "./globals.css";
 import { SmsCompanion } from "@/components/ui/sms-companion";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
 import { SelectEnhancer } from "@/components/ui/select-enhancer";
+import { AlertHost } from "@/components/ui/alert-host";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -48,6 +49,7 @@ export default function RootLayout({
         <SmsCompanion />
         <ConfirmHost />
         <SelectEnhancer />
+        <AlertHost />
       </body>
     </html>
   );

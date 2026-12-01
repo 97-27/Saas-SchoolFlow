@@ -36,6 +36,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { ParentScolariteTab } from '@/components/parents/parent-scolarite-tab';
+import { isBulletinPublished } from '@/lib/data/bulletin-publish';
 import { BulletinSheet, primaryBulletinFor } from '@/components/grades/primary-notes-view';
 
 // Matières et coefficients pour Collège et Lycée (Secondaire Général)
@@ -399,7 +400,9 @@ export function ParentBulletinsView({
     // Les familles ne voient les notes d'un trimestre qu'une fois les bulletins de la classe VALIDÉS
     // par l'établissement ; avant, rien n'est consultable (le carnet reste la référence).
     const notYetValidated =
-      isParentRole && !!activeChild && !getValidatedClassRankings(activeChild.grade, selectedTerm, schoolSlug);
+      isParentRole &&
+      !!activeChild &&
+      (!getValidatedClassRankings(activeChild.grade, selectedTerm, schoolSlug) || !isBulletinPublished(schoolSlug, activeChild.grade, selectedTerm));
     if (!activeChild || subjectsList.length === 0 || notYetValidated) {
       return {
         computedSubjects: [] as SubjectEvaluation[],

@@ -32,6 +32,8 @@ export const KV_FAMILIES: KvFamily[] = [
   { base: 'schoolflow_grades', label: 'Notes', read: [...ALL_STAFF, 'parent', 'eleve'], write: PEDAGOGIE },
   { base: 'schoolflow_announcements_v1', label: 'Annonces dans l’application', read: [...ALL_STAFF, 'parent', 'eleve'], write: [...DIRECTION, 'secretaire', 'comptable', 'informaticien'] },
   { base: 'schoolflow_extra_classes_v1', label: 'Classes ajoutées par l’école', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
+  { base: 'schoolflow_bulletin_pub_v1', label: 'Bulletins publiés aux parents', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
+  { base: 'schoolflow_bulletin_events_v1', label: 'Journal de validation des bulletins', read: ALL_STAFF, write: DIRECTION },
   { base: 'schoolflow_curriculum_v1', label: 'Matières et barème', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
   { base: 'schoolflow_primary_notes_v1', label: 'Notes du primaire', read: [...ALL_STAFF, 'parent', 'eleve'], write: PEDAGOGIE },
   { base: 'schoolflow_grades_config_v1', label: 'Paramètres des notes', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },

@@ -7,7 +7,10 @@ import { Student, School } from '@/lib/data/types';
 import { noteValues } from '@/lib/data/grades-config';
 import { defaultSchool } from '@/lib/data/mock-data';
 import { getGradesSubmission } from '@/lib/data/grades-submissions';
-import { getLiveStaffUsers, type StaffUser, getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassRankings, getValidatedClassRankings, getGradesPortalStatus, saveGradesPortalStatus, isAveragesOpen, isBulletinValidationOpen, type GradesPortalStatus } from '@/lib/data/live-store';
+import { isBulletinPublished, setBulletinPublished, addBulletinEvent, currentActor } from '@/lib/data/bulletin-publish';
+import { SecondarySubjectsPanel } from '@/components/grades/subjects-config';
+import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
+import { getLiveStaffUsers,type StaffUser, getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassRankings, getValidatedClassRankings, getGradesPortalStatus, saveGradesPortalStatus, isAveragesOpen, isBulletinValidationOpen, type GradesPortalStatus } from '@/lib/data/live-store';
 import { WindowControl } from '@/components/grades/window-control';
 import { useActiveTerm, TermChangeNotice } from '@/components/grades/use-active-term';
 import { GenderBadge } from '@/components/ui/badge';
@@ -724,9 +727,44 @@ export function BulletinsView({
   );
 
   const [confirmMissing, setConfirmMissing] = useState(false);
+  // Publication aux parents (après validation) et accès des enseignants aux bulletins.
+  const [pubTick, setPubTick] = useState(0);
+  const published = useMemo(
+    () => isBulletinPublished(schoolSlug, selectedClass, selectedPeriod),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [schoolSlug, selectedClass, selectedPeriod, pubTick, closureTick]
+  );
+  const togglePublishSecondary = () => {
+    if (!canDirect || !validatedRankingsForClass) return;
+    const actor = currentActor();
+    setBulletinPublished(schoolSlug, selectedClass, selectedPeriod, !published, { name: actor.name, roleLabel: actor.roleLabel });
+    setPubTick((t) => t + 1);
+    setToastMessage(published ? 'Bulletins retirés de l’espace des parents.' : `✓ Bulletins de ${selectedClass} publiés : chaque parent voit désormais ceux de ses enfants.`);
+    setTimeout(() => setToastMessage(null), 4500);
+  };
+  const [teachersSeeBulletins, setTeachersSeeBulletins] = useState(false);
+  useEffect(() => {
+    const load = () => setTeachersSeeBulletins((readPageOverrides(schoolSlug).enseignant?.add || []).includes('bulletins'));
+    load();
+    window.addEventListener(DATA_UPDATED_EVENT, load);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
+  }, [schoolSlug]);
+  const toggleTeacherAccess = () => {
+    if (!canDirect) return;
+    const all = readPageOverrides(schoolSlug);
+    const cur = all.enseignant || {};
+    const add = new Set(cur.add || []);
+    if (teachersSeeBulletins) add.delete('bulletins');
+    else add.add('bulletins');
+    savePageOverrides(schoolSlug, { ...all, enseignant: { ...cur, add: Array.from(add) } });
+    setTeachersSeeBulletins(!teachersSeeBulletins);
+    setToastMessage(!teachersSeeBulletins ? '✓ Les enseignants peuvent maintenant consulter les bulletins.' : 'Les enseignants ne voient plus les bulletins.');
+    setTimeout(() => setToastMessage(null), 4000);
+  };
   const handleValidateBulletins = () => {
-    if (!canDirect && !validationOpen) {
-      setToastMessage('La validation des bulletins est fermée : elle est ouverte par la Direction.');
+    // Seuls le Fondateur, le DGA et le Directeur valident les bulletins.
+    if (!canDirect) {
+      setToastMessage('Seuls le Fondateur, le DGA et le Directeur peuvent valider les bulletins.');
       setTimeout(() => setToastMessage(null), 4500);
       return;
     }
@@ -778,7 +816,11 @@ export function BulletinsView({
       });
 
     saveValidatedClassRankings(selectedClass, selectedPeriod, laureates, schoolSlug);
-    setToastMessage(`✓ Bulletins de la classe de ${selectedClass} validés — ${laureates.length} lauréat(s) désormais visibles au Tableau d'Honneur.`);
+    // Tous les enseignants sont informés (cloche) : « Le Directeur a validé les bulletins de … ».
+    const actor = currentActor();
+    addBulletinEvent(schoolSlug, { by: actor.name, roleLabel: actor.roleLabel, cls: selectedClass, term: selectedPeriod, kind: 'validated' });
+    setPubTick((t) => t + 1);
+    setToastMessage(`✓ Bulletins de la classe de ${selectedClass} validés — les enseignants sont informés. Vous pouvez maintenant les publier aux parents.`);
     setTimeout(() => setToastMessage(null), 4500);
   };
 
@@ -999,6 +1041,27 @@ export function BulletinsView({
 
       <TermChangeNotice term={termNotice} onClose={dismissTermNotice} />
 
+      {canDirect && (
+        <div className="space-y-3 print:hidden">
+          <SecondarySubjectsPanel schoolSlug={schoolSlug} />
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-slate-900">Les enseignants peuvent consulter les bulletins</p>
+              <p className="text-[11px] text-slate-500">{teachersSeeBulletins ? 'Autorisé : la page Bulletins Secondaires apparaît dans leur menu.' : 'Non autorisé : les enseignants ne voient pas cette page.'}</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={teachersSeeBulletins}
+              onClick={toggleTeacherAccess}
+              className={`relative w-11 h-6 rounded-full shrink-0 transition-colors cursor-pointer ${teachersSeeBulletins ? 'bg-emerald-600' : 'bg-slate-300'}`}
+            >
+              <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${teachersSeeBulletins ? 'left-[22px]' : 'left-0.5'}`} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Réglages de la Direction : moyennes et validation des bulletins (secondaire, 6ème à Terminale) */}
       <div className="bg-white rounded-xl border border-slate-200/90 px-3 py-2.5 shadow-xs space-y-2 print:hidden">
         <WindowControl
@@ -1154,16 +1217,33 @@ export function BulletinsView({
                 className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium"
               />
             </div>
-            <button
-              type="button"
-              onClick={handleValidateBulletins}
-              disabled={classStats.gradedCount === 0 || (!canDirect && !validationOpen)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
-              title={!canDirect && !validationOpen ? 'Validation fermée par la Direction' : "Envoie les lauréats de cette classe au Tableau d'Honneur (page Distinctions)"}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {validatedRankingsForClass ? 'Bulletins validés ✓' : 'Valider les bulletins'}
-            </button>
+            {canDirect ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleValidateBulletins}
+                  disabled={classStats.gradedCount === 0}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
+                  title="Valide les bulletins de cette classe (Fondateur, DGA, Directeur) et alimente le Tableau d'Honneur"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {validatedRankingsForClass ? 'Bulletins validés ✓' : 'Valider les bulletins'}
+                </button>
+                <button
+                  type="button"
+                  onClick={togglePublishSecondary}
+                  disabled={!validatedRankingsForClass}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${published ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'}`}
+                  title={validatedRankingsForClass ? 'Publier aux parents' : 'Validez d’abord les bulletins'}
+                >
+                  {published ? 'Retirer des parents' : 'Publier aux parents'}
+                </button>
+              </>
+            ) : (
+              <span className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border ${validatedRankingsForClass ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+                {validatedRankingsForClass ? '✓ Validés par la Direction' : 'En attente de validation par la Direction'}
+              </span>
+            )}
           </div>
         </div>
 

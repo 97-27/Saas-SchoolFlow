@@ -13,6 +13,7 @@ import {
   saveGradesPortalStatus,
   GradesPortalStatus,
   isAveragesOpen,
+  isBulletinValidationOpen,
   DATA_UPDATED_EVENT,
 } from '@/lib/data/live-store';
 import { GenderBadge } from '@/components/ui/badge';
@@ -334,6 +335,9 @@ export function GradesView({
     return () => window.clearInterval(t);
   }, []);
   const averagesOpenNow = isAveragesOpen(portalStatus, nowTick);
+  // La clôture des notes par l'enseignant n'est possible que lorsque la Direction a OUVERT la validation
+  // des bulletins (page Bulletins Secondaires). La Direction elle-même n'est pas concernée.
+  const closureWindowOpen = isBulletinValidationOpen(portalStatus, nowTick);
   const updateAverages = (patch: Partial<GradesPortalStatus>) => {
     const updated: GradesPortalStatus = {
       ...portalStatus,
@@ -488,6 +492,10 @@ export function GradesView({
   };
   const handleSubmitSubject = async () => {
     if (!portalStatus.isOpen) return;
+    if (!canEditGradesConfig && !closureWindowOpen) {
+      alert('La clôture des notes est fermée.\n\nLa Direction doit d’abord ouvrir la validation des bulletins (page Bulletins Secondaires). Vous pourrez alors clôturer vos notes.');
+      return;
+    }
     const filled = Object.values(gradesMap).some(
       (e) => noteValues(e as any, 'int').length > 0 || noteValues(e as any, 'dev').length > 0 || String((e as any)?.comp ?? '').trim() !== ''
     );
@@ -1143,10 +1151,12 @@ export function GradesView({
                 ? `Clôturées par ${submission.by} le ${new Date(submission.at).toLocaleDateString('fr-FR')} à ${new Date(submission.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. ${
                     canEditGradesConfig ? 'Vous pouvez les corriger ou les rouvrir.' : 'Elles sont verrouillées ; seule la Direction peut les rouvrir.'
                   }`
+                : !canEditGradesConfig && !closureWindowOpen
+                ? "La clôture est fermée : la Direction doit ouvrir la validation des bulletins pour que vous puissiez clôturer vos notes."
                 : "Quand toutes vos notes sont saisies, clôturez la matière : la validation des bulletins n'est possible qu'une fois toutes les matières clôturées."}
             </p>
           </div>
-          {!submission && portalStatus.isOpen && (
+          {!submission && portalStatus.isOpen && (canEditGradesConfig || closureWindowOpen) && (
             <button
               type="button"
               onClick={handleSubmitSubject}

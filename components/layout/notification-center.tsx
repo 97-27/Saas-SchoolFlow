@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { DATA_UPDATED_EVENT, broadcastLiveUpdate } from '@/lib/data/live-store';
 import { POINTAGE_MANAGER_ROLES, canAccessPage } from '@/lib/auth/roles';
+import { readBulletinEvents, type BulletinEvent } from '@/lib/data/bulletin-publish';
 
 /**
  * CLOCHE DE NOTIFICATIONS DU PERSONNEL
@@ -96,6 +97,17 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
   const [absence, setAbsence] = useState<{ mine: any | null; list: any[] }>({ mine: null, list: [] });
   const [unlock, setUnlock] = useState<any[]>([]);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const [bEvents, setBEvents] = useState<BulletinEvent[]>([]);
+  useEffect(() => {
+    const load = () => setBEvents(readBulletinEvents(schoolSlug));
+    load();
+    window.addEventListener(DATA_UPDATED_EVENT, load);
+    const t = window.setInterval(load, 30000);
+    return () => {
+      window.removeEventListener(DATA_UPDATED_EVENT, load);
+      window.clearInterval(t);
+    };
+  }, [schoolSlug]);
   const [badgeMode, setBadgeMode] = useState<'count' | 'dot'>('count');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -257,6 +269,30 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
       }
     } else {
       // Personnel non-Direction : seulement ce qui vient de la Direction.
+      // Validation / publication des bulletins par le Fondateur, le DGA ou le Directeur.
+      const monthAgo = Date.now() - 30 * 24 * 3600 * 1000;
+      for (const e of bEvents) {
+        if (Date.parse(e.at) < monthAgo) continue;
+        out.push({
+          id: `be-${e.id}`,
+          kind: 'info',
+          title:
+            e.kind === 'validated'
+              ? `${e.roleLabel} a validé les bulletins`
+              : e.kind === 'published'
+                ? `${e.roleLabel} a publié les bulletins aux parents`
+                : `${e.roleLabel} a retiré les bulletins des parents`,
+          subtitle: `${e.cls} — ${e.term}`,
+          body:
+            e.kind === 'validated'
+              ? 'Les moyennes et le rang de la classe sont arrêtés. La Direction peut maintenant les publier aux parents.'
+              : e.kind === 'published'
+                ? 'Chaque parent voit désormais le bulletin de ses enfants dans son espace.'
+                : undefined,
+          at: e.at,
+          unread: true,
+        });
+      }
       const m = absence.mine;
       if (m) {
         out.push({
@@ -302,7 +338,7 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
       }
     }
     return out.filter((n) => !dismissed.has(n.id)).sort((a, b) => (a.at < b.at ? 1 : -1));
-  }, [parentMsgs, absence, unlock, dismissed, isManager, seesParents]);
+  }, [parentMsgs, absence, unlock, dismissed, isManager, seesParents, bEvents]);
 
   const unread = notifs.filter((n) => n.unread).length;
 
