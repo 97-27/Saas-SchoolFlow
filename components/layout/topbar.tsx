@@ -14,6 +14,7 @@ import {
   broadcastLiveUpdate,
 } from '@/lib/data/live-store';
 import { uploadAvatarToSupabase } from '@/lib/supabase/remote';
+import { NotificationCenter } from '@/components/layout/notification-center';
 import {
   Menu,
   Bell,
@@ -721,7 +722,11 @@ export function Topbar({
             <span>{currentSchool.academicYear}</span>
           </div>
 
-          {/* Notification Bell Button */}
+          {/* Personnel : cloche de notifications complète (voir notification-center.tsx) */}
+          {activeSession.roleId !== 'parent' && activeSession.roleId !== 'eleve' && <NotificationCenter schoolSlug={schoolSlug} />}
+
+          {/* Parents / élèves : cloche des réponses de la Direction */}
+          {(activeSession.roleId === 'parent' || activeSession.roleId === 'eleve') && (
           <div className="relative">
             <button
               type="button"
@@ -847,6 +852,7 @@ export function Topbar({
               </div>
             )}
           </div>
+          )}
 
           {/* Profil Utilisateur Interactif avec Téléversement de Photo */}
           <div className="relative pl-2 border-l border-slate-200" ref={profileRef}>

@@ -482,7 +482,8 @@ export async function POST(request: NextRequest) {
     let parentMessages: any[] | undefined;
     if (Array.isArray(body.parentMessages)) {
       // Réponses aux parents : Fondateurs et Directeur (page Communication Parents).
-      if (admin || session.roleId === 'directeur') parentMessages = body.parentMessages;
+      // + Secrétaire, Comptable, Informaticien (page « communication » de leur poste).
+      if (admin || session.roleId === 'directeur' || canAccessPage(session.roleId, 'communication')) parentMessages = body.parentMessages;
       else if (session.roleId === 'parent') {
         parentMessages = (await mergeParentNewMessages(slug, session, body.parentMessages)) ?? undefined;
       }

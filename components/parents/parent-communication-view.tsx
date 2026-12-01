@@ -45,8 +45,8 @@ const CATEGORY_LABELS: Record<string, { label: string; icon: string }> = {
 };
 
 const STATUS_LABELS: Record<string, { label: string; className: string }> = {
-  new: { label: 'Envoyé — en attente', className: 'bg-amber-50 text-amber-700 border-amber-200' },
-  in_progress: { label: 'En cours de traitement', className: 'bg-sky-50 text-sky-700 border-sky-200' },
+  new: { label: 'Envoyé — pas encore vu', className: 'bg-amber-50 text-amber-700 border-amber-200' },
+  in_progress: { label: 'Vu — en cours de traitement', className: 'bg-sky-50 text-sky-700 border-sky-200' },
   resolved: { label: 'Traité par la Direction', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
 };
 
@@ -348,7 +348,10 @@ export function ParentCommunicationView({ schoolSlug = 'epc-manoi', initialSchoo
           ) : (
             <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
               {sentMessages.map((m) => {
-                const st = STATUS_LABELS[m.status] || STATUS_LABELS.new;
+                // Statut calculé : une réponse de la Direction = « Traité » (même si l'ancien statut est
+                // resté « en cours » après une synchronisation) ; message ouvert sans réponse = « En cours ».
+                const effectiveStatus = m.directorReply || m.status === 'resolved' ? 'resolved' : m.seenByDirectorAt || m.status === 'in_progress' ? 'in_progress' : 'new';
+                const st = STATUS_LABELS[effectiveStatus] || STATUS_LABELS.new;
                 const cat = CATEGORY_LABELS[m.category] || CATEGORY_LABELS.info;
                 return (
                   <div key={m.id} className="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-1.5">

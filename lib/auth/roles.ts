@@ -137,8 +137,9 @@ const ROLE_PAGES: Record<string, string[]> = {
   // « pointage » : chaque membre du personnel pointe son arrivée / son départ (page commune).
   directeur: ['eleves', 'documents', 'eleves-supprimes', ...PEDAGOGY, 'communication', 'bulletins-parents', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   // « archives » : le Comptable n'y entre qu'avec le code des chiffres (vérifié par /api/archives).
-  comptable: ['dashboard', 'inscriptions', 'eleves', 'eleves-supprimes', ...SERVICES, ...FINANCE, 'reductions', 'salaires', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses', 'archives'],
-  secretaire: ['eleves', 'documents', ...PEDAGOGY, ...SERVICES, 'cartes', 'pointage'],
+  comptable: ['dashboard', 'inscriptions', 'eleves', 'eleves-supprimes', ...SERVICES, ...FINANCE, 'reductions', 'salaires', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses', 'archives', 'communication'],
+  // « communication » : messagerie avec les parents (Secrétaire, Comptable, Directeur, Fondateurs, Informaticien).
+  secretaire: ['eleves', 'documents', ...PEDAGOGY, ...SERVICES, 'cartes', 'pointage', 'communication'],
   assistant_direction: ['eleves', 'documents', 'classes', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   educateur: ['eleves', 'classes', 'presences', 'bulletins', 'distinctions', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   // Enseignant : seulement Présences/Absences et Notes (ni Classes & niveaux, ni Bulletins, ni Tableau d'honneur).
