@@ -37,6 +37,9 @@ import {
 } from 'lucide-react';
 import { GenderBadge } from '@/components/ui/badge';
 import { formatDate, formatFCFA } from '@/lib/utils/formatters';
+import { addAnnouncement } from '@/lib/data/announcements';
+import { BulletinSheet, primaryBulletinFor } from '@/components/grades/primary-notes-view';
+import { cycleOfGrade } from '@/lib/data/school-structure';
 
 interface CommunicationViewProps {
   initialStudents: Student[];
@@ -65,7 +68,7 @@ interface BroadcastRecord {
   targetType: string;
   targetLabel: string;
   recipientCount: number;
-  channel: 'whatsapp' | 'sms';
+  channel: 'whatsapp' | 'sms' | 'app';
   subject: string;
   body: string;
 }
@@ -235,7 +238,7 @@ export function CommunicationView({
   const [composeStudentSearch, setComposeStudentSearch] = useState('');
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
 
-  const [composeChannel, setComposeChannel] = useState<'whatsapp' | 'sms'>('whatsapp');
+  const [composeChannel, setComposeChannel] = useState<'whatsapp' | 'sms' | 'app'>('app');
   const [composeSubject, setComposeSubject] = useState('');
   const [composeBody, setComposeBody] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -564,6 +567,56 @@ export function CommunicationView({
     }
     if (composeRecipientType === 'individual' && !selectedStudent) {
       alert('Veuillez sélectionner un élève et son parent destinataire.');
+      return;
+    }
+    // Canal « Application » : publié dans l'espace des parents (+ alerte sur leur téléphone).
+    if (composeChannel === 'app') {
+      if (composeRecipientType === 'individual') {
+        alert('Pour un seul parent, utilisez WhatsApp ou SMS (ou répondez dans sa messagerie). Le canal Application sert aux annonces de groupe.');
+        return;
+      }
+      const list = targetedRecipients.recipientsList;
+      const phones = new Set(list.map((r) => r.phone));
+      const grades =
+        composeRecipientType === 'all'
+          ? ['*']
+          : Array.from(new Set(students.filter((s) => phones.has((s.whatsappPhone || s.guardianPhone || '').trim())).map((s) => s.grade)));
+      if (grades.length === 0) {
+        alert('Aucun élève dans ce groupe : rien à publier.');
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      addAnnouncement(schoolSlug, {
+        id: `ann-${Date.now()}`,
+        at: nowIso,
+        subject: composeSubject.trim(),
+        body: composeBody.trim(),
+        label: targetedRecipients.label,
+        grades,
+      });
+      fetch('/api/announce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject: composeSubject.trim(), phones: composeRecipientType === 'all' ? [] : list.map((r) => r.phone) }),
+      }).catch(() => {});
+      setBroadcasts((prev) => [
+        {
+          id: `bc-${Date.now()}`,
+          date: new Date().toLocaleDateString('fr-FR') + ' ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+          targetType: composeRecipientType,
+          targetLabel: targetedRecipients.label,
+          recipientCount: list.length,
+          channel: 'app',
+          subject: composeSubject.trim(),
+          body: composeBody.trim(),
+        },
+        ...prev,
+      ]);
+      setToastMessage(`✓ Annonce publiée dans l’application pour ${targetedRecipients.label} (${list.length} parent(s)).`);
+      setTimeout(() => setToastMessage(null), 5000);
+      setComposeSubject('');
+      setComposeBody('');
+      setActiveTab('history');
       return;
     }
     setShowBroadcastModal(true);
@@ -1243,7 +1296,17 @@ export function CommunicationView({
               {/* Canal de diffusion */}
               <div className="space-y-1.5 pt-1">
                 <label className="font-bold text-slate-700 block">Canal Officiel d&apos;envoi *</label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="flex items-center justify-center gap-2 px-2 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-100">
+                    <input
+                      type="radio"
+                      name="channel"
+                      checked={composeChannel === 'app'}
+                      onChange={() => setComposeChannel('app')}
+                      className="text-emerald-600"
+                    />
+                    <span>Application</span>
+                  </label>
                   <label className="flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-100">
                     <input
                       type="radio"
@@ -1507,7 +1570,7 @@ export function CommunicationView({
                             }`}
                           >
                             <FileText className="w-3 h-3" />
-                            <span>{isCollege ? 'Bulletin Collège' : 'Relevé'}</span>
+                            <span>Bulletin</span>
                           </button>
                         </div>
                       );
@@ -1520,270 +1583,75 @@ export function CommunicationView({
         </div>
       )}
 
-      {/* ================= MODALE DU BULLETIN OFFICIEL DE L'ÉLÈVE ================= */}
-      {selectedParentChild && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl border-2 border-slate-900 shadow-2xl max-w-4xl w-full p-5 sm:p-8 space-y-5 my-auto max-h-[92vh] overflow-y-auto animate-in zoom-in-95 duration-200">
-            {/* Barre d'actions d'en-tête de la modale */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  Période :
-                </span>
-                {(['Trimestre 1', 'Trimestre 2', 'Trimestre 3'] as const).map((term) => (
-                  <button
-                    key={term}
-                    type="button"
-                    onClick={() => setSelectedParentTerm(term)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      selectedParentTerm === term
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {term}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2 justify-end">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Imprimer A4</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedParentChild(null)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* CADRE EN-TÊTE OFFICIEL DU REÇU & BULLETIN */}
-            <div className="relative z-10 border-2 border-slate-900 rounded-2xl bg-white shadow-2xs p-3.5 sm:p-4">
-              <div className="flex items-center justify-between gap-2 sm:gap-4">
-                {/* 1. Logo de l'École (À gauche) */}
-                <div className="shrink-0 text-center flex items-center justify-center">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-200 shadow-2xs p-1 flex items-center justify-center">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={
-                        currentSchool.logoUrl ||
-                        'https://images.unsplash.com/photo-1599305445671-ac291c95aaa9?w=200&auto=format&fit=crop&q=80'
-                      }
-                      alt={currentSchool.name}
-                      className="max-w-full max-h-full object-contain rounded-lg"
-                    />
-                  </div>
-                </div>
-
-                {/* 2. Informations de l'école au centre : Nom complet, Sigle en dessous, Devise, Contacts */}
-                <div className="flex-1 min-w-0 px-1 text-center space-y-0.5">
-                  <h2
-                    className="font-black uppercase tracking-tight text-slate-950 font-heading text-xs sm:text-sm md:text-base block w-full leading-tight break-words"
-                    title={`${currentSchool.name}${currentSchool.shortName ? ` (${currentSchool.shortName})` : ''}`}
-                  >
-                    {currentSchool.name}
-                    {currentSchool.shortName ? ` (${currentSchool.shortName})` : ''}
-                  </h2>
-                  <p className="font-semibold text-emerald-900 italic text-[9.5px] sm:text-[11px] truncate">
-                    « {currentSchool.motto || 'Excellence Académique • Rigueur • Éducation de Référence'} »
-                  </p>
-                  {currentSchool.slogan && (
-                    <p className="font-medium text-amber-700 italic text-[9px] sm:text-[10px] truncate">
-                      ✦ {currentSchool.slogan}
-                    </p>
-                  )}
-                  <p className="text-slate-700 font-medium leading-tight text-[9.5px] sm:text-[10.5px] truncate">
-                    {currentSchool.district || `${currentSchool.city} — ${currentSchool.country}`} • Tél : {schoolPhonesText(currentSchool)}
-                  </p>
-                  <div className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono font-bold text-slate-900 text-[9px] sm:text-[10px]">
-                    <span>Code Établissement : {currentSchool.ministryCode || 'Non renseigné'}</span>
-                  </div>
-                </div>
-
-                {/* 3. Emblème National (À droite) */}
-                <div className="shrink-0 text-center flex items-center justify-center">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white border border-slate-200 shadow-2xs p-1 flex items-center justify-center">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={
-                        currentSchool.countryEmblemUrl ||
-                        'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9d/Coat_of_arms_of_Ivory_Coast.svg/300px-Coat_of_arms_of_Ivory_Coast.svg.png'
-                      }
-                      alt="Emblème National"
-                      className="max-w-full max-h-full object-contain"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* TITRE OFFICIEL DU BULLETIN */}
-            <div className="text-center space-y-0.5 py-1 bg-slate-900 text-white rounded-xl">
-              <p className="text-[9.5px] font-bold tracking-widest uppercase text-slate-300">
-                RÉPUBLIQUE DE CÔTE D&apos;IVOIRE • MINISTÈRE DE L&apos;ÉDUCATION NATIONALE
-              </p>
-              <h3 className="text-xs sm:text-sm font-black font-heading tracking-wide uppercase text-amber-400">
-                BULLETIN TRIMESTRIEL DE NOTES — {selectedParentTerm.toUpperCase()} • {currentSchool.academicYear || currentAcademicYear()}
-              </h3>
-            </div>
-
-            {/* FICHE D'IDENTITÉ DE L'ÉLÈVE */}
-            <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div>
-                <span className="text-slate-400 font-bold uppercase text-[10px] block">Nom & Prénoms :</span>
-                <span className="text-xs sm:text-sm font-extrabold text-slate-900 font-heading">
-                  {selectedParentChild.lastName} {selectedParentChild.firstName}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 font-bold uppercase text-[10px] block">Matricule & Genre :</span>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="font-mono font-bold text-slate-900">{selectedParentChild.matricule}</span>
-                  <GenderBadge gender={selectedParentChild.gender} />
-                </div>
-              </div>
-              <div>
-                <span className="text-slate-400 font-bold uppercase text-[10px] block">Classe & Effectif :</span>
-                <span className="font-bold text-slate-900">
-                  {selectedParentChild.grade} <span className="text-slate-500 font-normal">(42 Élèves)</span>
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 font-bold uppercase text-[10px] block">Parent / Tuteur :</span>
-                <span className="font-semibold text-slate-800">{selectedParentChild.guardianName || 'Parent d\'élève'}</span>
-              </div>
-            </div>
-
-            {/* TABLEAU DES NOTES DU COLLÈGE AVEC COEFFICIENTS */}
-            <div className="overflow-x-auto rounded-2xl border-2 border-slate-900">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-900 text-white font-heading font-extrabold uppercase text-[10px] tracking-wider">
-                    <th className="py-2.5 px-3">Matières Enseignées & Professeur</th>
-                    <th className="py-2.5 px-2 text-center">Coef.</th>
-                    <th className="py-2.5 px-2 text-center">Interro.</th>
-                    <th className="py-2.5 px-2 text-center">Devoir</th>
-                    <th className="py-2.5 px-2 text-center">Comp.</th>
-                    <th className="py-2.5 px-3 text-center bg-slate-800">Moy. / 20</th>
-                    <th className="py-2.5 px-3 text-center bg-slate-800">Points</th>
-                    <th className="py-2.5 px-4">Appréciation</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {[
-                    { name: 'Français (Orthographe & Expression)', coef: 3, prof: 'M. Kouamé Koffi', moy: 15.8, pts: 47.4, app: 'Excellent travail et bonne régularité.' },
-                    { name: 'Mathématiques', coef: 3, prof: 'M. Touré Amadou', moy: 16.5, pts: 49.5, app: 'Très bon esprit logique et rigoureux.' },
-                    { name: 'Physique-Chimie', coef: 2, prof: 'M. Diallo Souleymane', moy: 15.0, pts: 30.0, app: 'Bons résultats, continuez ainsi.' },
-                    { name: 'Sciences de la Vie et de la Terre (SVT)', coef: 2, prof: 'Mme Bamba Fatou', moy: 16.0, pts: 32.0, app: 'Travail sérieux et soigné.' },
-                    { name: 'Anglais (LV1)', coef: 2, prof: 'Mme Mensah Aïcha', moy: 16.5, pts: 33.0, app: 'Très bonne participation orale.' },
-                    { name: 'Histoire-Géographie', coef: 2, prof: 'M. Yao Bernard', moy: 15.5, pts: 31.0, app: 'Bonne maîtrise des cours.' },
-                    { name: 'Éducation aux Droits de l’Homme (EDHC)', coef: 1, prof: 'Mme Kouadio Christine', moy: 17.0, pts: 17.0, app: 'Élève modèle et exemplaire.' },
-                    { name: 'Éducation Physique et Sportive (EPS)', coef: 1, prof: 'M. Diomandé Moussa', moy: 16.0, pts: 16.0, app: 'Bonne condition physique.' },
-                    { name: 'Arts Plastiques & Musique', coef: 1, prof: 'M. Soro Patrice', moy: 15.5, pts: 15.5, app: 'Très bonne créativité.' },
-                    { name: 'Conduite & Discipline', coef: 1, prof: 'M. Le Censeur', moy: 18.0, pts: 18.0, app: 'Conduite irréprochable.' },
-                  ].map((sub, idx) => (
-                    <tr key={idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
-                      <td className="py-2 px-3 font-bold text-slate-900">
-                        <div>{sub.name}</div>
-                        <div className="text-[10px] text-slate-500 font-normal">{sub.prof}</div>
-                      </td>
-                      <td className="py-2 px-2 text-center font-mono font-bold text-slate-800">{sub.coef}</td>
-                      <td className="py-2 px-2 text-center font-mono text-slate-600">{(sub.moy - 0.5).toFixed(1)}</td>
-                      <td className="py-2 px-2 text-center font-mono text-slate-600">{sub.moy.toFixed(1)}</td>
-                      <td className="py-2 px-2 text-center font-mono font-semibold text-slate-800">{(sub.moy + 0.5).toFixed(1)}</td>
-                      <td className="py-2 px-3 text-center font-mono font-extrabold text-slate-950 bg-emerald-50/40 text-xs">
-                        {sub.moy.toFixed(2)}
-                      </td>
-                      <td className="py-2 px-3 text-center font-mono font-bold text-slate-900 bg-emerald-50/40">
-                        {sub.pts.toFixed(2)}
-                      </td>
-                      <td className="py-2 px-4 text-slate-600 text-[11px] italic">
-                        {sub.app}
-                      </td>
-                    </tr>
+      {/* ================= BULLETIN DE L'ÉLÈVE (données réelles, A4 portrait) ================= */}
+      {selectedParentChild && (() => {
+        const isPrimary = cycleOfGrade(selectedParentChild.grade) === 'primaire';
+        const data = isPrimary ? primaryBulletinFor(schoolSlug, selectedParentChild, students, selectedParentTerm, true) : null;
+        const printSheet = () => {
+          const body = document.body;
+          body.classList.add('print-receipt-only');
+          const done = () => {
+            body.classList.remove('print-receipt-only');
+            window.removeEventListener('afterprint', done);
+          };
+          window.addEventListener('afterprint', done);
+          window.setTimeout(() => window.print(), 60);
+        };
+        return (
+          <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto">
+            <div className="bg-white rounded-2xl border border-slate-300 shadow-2xl w-full max-w-[210mm] my-auto max-h-[94vh] overflow-y-auto">
+              <div className="sticky top-0 z-10 bg-white flex flex-wrap items-center justify-between gap-2 p-3 border-b border-slate-200">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase">Période :</span>
+                  {(['Trimestre 1', 'Trimestre 2', 'Trimestre 3'] as const).map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => setSelectedParentTerm(term)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${selectedParentTerm === term ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+                    >
+                      {term}
+                    </button>
                   ))}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-900">
-                    <td className="py-2.5 px-3 uppercase font-heading text-xs">Totaux & Moyenne Générale</td>
-                    <td className="py-2.5 px-2 text-center font-mono font-black text-slate-900">18</td>
-                    <td colSpan={3} className="py-2.5 px-2 text-center text-slate-600 italic text-xs">
-                      Rang dans la classe : <strong className="text-emerald-800 font-extrabold">2ème / 42</strong>
-                    </td>
-                    <td className="py-2.5 px-3 text-center font-mono font-black text-emerald-900 bg-emerald-100 text-sm">
-                      16.08 / 20
-                    </td>
-                    <td className="py-2.5 px-3 text-center font-mono font-black text-slate-950 bg-slate-200">
-                      289.40
-                    </td>
-                    <td className="py-2.5 px-4 font-extrabold text-emerald-900 text-xs">
-                      Tableau d&apos;Honneur & Félicitations
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-
-            {/* BAS DE BULLETIN : CONSEIL, VISA PARENT ET CACHET DE LA DIRECTION */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t-2 border-slate-900 text-xs">
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                <h4 className="font-extrabold uppercase text-[10px] text-slate-900 font-heading">
-                  1. Assiduité & Conduite
-                </h4>
-                <p className="text-slate-600 mt-1">Absences : <strong>0 heure</strong></p>
-                <p className="text-slate-600">Conduite : <strong className="text-emerald-700">Exemplaire (TB)</strong></p>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200">
-                <h4 className="font-extrabold uppercase text-[10px] text-emerald-950 font-heading">
-                  2. Avis du Conseil de Classe
-                </h4>
-                <p className="text-emerald-950 font-medium italic mt-1 text-[11px]">
-                  « Félicitations du Conseil de Classe pour les excellents résultats et la rigueur. »
-                </p>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-1 relative flex flex-col justify-between">
-                <div>
-                  <p className="font-bold text-slate-900 uppercase text-[10px]">
-                    3. Le Chef d’Établissement
-                  </p>
-                  <p className="text-[9px] text-slate-500 font-mono">
-                    Fait à {currentSchool.city || 'Non renseigné'}, le {formatDate(new Date())}
-                  </p>
                 </div>
-
-                <div className="h-28 flex items-center justify-center">
-                  {currentSchool.stampUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={currentSchool.stampUrl}
-                      alt="Cachet officiel"
-                      className="max-h-28 max-w-44 object-contain opacity-90 transform rotate-[-3deg]"
-                    />
-                  ) : (
-                    <span className="px-2 py-0.5 rounded border border-dashed border-emerald-700 text-emerald-800 font-mono text-[9px] font-bold">
-                      [ Cachet Direction ]
-                    </span>
+                <div className="flex items-center gap-2">
+                  {data && (
+                    <button type="button" onClick={printSheet} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 cursor-pointer">
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Imprimer A4</span>
+                    </button>
                   )}
+                  <button type="button" onClick={() => setSelectedParentChild(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer" aria-label="Fermer">
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
-
-                <p className="text-[9.5px] font-extrabold text-slate-900 uppercase">
-                  {currentSchool.directorName || currentSchool.studiesDirectorName || 'LAWANI MOUHAMED'}
-                </p>
               </div>
+
+              {data ? (
+                <div id="official-receipt-printable">
+                  <BulletinSheet {...data} />
+                </div>
+              ) : isPrimary ? (
+                <div className="p-8 text-center space-y-2">
+                  <p className="text-sm font-extrabold text-slate-900">Aucune note enregistrée pour {selectedParentChild.firstName} {selectedParentChild.lastName} ({selectedParentChild.grade}).</p>
+                  <p className="text-xs text-slate-500">Saisissez les notes dans « Notes & Bulletins Primaire ».</p>
+                  <Link href={`/${schoolSlug}/admin/primaire`} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700">
+                    Ouvrir Notes & Bulletins Primaire
+                  </Link>
+                </div>
+              ) : (
+                <div className="p-8 text-center space-y-2">
+                  <p className="text-sm font-extrabold text-slate-900">Bulletin de {selectedParentChild.firstName} {selectedParentChild.lastName} ({selectedParentChild.grade})</p>
+                  <p className="text-xs text-slate-500">Le bulletin officiel du secondaire (notes, coefficients, rang) se consulte et s’imprime dans « Bulletins Scolaires ».</p>
+                  <Link href={`/${schoolSlug}/admin/bulletins`} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700">
+                    Ouvrir Bulletins Scolaires
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ================= MODALE DE DIFFUSION WHATSAPP DIRECT ================= */}
       {showBroadcastModal && (

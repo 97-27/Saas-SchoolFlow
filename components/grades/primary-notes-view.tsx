@@ -6,7 +6,7 @@ import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import { getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { defaultSchool, mockSchools } from '@/lib/data/mock-data';
-import { PRIMAIRE_CLASSES } from '@/lib/data/school-structure';
+import { PRIMAIRE_CLASSES, extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
 import { defaultSubjectsForClass } from '@/components/grades/grades-view';
 import {
   DEFAULT_PRIMARY_SUBJECTS,
@@ -43,6 +43,66 @@ const readNotes = (slug: string): NotesStore => {
   }
 };
 
+/** Moyennes, rangs et statistiques d'une classe pour une période (partagé avec l'espace des parents). */
+export function computePrimary(classStudents: Student[], notes: NotesStore, term: string, subjects: Subj[]) {
+  const rows = classStudents.map((s) => {
+    const marks = notes[`${term}|${s.id}`] || {};
+    return { s, marks, avg: primaryAverage(marks, subjects) };
+  });
+  const ranked = rows.filter((r) => r.avg !== null).sort((a, b) => (b.avg as number) - (a.avg as number));
+  const rankOf = new Map<string, { rank: number; ex: boolean }>();
+  ranked.forEach((r) => {
+    const same = ranked.filter((x) => Math.abs((x.avg as number) - (r.avg as number)) < 1e-9);
+    rankOf.set(r.s.id, { rank: ranked.findIndex((x) => Math.abs((x.avg as number) - (r.avg as number)) < 1e-9) + 1, ex: same.length > 1 });
+  });
+  const avgs = ranked.map((r) => r.avg as number);
+  const subjectAvg: Record<string, number | null> = {};
+  for (const x of subjects) {
+    const vals = classStudents.map((s) => num(notes[`${term}|${s.id}`]?.[x.name])).filter((v): v is number => v !== null);
+    subjectAvg[x.name] = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  }
+  return {
+    rows,
+    rankOf,
+    subjectAvg,
+    ranked: ranked.length,
+    classAvg: avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null,
+    best: avgs.length ? Math.max(...avgs) : null,
+    worst: avgs.length ? Math.min(...avgs) : null,
+  };
+}
+
+/** Bulletin d'un enfant du primaire pour l'espace parent : null tant que la Direction ne l'a pas publié. */
+export function primaryBulletinFor(slug: string, child: Student, allStudents: Student[], term: string, ignorePublish = false): BulletinProps | null {
+  const notes = readNotes(slug);
+  if (!ignorePublish && notes[`pub|${term}|${child.grade}`]?.v !== '1') return null;
+  const cur = getCurriculum(slug);
+  const classStudents = sortStudentsAlpha(allStudents.filter((s) => s.grade === child.grade && s.status !== 'transferred'));
+  const r = computePrimary(classStudents, notes, term, cur.primarySubjects);
+  const row = r.rows.find((x) => x.s.id === child.id);
+  if (!row) return null;
+  return {
+    school: getLiveSchool(slug, mockSchools[slug] || defaultSchool),
+    student: child,
+    cls: child.grade,
+    term,
+    scale: cur.primaryScale,
+    subjects: cur.primarySubjects,
+    marks: row.marks,
+    avg: row.avg,
+    rank: r.rankOf.get(child.id),
+    ranked: r.ranked,
+    total: classStudents.length,
+    classAvg: r.classAvg,
+    best: r.best,
+    worst: r.worst,
+    subjectAvg: r.subjectAvg,
+    slug,
+    onObservation: () => {},
+    readOnly: true,
+  };
+}
+
 const fmt = (n: number | null, d = 2) => (n === null ? '—' : n.toFixed(d).replace('.', ',').replace(/,00$/, ''));
 
 type Tab = 'saisie' | 'bulletins' | 'honneur' | 'config';
@@ -76,6 +136,13 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
   }, [schoolSlug]);
 
+  // CP1…CM2 + classes de primaire ajoutées par la Direction.
+  const primaryClasses = useMemo(() => {
+    refreshExtraClasses(schoolSlug);
+    return [...PRIMAIRE_CLASSES, ...extraClassNames('primaire')];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schoolSlug, students]);
+
   const canConfig = ['fondateur', 'fondateur_adjoint', 'directeur'].includes(role);
   const scale = cur.primaryScale;
   const subjects = cur.primarySubjects;
@@ -106,33 +173,14 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   };
 
   // Moyennes + rangs de la classe pour le trimestre choisi.
-  const results = useMemo(() => {
-    const rows = classStudents.map((s) => {
-      const marks = notes[`${term}|${s.id}`] || {};
-      return { s, marks, avg: primaryAverage(marks, subjects) };
-    });
-    const ranked = rows.filter((r) => r.avg !== null).sort((a, b) => (b.avg as number) - (a.avg as number));
-    const rankOf = new Map<string, { rank: number; ex: boolean }>();
-    ranked.forEach((r, i) => {
-      const rank = ranked.findIndex((x) => Math.abs((x.avg as number) - (r.avg as number)) < 1e-9) + 1;
-      const ex = ranked.filter((x) => Math.abs((x.avg as number) - (r.avg as number)) < 1e-9).length > 1;
-      rankOf.set(r.s.id, { rank, ex });
-      void i;
-    });
-    const avgs = ranked.map((r) => r.avg as number);
-    return {
-      rows,
-      rankOf,
-      ranked: ranked.length,
-      classAvg: avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null,
-      best: avgs.length ? Math.max(...avgs) : null,
-      worst: avgs.length ? Math.min(...avgs) : null,
-    };
-  }, [classStudents, notes, term, subjects]);
+  const results = useMemo(() => computePrimary(classStudents, notes, term, subjects), [classStudents, notes, term, subjects]);
 
-  const subjectClassAvg = (name: string) => {
-    const vals = classStudents.map((s) => num(notes[`${term}|${s.id}`]?.[name])).filter((x): x is number => x !== null);
-    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  // Publication aux parents (par classe et par période) : sans elle, les parents ne voient pas le bulletin.
+  const pubKey = `pub|${term}|${cls}`;
+  const published = notes[pubKey]?.v === '1';
+  const togglePublish = () => {
+    persistNotes({ ...notes, [pubKey]: { v: published ? '0' : '1' } });
+    say(published ? 'Bulletins retirés de l’espace des parents.' : `✓ Bulletins de ${cls} publiés aux parents (${term}).`);
   };
 
   const printNow = () => window.setTimeout(() => window.print(), 80);
@@ -168,9 +216,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   );
 
   const shown = only === 'all' ? results.rows : results.rows.filter((r) => r.s.id === only);
-  const subjectAvg = useMemo(() => Object.fromEntries(subjects.map((x) => [x.name, subjectClassAvg(x.name)])) as Record<string, number | null>,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [classStudents, notes, term, subjects]);
+  const subjectAvg = results.subjectAvg;
   const sheet = (r: (typeof results.rows)[number]) => (
     <BulletinSheet
       school={school}
@@ -215,7 +261,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
             <label className="space-y-1">
               <span className="font-bold text-slate-600 block">Classe</span>
               <select value={cls} onChange={(e) => { setCls(e.target.value); setOnly('all'); }} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 bg-white">
-                {PRIMAIRE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {primaryClasses.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </label>
             <label className="space-y-1">
@@ -293,6 +339,12 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
               <button type="button" onClick={printNow} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
                 <Printer className="w-3.5 h-3.5" /> Imprimer ({shown.length} bulletin{shown.length > 1 ? 's' : ''})
               </button>
+              {canConfig && (
+                <button type="button" onClick={togglePublish} className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer border ${published ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'}`}>
+                  {published ? 'Retirer des parents' : 'Publier aux parents'}
+                </button>
+              )}
+              <span className="text-[11px] font-semibold text-slate-500">{published ? '✓ Visibles dans l’espace des parents' : 'Non publiés : les parents ne les voient pas'}</span>
             </div>
             <div className="space-y-4">
               {shown.length === 0 && <p className="text-slate-400">Aucun élève dans cette classe.</p>}
@@ -450,7 +502,8 @@ function SubjectEditor({ list, onChange }: { list: Subj[]; onChange: (l: Subj[])
   );
 }
 
-type BulletinProps = {
+export type BulletinProps = {
+  readOnly?: boolean;
   school: School;
   student: Student;
   cls: string;
@@ -471,7 +524,7 @@ type BulletinProps = {
 };
 
 /** Bulletin d'un élève : une feuille A4 en portrait (210 × 297 mm), texte compact, sans grandes marges. */
-function BulletinSheet(p: BulletinProps) {
+export function BulletinSheet(p: BulletinProps) {
   const { school, student: s, scale } = p;
   const male = s.gender === 'male';
   const appreciation = appreciationFor(p.avg, scale);
@@ -565,6 +618,7 @@ function BulletinSheet(p: BulletinProps) {
         <p className="font-bold">Observations du maître / de la maîtresse :</p>
         <textarea
           value={p.marks._app || ''}
+          readOnly={p.readOnly}
           onChange={(e) => p.onObservation(e.target.value)}
           rows={2}
           placeholder="Saisir une observation (facultatif)…"

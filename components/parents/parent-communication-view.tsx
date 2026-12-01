@@ -4,6 +4,7 @@ import { currentAcademicYear } from '@/lib/data/school-calendar';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Student, School } from '@/lib/data/types';
 import { getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, broadcastLiveUpdate } from '@/lib/data/live-store';
+import { readAnnouncements, announcementsForGrades, type Announcement } from '@/lib/data/announcements';
 import {
   MessageSquare,
   Send,
@@ -172,6 +173,20 @@ export function ParentCommunicationView({ schoolSlug = 'epc-manoi', initialSchoo
     };
   }, [loadHistory, schoolSlug]);
 
+  // Annonces publiées par la Direction dans l'application (toute l'école ou la classe de l'enfant).
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const childGradesKey = (activeFamily?.children || []).map((c) => c.grade).join('|');
+  useEffect(() => {
+    const load = () => setAnnouncements(announcementsForGrades(readAnnouncements(schoolSlug), childGradesKey ? childGradesKey.split('|') : []));
+    load();
+    const t = window.setInterval(load, 20000);
+    window.addEventListener(DATA_UPDATED_EVENT, load);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener(DATA_UPDATED_EVENT, load);
+    };
+  }, [schoolSlug, childGradesKey]);
+
   const handleSendParentMessage = (e: React.FormEvent) => {
     e.preventDefault();
     if (!msgSubject.trim() || !msgBody.trim()) {
@@ -245,6 +260,24 @@ export function ParentCommunicationView({ schoolSlug = 'epc-manoi', initialSchoo
           Transmettez une demande, un justificatif ou une information directement à la Direction et au Secrétariat de l’établissement.
         </p>
       </div>
+
+      {announcements.length > 0 && (
+        <div className="bg-white rounded-3xl border border-emerald-200 shadow-sm p-5 space-y-3">
+          <p className="text-sm font-extrabold text-slate-900 font-heading flex items-center gap-2">📢 Messages de l’école <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">{announcements.length}</span></p>
+          <div className="space-y-2.5 max-h-96 overflow-y-auto">
+            {announcements.map((a) => (
+              <div key={a.id} className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-extrabold text-slate-900">{a.subject}</p>
+                  <span className="text-[10px] text-slate-500 shrink-0">{new Date(a.at).toLocaleDateString('fr-FR')}</span>
+                </div>
+                <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">{a.body}</p>
+                <p className="text-[10px] font-semibold text-emerald-800">La Direction · {a.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         <div className="lg:col-span-3 bg-white rounded-3xl border border-slate-200 shadow-sm p-6 space-y-5">

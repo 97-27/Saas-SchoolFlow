@@ -36,6 +36,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { ParentScolariteTab } from '@/components/parents/parent-scolarite-tab';
+import { BulletinSheet, primaryBulletinFor } from '@/components/grades/primary-notes-view';
 
 // Matières et coefficients pour Collège et Lycée (Secondaire Général)
 function getBulletinSubjectsForClass(grade: string): { name: string; coef: number; prof: string }[] {
@@ -375,6 +376,19 @@ export function ParentBulletinsView({
       allStudents[0]
     );
   }, [familyChildren, selectedChildId, secondaryStudents, allStudents]);
+
+  // Bulletin du primaire publié par la Direction (null tant qu'il n'est pas publié).
+  const [mountedPrimary, setMountedPrimary] = useState(false);
+  const [, setPrimaryTick] = useState(0);
+  useEffect(() => {
+    setMountedPrimary(true);
+    const t = window.setInterval(() => setPrimaryTick((v) => v + 1), 30000);
+    return () => window.clearInterval(t);
+  }, []);
+  const primaryData =
+    mountedPrimary && activeChild && !isSecondaryOrLyceeGrade(activeChild.grade)
+      ? primaryBulletinFor(schoolSlug, activeChild, allStudents, selectedTerm)
+      : null;
 
   const subjectsList = useMemo(() => {
     if (!activeChild?.grade) return [];
@@ -1015,7 +1029,30 @@ export function ParentBulletinsView({
       </div>
 
       {/* ═══════════════ BULLETIN SCOLAIRE OFFICIEL ═══════════════ */}
-      {!isSecondaryOrLyceeGrade(activeChild?.grade) ? (
+      {!isSecondaryOrLyceeGrade(activeChild?.grade) && primaryData ? (
+        <div className="space-y-3 my-4">
+          <div className="flex justify-end print:hidden">
+            <button
+              type="button"
+              onClick={() => {
+                document.body.classList.add('print-receipt-only');
+                const done = () => {
+                  document.body.classList.remove('print-receipt-only');
+                  window.removeEventListener('afterprint', done);
+                };
+                window.addEventListener('afterprint', done);
+                window.setTimeout(() => window.print(), 60);
+              }}
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+            >
+              Imprimer le bulletin (A4)
+            </button>
+          </div>
+          <div id="official-receipt-printable" className="mx-auto w-full max-w-[210mm] rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
+            <BulletinSheet {...primaryData} />
+          </div>
+        </div>
+      ) : !isSecondaryOrLyceeGrade(activeChild?.grade) ? (
         <div className="bg-white rounded-3xl p-8 sm:p-12 border border-slate-200 text-center space-y-4 shadow-xs my-4 print:hidden">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200 shadow-xs">
             <GraduationCap className="w-7 h-7" />
@@ -1024,7 +1061,7 @@ export function ParentBulletinsView({
             Livret d&apos;Évaluation Primaire — {activeChild?.firstName} {activeChild?.lastName} ({activeChild?.grade})
           </h3>
           <p className="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto leading-relaxed">
-            Les bulletins trimestriels numériques avec calcul des coefficients sont configurés pour le cycle Secondaire (Collège & Lycée). Pour l&apos;enseignement Primaire ({activeChild?.grade}), les carnets d&apos;évaluation sont remis physiquement en main propre par les enseignants. Vous pouvez consulter l&apos;état des règlements de scolarité et des prestations (cantine, transport, internat) en cliquant ci-dessous.
+            Le bulletin de {activeChild?.firstName} pour le {selectedTerm} n&apos;a pas encore été publié par la Direction. Il apparaîtra ici dès sa publication. Vous pouvez consulter l&apos;état des règlements de scolarité et des prestations (cantine, transport, internat) en cliquant ci-dessous.
           </p>
           <div className="pt-2">
             <button

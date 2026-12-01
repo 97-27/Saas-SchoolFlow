@@ -16,6 +16,8 @@ import {
   StudentDocumentRecord,
 } from '@/lib/data/live-store';
 import { GenderBadge } from '@/components/ui/badge';
+import { ClassManager } from '@/components/classes/class-manager';
+import { extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
 import {
   School as SchoolIcon,
   Users,
@@ -139,7 +141,25 @@ export function ClassesView({
   }, [initialStudents, schoolSlug, school]);
 
   // Définition des 3 Blocs de Cycles (Toutes les Classes, Maternelle & Primaire, Collège & Lycée)
+  const [extraTick, setExtraTick] = useState(0);
+  const [canManageClasses, setCanManageClasses] = useState(false);
+  useEffect(() => {
+    try {
+      const r = String(JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}').roleId || '');
+      setCanManageClasses(['fondateur', 'fondateur_adjoint', 'directeur'].includes(r));
+    } catch {}
+    refreshExtraClasses(schoolSlug);
+    setExtraTick((t) => t + 1);
+    const on = () => {
+      refreshExtraClasses(schoolSlug);
+      setExtraTick((t) => t + 1);
+    };
+    window.addEventListener(DATA_UPDATED_EVENT, on);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, on);
+  }, [schoolSlug]);
   const cyclesConfig = useMemo(() => {
+    const xm = extraClassNames('maternelle').concat(extraClassNames('primaire'));
+    const xs = extraClassNames('secondaire');
     return {
       all: {
         label: 'Toutes les Classes',
@@ -163,6 +183,8 @@ export function ClassesView({
           '2nde',
           '1ère',
           'Terminale',
+          ...xm,
+          ...xs,
         ],
       },
       // Fusion Maternelle + Primaire en un seul bloc
@@ -170,17 +192,18 @@ export function ClassesView({
         label: 'Maternelle & Primaire',
         sub: 'P.S., M.S., G.S. et du CP1 jusqu’au CM2',
         icon: Sparkles,
-        classes: ['Maternelle (P.S.)', 'Maternelle (M.S.)', 'Maternelle (G.S.)', 'CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2'],
+        classes: ['Maternelle (P.S.)', 'Maternelle (M.S.)', 'Maternelle (G.S.)', 'CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2', ...xm],
       },
       // Fusion Collège + Lycée en un seul bloc
       college: {
         label: 'Collège & Lycée',
         sub: 'De la 6ème à la Terminale',
         icon: Building2,
-        classes: ['6ème', '5ème', '4ème', '3ème', '2nde', '1ère', 'Terminale'],
+        classes: ['6ème', '5ème', '4ème', '3ème', '2nde', '1ère', 'Terminale', ...xs],
       },
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extraTick]);
 
   const handleCycleChange = (cycle: 'all' | 'maternelle' | 'college') => {
     setSelectedCycle(cycle);
@@ -242,6 +265,7 @@ export function ClassesView({
 
   return (
     <div className="space-y-6 pb-12">
+      {canManageClasses && <ClassManager schoolSlug={schoolSlug} school={currentSchool} students={students} />}
       {/* 0. Section Imprimable A4 Officielle pour Liste de Classe (Format PAYSAGE / LANDSCAPE) */}
       <div className="hidden print:block print-landscape printable-class-list bg-white text-slate-900 p-4 font-sans space-y-3">
         {/* En-tête officiel Paysage */}

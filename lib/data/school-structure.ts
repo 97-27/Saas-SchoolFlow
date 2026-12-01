@@ -23,7 +23,47 @@ export const SECONDAIRE_LEVELS = ['6ème', '5ème', '4ème', '3ème'];
 export const SECONDAIRE_SERIES = ['2nde A', '2nde C', '1ère A', '1ère C', '1ère D', 'Terminale A', 'Terminale C', 'Terminale D'];
 export const MAX_SECTIONS = 10;
 
-export const cycleActive = (school: Partial<School> | null | undefined, id: CycleId): boolean => {
+// ─── Classes ajoutées par la Direction (en plus des classes standard du cycle) ───
+export type ExtraClass = { name: string; cycle: CycleId };
+export const extraClassesKey = (slug: string) => `schoolflow_extra_classes_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`;
+let extraCache: ExtraClass[] = [];
+
+const pathSlug = () => (typeof window === 'undefined' ? '' : window.location.pathname.split('/').filter(Boolean)[0] || '');
+
+/** Relit les classes ajoutées (navigateur) ; appelé avant chaque calcul des listes de classes. */
+export function refreshExtraClasses(slug?: string): ExtraClass[] {
+  const s = slug || pathSlug();
+  if (typeof window === 'undefined' || !s) return extraCache;
+  try {
+    const p = JSON.parse(localStorage.getItem(extraClassesKey(s)) || '[]');
+    extraCache = Array.isArray(p)
+      ? p
+          .filter((x) => x && typeof x.name === 'string' && ['maternelle', 'primaire', 'secondaire'].includes(x.cycle))
+          .map((x) => ({ name: String(x.name).trim(), cycle: x.cycle as CycleId }))
+      : [];
+  } catch {
+    extraCache = [];
+  }
+  return extraCache;
+}
+
+export function getExtraClasses(): ExtraClass[] {
+  return extraCache;
+}
+
+export function extraClassNames(cycle: CycleId): string[] {
+  return extraCache.filter((c) => c.cycle === cycle).map((c) => c.name);
+}
+
+export function saveExtraClasses(slug: string, list: ExtraClass[]): void {
+  try {
+    localStorage.setItem(extraClassesKey(slug), JSON.stringify(list));
+  } catch {}
+  extraCache = list;
+  lastSignature = ''; // force la mise à jour des menus de classes
+}
+
+export const cycleActive =(school: Partial<School> | null | undefined, id: CycleId): boolean => {
   const s = school || {};
   if (id === 'maternelle') return s.hasMaternelle ?? true;
   if (id === 'primaire') return s.hasPrimaire ?? true;
@@ -45,9 +85,10 @@ export function classesOfLevel(school: Partial<School> | null | undefined, level
 }
 
 export function classesOfCycle(school: Partial<School> | null | undefined, cycle: CycleId): string[] {
-  if (cycle === 'maternelle') return [...MATERNELLE_CLASSES];
-  if (cycle === 'primaire') return [...PRIMAIRE_CLASSES];
-  return [...SECONDAIRE_LEVELS.flatMap((l) => classesOfLevel(school, l)), ...SECONDAIRE_SERIES];
+  const extra = extraClassNames(cycle);
+  if (cycle === 'maternelle') return [...MATERNELLE_CLASSES, ...extra];
+  if (cycle === 'primaire') return [...PRIMAIRE_CLASSES, ...extra];
+  return [...SECONDAIRE_LEVELS.flatMap((l) => classesOfLevel(school, l)), ...SECONDAIRE_SERIES, ...extra];
 }
 
 /** Toutes les classes des cycles activés, dans l'ordre. */
@@ -59,6 +100,8 @@ export function classesForSchool(school: Partial<School> | null | undefined): st
 export function cycleOfGrade(grade: string): CycleId | null {
   const g = String(grade || '').toLowerCase();
   if (!g) return null;
+  const extra = extraCache.find((c) => c.name.toLowerCase() === g);
+  if (extra) return extra.cycle;
   if (g.includes('maternelle') || /\b(p\.?s\.?|m\.?s\.?|g\.?s\.?)\b/.test(g)) return 'maternelle';
   if (/^(cp|ce|cm)\s?\d/.test(g)) return 'primaire';
   if (/^(6|5|4|3)\s?(e|è)/.test(g) || /^(2nde|seconde|1(e|è)re|premi|terminale|tle)/.test(g)) return 'secondaire';
@@ -95,6 +138,7 @@ let lastSignature = '';
 /** Met à jour les listes de classes utilisées partout (menus déroulants, filtres) d'après les cycles activés. */
 export function syncClassCatalog(school: Partial<School> | null | undefined): void {
   if (!school) return;
+  refreshExtraClasses();
   const list = classesForSchool(school);
   const sig = list.join('|');
   if (sig === lastSignature) return;

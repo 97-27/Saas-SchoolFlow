@@ -8,6 +8,7 @@ import { Student, School } from '@/lib/data/types';
 import { formatDate } from '@/lib/utils/formatters';
 import { getLiveStudents, getLiveSchool, getLiveInvoices, getLiveStaffUsers, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { splitTeachingList } from '@/lib/data/teaching';
+import { extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
 import { getBoarderStudentIds } from '@/lib/data/boarding';
 import { canNotifyParents } from '@/lib/auth/roles';
 import { GenderBadge } from '@/components/ui/badge';
@@ -55,12 +56,12 @@ type AttendanceRec = {
 
 // Toutes les classes font l'appel avant le cours : Maternelle, Primaire et Collège.
 // (Mêmes intitulés que les fiches élèves.)
-const CYCLES = [
+const BASE_CYCLES = [
   { id: 'maternelle', label: 'Maternelle', classes: ['Maternelle (P.S.)', 'Maternelle (M.S.)', 'Maternelle (G.S.)'] },
   { id: 'primaire', label: 'Primaire (CP1 à CM2)', classes: ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2'] },
   { id: 'secondaire', label: 'Secondaire (6ème à Terminale)', classes: ['6ème', '5ème', '4ème', '3ème', '2nde A', '2nde C', '1ère A', '1ère D', 'Tle A', 'Tle D'] },
 ] as const;
-type CycleId = (typeof CYCLES)[number]['id'];
+type CycleId = (typeof BASE_CYCLES)[number]['id'];
 
 const timeSlots = [
   { id: 'slot-1', label: 'De 08h à 10h', period: 'Matin Session 1', time: '08h00 - 10h00' },
@@ -76,6 +77,22 @@ export function AttendanceView({
 }: AttendanceViewProps) {
   const [students, setStudents] = useState<Student[]>(initialStudents);
   const [currentSchool, setCurrentSchool] = useState<School>(school);
+  // Classes ajoutées par la Direction : ajoutées à la fin de leur cycle.
+  const [extraTick, setExtraTick] = useState(0);
+  useEffect(() => {
+    const on = () => {
+      refreshExtraClasses(schoolSlug);
+      setExtraTick((t) => t + 1);
+    };
+    on();
+    window.addEventListener(DATA_UPDATED_EVENT, on);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, on);
+  }, [schoolSlug]);
+  const CYCLES = useMemo(
+    () => BASE_CYCLES.map((c) => ({ id: c.id, label: c.label, classes: [...c.classes, ...extraClassNames(c.id)] as readonly string[] })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [extraTick]
+  );
   const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [selectedSlot, setSelectedSlot] = useState<string>('slot-1');
   const [selectedCycleTab, setSelectedCycleTab] = useState<CycleId>('maternelle');
@@ -259,12 +276,12 @@ export function AttendanceView({
   const visibleCycles = useMemo(
     () => CYCLES.filter((c) => (c.classes as readonly string[]).some(classAllowed)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [teacherScope]
+    [teacherScope, CYCLES]
   );
   const displayedClasses = useMemo<readonly string[]>(() => {
     return (CYCLES.find((c) => c.id === selectedCycleTab)?.classes || []).filter(classAllowed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCycleTab, teacherScope]);
+  }, [selectedCycleTab, teacherScope, CYCLES]);
   // La sélection reste toujours dans les classes autorisées (enseignant : seulement les siennes).
   useEffect(() => {
     if (!teacherScope || visibleCycles.length === 0) return;
