@@ -519,7 +519,7 @@ export function StaffView({ school, schoolSlug }: StaffViewProps) {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Dossiers administratifs, adresses, classes tenues et autorisations d&apos;enseigner — {currentSchool.name}
+            Dossiers administratifs, adresses, classes tenues et autorisations d&apos;enseigner
           </p>
         </div>
 

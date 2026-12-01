@@ -346,8 +346,8 @@ export function DistinctionsView({
             </p>
             <div style="height: 44px; display: flex; align-items: center; justify-content: flex-end;">
               ${
-                currentSchool.stampUrl
-                  ? `<img src="${currentSchool.stampUrl}" alt="Cachet" style="max-height: 110px; max-width: 220px; object-fit: contain; transform: rotate(-2deg);" />`
+                currentSchool.directorStampUrl
+                  ? `<img src="${currentSchool.directorStampUrl}" alt="Cachet" style="max-height: 110px; max-width: 220px; object-fit: contain; transform: rotate(-2deg);" />`
                   : `<div style="display: flex; align-items: center; justify-content: center; height: 38px; padding: 0 10px; border-radius: 6px; border: 1.5px dashed #059669; background: #ecfdf5; color: #065f46; font-size: 9.5px; font-weight: 800;">[ Cachet Officiel Direction ]</div>`
               }
             </div>
@@ -771,7 +771,7 @@ export function DistinctionsView({
                       En attente des bulletins scolaires — Classe de {selectedClass} ({selectedPeriod})
                     </p>
                     <p className="text-xs text-amber-800/90 mt-0.5 leading-relaxed">
-                      Le Tableau d&apos;Honneur officiel (1ères, 2èmes, 3èmes places et tous les Ex æquo) est généré dès que les notes sont saisies et que les bulletins sont validés sur la page « Bulletins Scolaires ».
+                      Le Tableau d&apos;Honneur officiel (1ères, 2èmes, 3èmes places et tous les Ex æquo) est généré dès que les notes sont saisies et que les bulletins sont validés sur la page « Bulletins Secondaires ».
                     </p>
                   </div>
                 </div>

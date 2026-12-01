@@ -14,6 +14,8 @@ export type Curriculum = {
   primaryScale: 10 | 20;
   primarySubjects: Subj[];
   secondary: Partial<Record<SecondaryGroup, Subj[]>>;
+  /** Matières créées dans Administration & Codes (choisissables pour les enseignants). */
+  teacherSubjects: string[];
 };
 
 export const DEFAULT_PRIMARY_SUBJECTS: Subj[] = [
@@ -27,6 +29,7 @@ export const DEFAULT_CURRICULUM: Curriculum = {
   primaryScale: 20,
   primarySubjects: DEFAULT_PRIMARY_SUBJECTS,
   secondary: {},
+  teacherSubjects: [],
 };
 
 export const curriculumKey = (slug: string) => `schoolflow_curriculum_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`;
@@ -68,6 +71,7 @@ export function getCurriculum(slug: string): Curriculum {
       primaryScale: Number(p?.primaryScale) === 10 ? 10 : 20,
       primarySubjects: prim.length ? prim : DEFAULT_PRIMARY_SUBJECTS,
       secondary: sec,
+      teacherSubjects: Array.isArray(p?.teacherSubjects) ? p.teacherSubjects.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 80) : [],
     };
   } catch {
     return DEFAULT_CURRICULUM;
@@ -84,7 +88,7 @@ export function saveCurriculum(slug: string, c: Curriculum): void {
 
 /** Les matières créées par l'école deviennent choisissables pour les enseignants (fiche et connexion). */
 export function applyCurriculumToTeaching(c: Curriculum): void {
-  const names = [...c.primarySubjects, ...Object.values(c.secondary).flat()].map((s) => s.name);
+  const names = [...c.primarySubjects, ...Object.values(c.secondary).flat()].map((s) => s.name).concat(c.teacherSubjects || []);
   const have = new Set(TEACHER_SUBJECTS.map((s) => s.toLowerCase()));
   const lastIdx = TEACHER_SUBJECTS.findIndex((s) => /^toutes les mati/i.test(s));
   for (const n of names) {

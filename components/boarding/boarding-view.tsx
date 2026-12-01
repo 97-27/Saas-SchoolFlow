@@ -2199,7 +2199,7 @@ export function BoardingView({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Gestion des dortoirs, chambres et génération des reçus officiels de paiement internat et pensionnat — {currentSchool.name}
+            Gestion des dortoirs, chambres et génération des reçus officiels de paiement internat et pensionnat
           </p>
         </div>
         <button

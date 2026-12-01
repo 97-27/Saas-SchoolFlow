@@ -225,7 +225,7 @@ export function HealthView({ initialStudents, school, schoolSlug }: HealthViewPr
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Fiches médicales, allergies, vaccinations et journal d’infirmerie — {currentSchool.name}
+            Fiches médicales, allergies, vaccinations et journal d’infirmerie
           </p>
         </div>
         <button

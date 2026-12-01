@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { canonicalSlug, clientIp, isRateLimited, jsonError } from '@/lib/server/auth';
 import { isStaffRole } from '@/lib/auth/roles';
+import { kvGet, kvSchoolId } from '@/lib/supabase/kv';
 import { getSchoolLoginInfo as getSchoolFromSupabase, getStaffAuthRecords as getStaffUsersFromSupabase } from '@/lib/supabase/services';
 
 /**
@@ -27,9 +28,30 @@ export async function GET(request: NextRequest) {
     .filter((s: any) => s && isStaffRole(s.roleId) && s.fullName)
     .map((s: any) => ({ id: String(s.id), fullName: String(s.fullName), roleId: String(s.roleId) }));
 
+  // Matières et classes ajoutées par la Direction : proposées dans l'espace de connexion de l'enseignant.
+  const teaching: { subjects: string[]; classes: string[] } = { subjects: [], classes: [] };
+  try {
+    const schoolId = await kvSchoolId(slug);
+    if (schoolId) {
+      const keySlug = slug === 'college-excellence' ? 'epc-manoi' : slug;
+      const cur = await kvGet(schoolId, `schoolflow_curriculum_v1_${keySlug}`);
+      if (cur?.value) {
+        const p = JSON.parse(cur.value);
+        const names = [...(p?.primarySubjects || []), ...Object.values(p?.secondary || {}).flat(), ...(p?.teacherSubjects || []).map((n: any) => ({ name: n }))].map((x: any) => String(x?.name || '').trim());
+        teaching.subjects = Array.from(new Set(names.filter(Boolean))).slice(0, 80);
+      }
+      const ex = await kvGet(schoolId, `schoolflow_extra_classes_v1_${keySlug}`);
+      if (ex?.value) {
+        const p = JSON.parse(ex.value);
+        if (Array.isArray(p)) teaching.classes = p.map((x: any) => String(x?.name || '').trim()).filter(Boolean).slice(0, 80);
+      }
+    }
+  } catch {}
+
   return NextResponse.json(
     {
       success: true,
+      teaching,
       school: {
         id: school.id,
         slug: school.slug,

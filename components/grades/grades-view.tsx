@@ -942,18 +942,18 @@ export function GradesView({
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
             {activeTab === 'pedagogie'
               ? 'Fiches de préparation, plans de cours et ressources pédagogiques officielles MENA pour toutes les classes'
-              : `Saisie des 5 interrogations, 2 devoirs et compositions du Secondaire (6ème à Terminale) — ${currentSchool.name}`}
+              : `Saisie des 5 interrogations, 2 devoirs et compositions du Secondaire (6ème à Terminale)`}
           </p>
         </div>
 
         {/* Actions Rapides (si dans saisie des notes) */}
         {activeTab !== 'pedagogie' ? (
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-nowrap shrink-0 w-full sm:w-auto">
             <button
               type="button"
               onClick={handleResetAllGrades}
               disabled={inputsLocked}
-              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-2xs ${
+              className={`inline-flex flex-1 sm:flex-none whitespace-nowrap items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-2xs ${
                 portalStatus.isOpen
                   ? 'text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 cursor-pointer'
                   : 'text-slate-400 bg-slate-100 border border-slate-200 cursor-not-allowed opacity-60'
@@ -968,7 +968,7 @@ export function GradesView({
               type="button"
               onClick={handleSaveGrades}
               disabled={inputsLocked}
-              className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all transform shadow-sm ${
+              className={`inline-flex flex-1 sm:flex-none whitespace-nowrap items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white transition-all transform shadow-sm ${
                 portalStatus.isOpen
                   ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-emerald-600/30 hover:-translate-y-0.5 cursor-pointer'
                   : 'bg-slate-400 opacity-60 cursor-not-allowed'
@@ -1661,7 +1661,6 @@ export function GradesView({
                             <GenderBadge gender={g.gender} />
                           </td>
 
-                          {interroCols > INTERROS_VISIBLE && <td className="bg-blue-50/20" />}
                           {interroShown.map((f) => (
                             <td key={f} className="py-2 px-1 text-center bg-blue-50/20">
                               <input
@@ -1677,6 +1676,7 @@ export function GradesView({
                               />
                             </td>
                           ))}
+                          {interroCols > INTERROS_VISIBLE && <td className="bg-blue-50/20" />}
 
                           {devoirFields.map((f) => (
                             <td key={f} className="py-2 px-1 text-center bg-amber-50/30">

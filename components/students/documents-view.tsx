@@ -497,7 +497,7 @@ export function DocumentsView({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Extraits de naissance, bulletins, fiches scolaires et documents divers — {currentSchool.name}
+            Extraits de naissance, bulletins, fiches scolaires et documents divers
           </p>
         </div>
 

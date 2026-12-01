@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Award, BookOpen, FileText, Plus, Printer, Settings2, Trash2, RotateCcw, Check } from 'lucide-react';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
-import { getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
+import { getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassRankings, clearValidatedClassRankings } from '@/lib/data/live-store';
 import { defaultSchool, mockSchools } from '@/lib/data/mock-data';
 import { PRIMAIRE_CLASSES, extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
 import { defaultSubjectsForClass } from '@/components/grades/grades-view';
@@ -105,7 +105,7 @@ export function primaryBulletinFor(slug: string, child: Student, allStudents: St
 
 const fmt = (n: number | null, d = 2) => (n === null ? '—' : n.toFixed(d).replace('.', ',').replace(/,00$/, ''));
 
-type Tab = 'saisie' | 'bulletins' | 'honneur' | 'config';
+type Tab = 'saisie' | 'bulletins' | 'config';
 
 export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const [school, setSchool] = useState<School>(() => getLiveSchool(schoolSlug, mockSchools[schoolSlug] || defaultSchool));
@@ -178,9 +178,41 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   // Publication aux parents (par classe et par période) : sans elle, les parents ne voient pas le bulletin.
   const pubKey = `pub|${term}|${cls}`;
   const published = notes[pubKey]?.v === '1';
+  // Tableau d'honneur : les 3 premières places (ex æquo compris) de la classe, enregistrées comme pour le
+  // secondaire (page « Tableaux d'Honneur »). Mis à jour tant que le bulletin de la classe est publié.
+  const laureateList = () =>
+    results.rows
+      .map((r) => ({ r, k: results.rankOf.get(r.s.id) }))
+      .filter((x) => x.k && x.k.rank <= 3 && x.r.avg !== null)
+      .sort((a, b) => (a.k as { rank: number }).rank - (b.k as { rank: number }).rank)
+      .map(({ r, k }) => ({
+        fullName: r.s.fullName || `${r.s.lastName} ${r.s.firstName}`,
+        grade: cls,
+        matricule: r.s.matricule,
+        average: (r.avg as number).toFixed(2),
+        rank: (k as { rank: number }).rank,
+        rankSuffix: (k as { rank: number }).rank === 1 ? 'er' : 'ème',
+        title: (k as { rank: number }).rank === 1 ? '1er de la Classe' : `${(k as { rank: number }).rank}ème de la Classe`,
+        isBlank: false,
+      }));
+  const laureateSig = JSON.stringify(laureateList().map((l) => [l.matricule, l.rank, l.average]));
+  useEffect(() => {
+    if (!published || classStudents.length === 0) return;
+    const list = laureateList();
+    if (list.length > 0) saveValidatedClassRankings(cls, term, list, schoolSlug);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [published, laureateSig, cls, term]);
+
   const togglePublish = () => {
     persistNotes({ ...notes, [pubKey]: { v: published ? '0' : '1' } });
-    say(published ? 'Bulletins retirés de l’espace des parents.' : `✓ Bulletins de ${cls} publiés aux parents (${term}).`);
+    if (published) {
+      clearValidatedClassRankings(cls, term, schoolSlug);
+      say('Bulletins retirés de l’espace des parents et du tableau d’honneur.');
+    } else {
+      const list = laureateList();
+      if (list.length > 0) saveValidatedClassRankings(cls, term, list, schoolSlug);
+      say(`✓ Bulletins de ${cls} publiés aux parents (${term}). Le tableau d’honneur est créé automatiquement.`);
+    }
   };
 
   const printNow = () => window.setTimeout(() => window.print(), 80);
@@ -252,7 +284,6 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
         <div className="flex flex-wrap items-center gap-2">
           {tabBtn('saisie', 'Saisie des notes', BookOpen)}
           {tabBtn('bulletins', 'Bulletins A4', FileText)}
-          {tabBtn('honneur', 'Honneur & encouragements', Award)}
           {canConfig && tabBtn('config', 'Matières & barème', Settings2)}
         </div>
 
@@ -354,38 +385,6 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                 </div>
               ))}
             </div>
-          </div>
-        )}
-
-        {/* ─── HONNEUR ─── */}
-        {tab === 'honneur' && (
-          <div className="grid gap-3 sm:grid-cols-3">
-            {(['Félicitations', 'Tableau d’honneur', 'Encouragements'] as const).map((d) => {
-              const list = results.rows
-                .filter((r) => distinctionFor(r.avg, scale) === d)
-                .sort((a, b) => (b.avg as number) - (a.avg as number));
-              return (
-                <div key={d} className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
-                  <p className="font-extrabold text-slate-900 flex items-center gap-1.5"><Award className="w-4 h-4 text-amber-500" /> {d}</p>
-                  <p className="text-[10px] text-slate-400">{d === 'Félicitations' ? 'moyenne ≥ 75 %' : d === 'Tableau d’honneur' ? 'moyenne ≥ 70 %' : 'moyenne ≥ 60 %'} du barème</p>
-                  {list.length === 0 ? (
-                    <p className="text-slate-400">Aucun élève.</p>
-                  ) : (
-                    <ol className="space-y-1">
-                      {list.map((r) => {
-                        const rk = results.rankOf.get(r.s.id);
-                        return (
-                          <li key={r.s.id} className="flex justify-between gap-2 font-semibold text-slate-800">
-                            <span>{rk ? rankLabel(rk.rank, rk.ex, r.s.gender === 'male') : ''} — {r.s.lastName} {r.s.firstName}</span>
-                            <span className="font-extrabold text-emerald-800">{fmt(r.avg)}</span>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  )}
-                </div>
-              );
-            })}
           </div>
         )}
 
@@ -629,7 +628,14 @@ export function BulletinSheet(p: BulletinProps) {
       <div className="grid grid-cols-3 gap-2 mt-3 text-center text-[10px] font-bold">
         <div className="h-16 rounded-lg border border-slate-300 pt-1">Le Parent / Tuteur</div>
         <div className="h-16 rounded-lg border border-slate-300 pt-1">L’Enseignant(e)</div>
-        <div className="h-16 rounded-lg border border-slate-300 pt-1">Le Directeur / La Directrice</div>
+        <div className="h-16 rounded-lg border border-slate-300 pt-1 flex flex-col items-center">
+          <span>Le Directeur / La Directrice</span>
+          {/* Cachet du Directeur uniquement s'il a été enregistré dans Paramètres (jamais celui de la comptabilité). */}
+          {school.directorStampUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={school.directorStampUrl} alt="Cachet du Directeur" className="max-h-11 max-w-full object-contain" />
+          ) : null}
+        </div>
       </div>
     </div>
   );

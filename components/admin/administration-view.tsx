@@ -40,6 +40,8 @@ import {
 } from 'lucide-react';
 import { FiguresPolicyCard } from '@/components/ui/masked-figure';
 import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList } from '@/lib/data/teaching';
+import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
+import { refreshExtraClasses, saveExtraClasses, syncClassCatalog } from '@/lib/data/school-structure';
 
 /** Cases à cocher des matières / classes d'un enseignant (valeur « A, B, C »). */
 function TeachingChips({
@@ -49,7 +51,14 @@ function TeachingChips({
   columns = false,
   allowCustom = false,
   customPlaceholder = 'Ajouter un élément…',
+  onCreate,
+  createPlaceholder = '',
+  cycleChoice = false,
 }: {
+  /** Création d'un NOUVEL élément du catalogue de l'école (matière ou classe), réservé à la Direction. */
+  onCreate?: (name: string, cycle?: string) => boolean | void;
+  createPlaceholder?: string;
+  cycleChoice?: boolean;
   options: string[];
   value: string;
   onChange: (v: string) => void;
@@ -59,6 +68,18 @@ function TeachingChips({
   customPlaceholder?: string;
 }) {
   const [draft, setDraft] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newCycle, setNewCycle] = useState('primaire');
+  const createNow = () => {
+    const n = newName.trim().replace(/\s+/g, ' ').replace(/,/g, ' ');
+    if (n.length < 2 || !onCreate) return;
+    const ok = onCreate(n, newCycle);
+    if (ok !== false) {
+      setNewName('');
+      // La nouvelle matière / classe est cochée d'office pour cet enseignant.
+      if (!splitTeachingList(value).some((s) => s.toLowerCase() === n.toLowerCase())) onChange([...splitTeachingList(value), n].join(', '));
+    }
+  };
   const selected = splitTeachingList(value);
   const customs = selected.filter((s) => !options.includes(s));
   const emit = (next: string[]) =>
@@ -110,6 +131,35 @@ function TeachingChips({
         <span className="text-[11px] text-slate-400">Aucun élément ajouté pour le moment.</span>
       )}
     </div>
+    {onCreate && (
+      <div className="flex flex-wrap gap-2 p-2 rounded-xl bg-emerald-50/60 border border-emerald-200">
+        <input
+          type="text"
+          autoComplete="off"
+          maxLength={40}
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              createNow();
+            }
+          }}
+          placeholder={createPlaceholder}
+          className="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 focus:border-emerald-600 bg-white"
+        />
+        {cycleChoice && (
+          <select value={newCycle} onChange={(e) => setNewCycle(e.target.value)} className="px-2 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+            <option value="maternelle">Maternelle</option>
+            <option value="primaire">Primaire</option>
+            <option value="secondaire">Secondaire</option>
+          </select>
+        )}
+        <button type="button" onClick={createNow} className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer inline-flex items-center gap-1">
+          <Plus className="w-3.5 h-3.5" /> Créer
+        </button>
+      </div>
+    )}
     {allowCustom && (
       <div className="flex gap-2">
         <input
@@ -231,6 +281,38 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   const [showNewPoste, setShowNewPoste] = useState(false);
   const [newPosteName, setNewPosteName] = useState('');
   const canCreatePoste = isFounderRole(viewer.roleId) || viewer.roleId === 'directeur';
+
+  // Catalogue de l'école : la Direction crée ici une matière ou une classe ; elle est aussitôt proposée
+  // dans les fiches des enseignants ET dans l'espace de connexion de l'enseignant (lien /api/auth/directory).
+  const [, setCatalogTick] = useState(0);
+  useEffect(() => {
+    applyCurriculumToTeaching(getCurriculum(schoolSlug));
+    syncClassCatalog(getLiveSchool(schoolSlug));
+    setCatalogTick((t) => t + 1);
+  }, [schoolSlug]);
+  const createSubject = (name: string): boolean => {
+    if (TEACHER_SUBJECTS.some((s) => s.toLowerCase() === name.toLowerCase())) {
+      showToast(`« ${name} » existe déjà : cochez-la dans la liste.`);
+      return true;
+    }
+    const cur = getCurriculum(schoolSlug);
+    saveCurriculum(schoolSlug, { ...cur, teacherSubjects: [...cur.teacherSubjects, name] });
+    setCatalogTick((t) => t + 1);
+    showToast(`✓ Matière « ${name} » créée : elle apparaît dans l’espace des enseignants.`);
+    return true;
+  };
+  const createClass = (name: string, cycle?: string): boolean => {
+    if (TEACHER_CLASSES.some((c) => c.toLowerCase() === name.toLowerCase())) {
+      showToast(`« ${name} » existe déjà : cochez-la dans la liste.`);
+      return true;
+    }
+    const cyc = (['maternelle', 'primaire', 'secondaire'].includes(String(cycle)) ? cycle : 'primaire') as 'maternelle' | 'primaire' | 'secondaire';
+    saveExtraClasses(schoolSlug, [...refreshExtraClasses(schoolSlug), { name, cycle: cyc }]);
+    syncClassCatalog(getLiveSchool(schoolSlug));
+    setCatalogTick((t) => t + 1);
+    showToast(`✓ Classe « ${name} » créée : elle apparaît dans l’espace des enseignants.`);
+    return true;
+  };
   const createPosteHere = () => {
     if (!canCreatePoste) return;
     const name = newPosteName.trim().replace(/\s+/g, ' ');
@@ -1326,8 +1408,8 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
 
       {/* ================= MODALE 2 : AJOUTER UN UTILISATEUR & ATTRIBUER UN CODE ================= */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 sm:p-7 space-y-4 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-3 sm:pt-6 pb-3 bg-slate-950/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-3.5 animate-in zoom-in-95 max-h-[94vh] overflow-y-auto">
             
             <div className="flex items-start justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1372,7 +1454,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label className="font-bold text-slate-700 block">{matriculeLabel(newRole)} * (sert à la connexion)</label>
+                    <label className="font-bold text-slate-700 block">{matriculeLabel(newRole)} *</label>
                     <button
                       type="button"
                       onClick={() => setNewMatricule(generateMatricule(newRole))}
@@ -1503,12 +1585,12 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_SUBJECTS} value={newSubject} onChange={setNewSubject} />
+                      <TeachingChips options={TEACHER_SUBJECTS} value={newSubject} onChange={setNewSubject} onCreate={canCreatePoste ? createSubject : undefined} createPlaceholder="Nouvelle matière (ex : Dessin, Informatique)" />
                     </div>
 
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Classes prises en charge * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_CLASSES} value={newClasses} onChange={setNewClasses} columns />
+                      <TeachingChips options={TEACHER_CLASSES} value={newClasses} onChange={setNewClasses} columns onCreate={canCreatePoste ? createClass : undefined} createPlaceholder="Nouvelle classe (ex : CM2 B)" cycleChoice />
                       <p className="text-[10px] text-slate-500">À la connexion, l’enseignant doit cocher exactement ces matières et ces classes.</p>
                     </div>
                   </div>
@@ -1588,8 +1670,8 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
 
       {/* ================= MODALE 3 : MODIFIER LES INFORMATIONS DU MEMBRE ================= */}
       {editingStaff && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-5 sm:p-7 space-y-4 my-8 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-3 sm:pt-6 pb-3 bg-slate-950/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-5 sm:p-6 space-y-3.5 animate-in zoom-in-95 max-h-[94vh] overflow-y-auto">
             
             <div className="flex items-start justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1695,7 +1777,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label className="font-bold text-slate-700 block">{matriculeLabel(editRole)} * (sert à la connexion)</label>
+                    <label className="font-bold text-slate-700 block">{matriculeLabel(editRole)} *</label>
                     {!isFounderAccountLocked(editingStaff) && (
                       <button
                         type="button"
@@ -1764,12 +1846,12 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_SUBJECTS} value={editSubject} onChange={setEditSubject} />
+                      <TeachingChips options={TEACHER_SUBJECTS} value={editSubject} onChange={setEditSubject} onCreate={canCreatePoste ? createSubject : undefined} createPlaceholder="Nouvelle matière (ex : Dessin, Informatique)" />
                     </div>
 
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Classes prises en charge * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_CLASSES} value={editClasses} onChange={setEditClasses} columns />
+                      <TeachingChips options={TEACHER_CLASSES} value={editClasses} onChange={setEditClasses} columns onCreate={canCreatePoste ? createClass : undefined} createPlaceholder="Nouvelle classe (ex : CM2 B)" cycleChoice />
                     </div>
                   </div>
 

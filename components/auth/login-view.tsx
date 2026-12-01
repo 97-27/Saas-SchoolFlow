@@ -37,7 +37,8 @@ import {
   MapPin,
 } from 'lucide-react';
 import { School, Student } from '@/lib/data/types';
-import { defaultSchool, mockStudents, mockSchools, availableClasses } from '@/lib/data/mock-data';
+import { defaultSchool, mockStudents, mockSchools, availableClasses, setAvailableClasses } from '@/lib/data/mock-data';
+import { applyCurriculumToTeaching } from '@/lib/data/curriculum';
 import { formatFCFA } from '@/lib/utils/formatters';
 import { STUDENT_TIERS } from '@/lib/data/subscription-tiers';
 import {
@@ -190,7 +191,7 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
     defaultAuthCode: 'ENS-2026',
     defaultUserName: '',
     description: 'Connexion avec votre numéro de téléphone et votre matière. Saisie des notes, appel des présences, pointage.',
-    allowedModules: 'Présences & Absences, Pédagogie & Notes, Bulletins Scolaires',
+    allowedModules: 'Présences & Absences, Pédagogie & Notes, Bulletins Secondaires',
   },
   eleve: {
     id: 'eleve',
@@ -377,6 +378,7 @@ export function LoginView({
 
   // Annuaire de l'école lu en base (/api/auth/directory) : un téléphone qui ouvre le lien pour la
   // première fois n'a rien en mémoire et doit quand même reconnaître l'école et ses membres.
+  const [, setTeachingTick] = useState(0);
   const [directoryStaff, setDirectoryStaff] = useState<{ id: string; fullName: string; roleId: string }[] | null>(null);
   useEffect(() => {
     if (!activeSlug) return;
@@ -387,6 +389,18 @@ export function LoginView({
       .then((json) => {
         if (cancelled || !json?.success) return;
         setDirectoryStaff(Array.isArray(json.staff) ? json.staff : []);
+        // Matières et classes ajoutées par la Direction : elles apparaissent dans l'espace de l'enseignant.
+        const t = json.teaching;
+        if (t) {
+          if (Array.isArray(t.subjects) && t.subjects.length) {
+            applyCurriculumToTeaching({ primaryScale: 20, primarySubjects: t.subjects.map((name: string) => ({ name, coeff: 1 })), secondary: {}, teacherSubjects: [] });
+          }
+          if (Array.isArray(t.classes) && t.classes.length) {
+            const base = availableClasses.filter((c) => c !== 'Toutes les classes');
+            setAvailableClasses(Array.from(new Set([...base, ...t.classes])));
+          }
+          setTeachingTick((x) => x + 1);
+        }
         if (json.school?.slug) {
           setCurrentSchool((prev) => ({
             ...prev,

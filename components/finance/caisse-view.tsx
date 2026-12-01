@@ -282,7 +282,7 @@ export function CaisseView({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Encaissements en direct, quittances FCFA et suivi des versements — {currentSchool.name}
+            Encaissements en direct, quittances FCFA et suivi des versements
           </p>
         </div>
 

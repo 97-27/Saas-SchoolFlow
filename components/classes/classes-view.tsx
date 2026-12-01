@@ -370,7 +370,7 @@ export function ClassesView({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Répertoire nominatif par classe, dates de naissance et dossiers scolaires — {currentSchool.name}
+            Répertoire nominatif par classe, dates de naissance et dossiers scolaires
           </p>
         </div>
 

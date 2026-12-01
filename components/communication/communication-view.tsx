@@ -738,7 +738,7 @@ export function CommunicationView({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Échanges directs WhatsApp & SMS avec les familles — {currentSchool.name} ({currentSchool.city})
+            Échanges directs WhatsApp & SMS avec les familles
           </p>
         </div>
 
@@ -1642,9 +1642,9 @@ export function CommunicationView({
               ) : (
                 <div className="p-8 text-center space-y-2">
                   <p className="text-sm font-extrabold text-slate-900">Bulletin de {selectedParentChild.firstName} {selectedParentChild.lastName} ({selectedParentChild.grade})</p>
-                  <p className="text-xs text-slate-500">Le bulletin officiel du secondaire (notes, coefficients, rang) se consulte et s’imprime dans « Bulletins Scolaires ».</p>
+                  <p className="text-xs text-slate-500">Le bulletin officiel du secondaire (notes, coefficients, rang) se consulte et s’imprime dans « Bulletins Secondaires ».</p>
                   <Link href={`/${schoolSlug}/admin/bulletins`} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700">
-                    Ouvrir Bulletins Scolaires
+                    Ouvrir Bulletins Secondaires
                   </Link>
                 </div>
               )}

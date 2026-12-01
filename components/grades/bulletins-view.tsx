@@ -342,9 +342,9 @@ function OfficialLandscapeBulletin({
         <div className="flex flex-col justify-between items-center">
           <p className="font-bold text-slate-900 uppercase text-[9.5px]">Le Directeur</p>
           <div className="h-14 w-full flex items-center justify-center">
-            {school.directorStampUrl || school.stampUrl ? (
+            {school.directorStampUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={school.directorStampUrl || school.stampUrl} alt="Cachet du Directeur" className="max-h-14 max-w-full object-contain" />
+              <img src={school.directorStampUrl} alt="Cachet du Directeur" className="max-h-14 max-w-full object-contain" />
             ) : (
               <span className="text-[9px] text-slate-300">Cachet & signature</span>
             )}
@@ -923,7 +923,7 @@ export function BulletinsView({
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight font-heading">
-              Bulletins & Relevés Trimestriels
+              Bulletins Secondaires
             </h1>
             <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs">
               {currentSchool.academicYear}

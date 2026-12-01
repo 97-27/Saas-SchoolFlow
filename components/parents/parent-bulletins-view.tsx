@@ -1288,10 +1288,10 @@ export function ParentBulletinsView({
 
             {/* Cachet officiel scanné */}
             <div className="h-24 flex items-center justify-center relative">
-              {currentSchool.stampUrl ? (
+              {currentSchool.directorStampUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={currentSchool.stampUrl}
+                  src={currentSchool.directorStampUrl}
                   alt="Cachet officiel de l'école"
                   className="max-h-24 max-w-40 object-contain transform rotate-[-3deg] opacity-90"
                 />

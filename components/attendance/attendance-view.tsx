@@ -600,7 +600,7 @@ export function AttendanceView({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Pointage horaire des cours, alertes WhatsApp ciblées (Retards & Absences) — {currentSchool.name}
+            Pointage horaire des cours, alertes WhatsApp ciblées (Retards & Absences)
           </p>
         </div>
 
