@@ -36,6 +36,7 @@ interface ParentMessage {
   directorReplyAt?: string;
   /** Date à laquelle la Direction a ouvert le message (affichée au parent : « Vu par la Direction »). */
   seenByDirectorAt?: string;
+  hideParent?: boolean;
 }
 
 const CATEGORY_LABELS: Record<string, { label: string; icon: string }> = {
@@ -136,7 +137,7 @@ export function ParentCommunicationView({ schoolSlug = 'epc-manoi', initialSchoo
           const mPhone = (m.parentPhone || '').replace(/\D/g, '');
           return (myPhone && mPhone === myPhone) || (myName && (m.parentName || '').toLowerCase().trim() === myName);
         });
-        setSentMessages(mine);
+        setSentMessages(mine.filter((m) => !m.hideParent));
       } catch (e) {}
     },
     [schoolSlug, activeFamily, activeSession]

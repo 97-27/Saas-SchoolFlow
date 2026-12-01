@@ -26,6 +26,11 @@ export type PointageConfig = {
   /** Premier jour (AAAA-MM-JJ) où le pointage a été activé : rien n'est compté avant. */
   enabledSince?: string;
   /**
+   * Pointage activé APRÈS la fin de la plage d'arrivée : l'arrivée ne compte qu'à partir de demain
+   * (enabledSince), mais le DÉPART d'aujourd'hui doit pouvoir se pointer à l'heure prévue.
+   */
+  departureSince?: string;
+  /**
    * Forçage manuel de la Direction, valable pour CE JOUR seulement (la date l'accompagne) :
    * « open » ouvre tout de suite (même avant l'heure, même plage dépassée), « closed » ferme tout
    * de suite. Sans forçage, les plages horaires ouvrent et ferment le pointage toutes seules.
@@ -114,7 +119,8 @@ export function phaseState(config: PointageConfig, clock: { date: string; time: 
   const ov = phase === 'arrival' ? config.arrivalOverride : config.departureOverride;
   if (ov && ov.date === clock.date) return { open: ov.mode === 'open', forced: true, position };
   const workDay = config.workDays.includes(weekdayOf(clock.date));
-  const sinceOk = !config.enabledSince || clock.date >= config.enabledSince;
+  const sinceRef = phase === 'departure' && config.departureSince ? config.departureSince : config.enabledSince;
+  const sinceOk = !sinceRef || clock.date >= sinceRef;
   const inside = grace ? clock.time >= shiftHHMM(start, -(grace.before || 0)) && clock.time <= shiftHHMM(end, grace.after || 0) : position === 'inside';
   return { open: config.enabled && workDay && sinceOk && inside, forced: false, position: inside && position !== 'inside' ? 'inside' : position };
 }

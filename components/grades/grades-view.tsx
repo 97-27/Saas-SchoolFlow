@@ -1,4 +1,5 @@
 'use client';
+import { serverNow, startServerClock } from '@/lib/client/server-clock';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -331,9 +332,12 @@ export function GradesView({
 
   // Les moyennes s'ouvrent/se ferment (ou à heure programmée) pour les enseignants : on
   // réévalue toutes les 20 s pour que l'ouverture automatique se fasse à l'heure dite.
-  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [nowTick, setNowTick] = useState(() => {
+    startServerClock();
+    return serverNow();
+  });
   useEffect(() => {
-    const t = window.setInterval(() => setNowTick(Date.now()), 20000);
+    const t = window.setInterval(() => setNowTick(serverNow()), 5000);
     return () => window.clearInterval(t);
   }, []);
   const averagesOpenNow = isAveragesOpen(portalStatus, nowTick);

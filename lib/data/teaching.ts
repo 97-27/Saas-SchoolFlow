@@ -23,6 +23,14 @@ export const TEACHER_SUBJECTS = [
   'Toutes les matières (Primaire / Maternelle)',
 ];
 
+/** Liste d'origine (avant personnalisation par l'école) : sert à repartir de zéro. */
+export const DEFAULT_TEACHER_SUBJECTS: readonly string[] = [...TEACHER_SUBJECTS];
+
+/** L'école décide de SES matières : remplace la liste (modifier, supprimer, ajouter). */
+export function setTeacherSubjects(list: string[]): void {
+  TEACHER_SUBJECTS.splice(0, TEACHER_SUBJECTS.length, ...list);
+}
+
 export const TEACHER_CLASSES = [
   'Maternelle (P.S.)',
   'Maternelle (M.S.)',

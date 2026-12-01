@@ -13,6 +13,7 @@ import { playCashSound } from '@/lib/utils/audio';
 import { formatFCFA } from '@/lib/utils/formatters';
 import { useFiguresState } from '@/lib/client/figures-privacy';
 import { POINTAGE_VIEW_ALL_ROLES } from '@/lib/auth/roles';
+import { pushInbox } from '@/lib/client/inbox';
 import { ensurePushSubscription, pushServerEnabled, pushSupported, subscribeToPush } from '@/lib/client/push';
 
 /** Reçoivent l'alerte « versement reçu ». */
@@ -38,8 +39,22 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
   // File d'attente façon carrousel : si plusieurs collaborateurs (comptable, secrétaire,
   // directeur...) enregistrent des reçus au même moment, chaque notification passe l'une
   // après l'autre au lieu d'écraser silencieusement la précédente.
-  const [queue, setQueue] = useState<RealtimeToast[]>([]);
-  const [toast, setToast] = useState<RealtimeToast | null>(null);
+  // Plus de fenêtre sur l'écran : chaque alerte est rangée dans la cloche de notifications (non lue).
+  const setQueue = (fn: RealtimeToast[] | ((q: RealtimeToast[]) => RealtimeToast[])) => {
+    const items: RealtimeToast[] = typeof fn === 'function' ? fn([]) : fn;
+    for (const it of items) {
+      if (/pointé|pointage|arrivée|départ/i.test(it.title)) continue; // les pointages viennent des données du jour
+      pushInbox(schoolSlug, {
+        kind: it.type === 'payment' ? 'payment' : 'info',
+        title: it.title.replace(/^[^\p{L}\p{N}]+/u, ''),
+        body: it.message,
+        sub: it.subInfo,
+      });
+    }
+  };
+  const queue: RealtimeToast[] = [];
+  const toast = null as RealtimeToast | null;
+  const setToast = (_v: RealtimeToast | null) => {};
 
   useEffect(() => {
     // 1. Démarrer la synchronisation multi-appareils dès le chargement de l'espace administration
@@ -59,7 +74,8 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
       if (!detail.senderId || detail.senderId === CLIENT_INSTANCE_ID) return;
 
       // On affiche une notification si l'action provient d'un autre appareil ou d'un autre onglet
-      if (detail.action === 'student_registered' && detail.student) {
+      // Une simple modification de fiche (nom, adresse…) ne notifie personne : seulement une NOUVELLE inscription.
+      if (detail.action === 'student_registered' && detail.student && detail.isNew === true) {
         const student = detail.student;
         const name = student.fullName || `${student.lastName || ''} ${student.firstName || ''}`.trim() || 'Nouvel élève';
         const num = student.studentNumber || student.id || 'Nouveau';
@@ -139,7 +155,7 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
       const p = e?.data?.type === 'sf-push' ? e.data.payload : null;
       if (!p) return;
       if (p.sound === 'cash') playCashSound();
-      setQueue((q) => [...q, { id: Date.now() + Math.random(), type: 'payment', title: String(p.title || 'SchoolFlow'), message: String(p.body || '') }]);
+      setQueue((q) => [...q, { id: Date.now() + Math.random(), type: /pointage|arriv|départ|absence/i.test(String(p.title || '')) ? 'student' : 'payment', title: String(p.title || 'SchoolFlow'), message: String(p.body || '') }]);
     };
     try {
       navigator.serviceWorker?.addEventListener('message', onSwMessage);

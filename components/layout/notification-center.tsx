@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import {
   Bell,
+  Clock,
+  Wallet,
   CheckCheck,
   ChevronDown,
   ExternalLink,
@@ -18,8 +20,10 @@ import {
   X,
 } from 'lucide-react';
 import { DATA_UPDATED_EVENT, broadcastLiveUpdate } from '@/lib/data/live-store';
-import { POINTAGE_MANAGER_ROLES, canAccessPage } from '@/lib/auth/roles';
+import { canAccessPage } from '@/lib/auth/roles';
 import { readBulletinEvents, type BulletinEvent } from '@/lib/data/bulletin-publish';
+import { readInbox, INBOX_EVENT, type InboxItem } from '@/lib/client/inbox';
+import { POINTAGE_VIEW_ALL_ROLES, POINTAGE_MANAGER_ROLES } from '@/lib/auth/roles';
 
 /**
  * CLOCHE DE NOTIFICATIONS DU PERSONNEL
@@ -51,7 +55,7 @@ type ParentMsg = {
 
 type Notif = {
   id: string;
-  kind: 'parent' | 'absence_request' | 'absence_code' | 'unlock_request' | 'unlock_code' | 'info';
+  kind: 'parent' | 'absence_request' | 'absence_code' | 'unlock_request' | 'unlock_code' | 'info' | 'payment' | 'pointage';
   title: string;
   subtitle?: string;
   body?: string;
@@ -98,6 +102,15 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
   const [unlock, setUnlock] = useState<any[]>([]);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [bEvents, setBEvents] = useState<BulletinEvent[]>([]);
+  const [inbox, setInbox] = useState<InboxItem[]>([]);
+  const [punches, setPunches] = useState<Record<string, any>>({});
+  const [readSet, setReadSet] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const load = () => setInbox(readInbox(schoolSlug));
+    load();
+    window.addEventListener(INBOX_EVENT, load);
+    return () => window.removeEventListener(INBOX_EVENT, load);
+  }, [schoolSlug]);
   useEffect(() => {
     const load = () => setBEvents(readBulletinEvents(schoolSlug));
     load();
@@ -119,6 +132,23 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
   const isManager = POINTAGE_MANAGER_ROLES.includes(role);
   const seesParents = !!role && canAccessPage(role, 'communication');
   const dismissKey = `sf_notif_dismissed_v1_${schoolSlug}_${role}_${session.staffId || session.fullName}`;
+  const readKey = `sf_notif_read_v1_${schoolSlug}_${role}_${session.staffId || session.fullName}`;
+  const seesPointage = !!role && POINTAGE_VIEW_ALL_ROLES.includes(role);
+  useEffect(() => {
+    if (!role) return;
+    try {
+      setReadSet(new Set(JSON.parse(localStorage.getItem(readKey) || '[]')));
+    } catch {}
+  }, [readKey, role]);
+  const markRead = (ids: string[]) => {
+    setReadSet((cur) => {
+      const next = new Set([...Array.from(cur), ...ids]);
+      try {
+        localStorage.setItem(readKey, JSON.stringify(Array.from(next).slice(-400)));
+      } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     setSession(readSession());
@@ -182,6 +212,7 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
       if (res.ok) {
         const j = await res.json();
         setAbsence({ mine: j?.myRequest || null, list: Array.isArray(j?.requests) ? j.requests : [] });
+        if (j?.canViewAll && j?.date === j?.today) setPunches(j.records || {});
       }
     } catch {}
     // Réouverture d'appel (présences).
@@ -224,6 +255,7 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
     const out: Notif[] = [];
     if (seesParents) {
       for (const m of parentMsgs) {
+        if ((m as any).hideDirection) continue;
         const st = m.directorReply ? 'resolved' : m.status === 'resolved' ? 'resolved' : m.seenByDirectorAt || m.status === 'in_progress' ? 'in_progress' : 'new';
         out.push({
           id: `pm-${m.id}-${st}`,
@@ -337,10 +369,26 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
         });
       }
     }
+    // Versements et alertes reçus en direct sur cet appareil (plus de fenêtre plein écran).
+    for (const it of inbox) {
+      out.push({ id: `ib-${it.id}`, kind: it.kind, title: it.title, subtitle: it.sub, body: it.body, at: it.at, unread: true });
+    }
+    // Pointages du personnel (arrivée / départ / absence) : Direction et postes autorisés.
+    if (seesPointage) {
+      for (const rec of Object.values(punches) as any[]) {
+        if (!rec || rec.staffId === session.staffId) continue;
+        const nm = rec.fullName || 'Un membre du personnel';
+        if (rec.arrival?.at) out.push({ id: `pt-${rec.staffId}-a-${rec.arrival.at}`, kind: 'pointage', title: `${nm} a pointé son arrivée`, subtitle: `à ${rec.arrival.time}`, at: rec.arrival.at, unread: true });
+        if (rec.departure?.at) out.push({ id: `pt-${rec.staffId}-d-${rec.departure.at}`, kind: 'pointage', title: `${nm} a pointé son départ`, subtitle: `à ${rec.departure.time}`, at: rec.departure.at, unread: true });
+        if (rec.absence?.at) out.push({ id: `pt-${rec.staffId}-x-${rec.absence.at}`, kind: 'pointage', title: `${nm} a déclaré une absence`, body: rec.absence.reason ? `Motif : ${rec.absence.reason}` : undefined, at: rec.absence.at, unread: true });
+      }
+    }
     return out.filter((n) => !dismissed.has(n.id)).sort((a, b) => (a.at < b.at ? 1 : -1));
-  }, [parentMsgs, absence, unlock, dismissed, isManager, seesParents, bEvents]);
+  }, [parentMsgs, absence, unlock, dismissed, isManager, seesParents, bEvents, inbox, punches, seesPointage, session.staffId]);
 
-  const unread = notifs.filter((n) => n.unread).length;
+  // « Non lu » : jusqu'à ce que la personne l'ouvre ; les messages de parents se lisent via leur statut.
+  const isUnread = (n: Notif) => n.unread && (n.kind === 'parent' || !readSet.has(n.id));
+  const unread = notifs.filter(isUnread).length;
 
   // ───────── Actions ─────────
   const flash = (t: string) => {
@@ -499,6 +547,11 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
             <button type="button" onClick={toggleBadge} className="font-bold text-slate-600 hover:text-emerald-700 cursor-pointer">
               Pastille : {badgeMode === 'count' ? 'nombre' : 'point rouge'} <span className="text-slate-400">(changer)</span>
             </button>
+            {unread > 0 && (
+              <button type="button" onClick={() => markRead(notifs.map((n) => n.id))} className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:text-emerald-900 cursor-pointer">
+                <CheckCheck className="w-3 h-3" /> Tout marquer lu
+              </button>
+            )}
             {notifs.length > 0 && (
               <button type="button" onClick={clearAll} className="inline-flex items-center gap-1 font-bold text-rose-600 hover:text-rose-800 cursor-pointer">
                 <Trash2 className="w-3 h-3" /> Tout effacer
@@ -523,17 +576,23 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
                 const isParent = n.kind === 'parent';
                 const m = n.msg;
                 const st = m ? (m.directorReply || m.status === 'resolved' ? 'resolved' : m.seenByDirectorAt || m.status === 'in_progress' ? 'in_progress' : 'new') : '';
-                const Icon = isParent ? MessageCircle : n.kind === 'absence_request' || n.kind === 'absence_code' ? KeyRound : Unlock;
-                const tone = isParent ? 'bg-blue-50 text-blue-600' : n.kind.startsWith('absence') ? 'bg-amber-50 text-amber-600' : 'bg-violet-50 text-violet-600';
+                const Icon = isParent ? MessageCircle : n.kind === 'payment' ? Wallet : n.kind === 'pointage' ? Clock : n.kind === 'absence_request' || n.kind === 'absence_code' ? KeyRound : n.kind === 'info' ? Bell : Unlock;
+                const tone = isParent ? 'bg-blue-50 text-blue-600' : n.kind === 'payment' ? 'bg-emerald-50 text-emerald-600' : n.kind === 'pointage' ? 'bg-sky-50 text-sky-600' : n.kind.startsWith('absence') ? 'bg-amber-50 text-amber-600' : n.kind === 'info' ? 'bg-slate-100 text-slate-600' : 'bg-violet-50 text-violet-600';
                 return (
-                  <div key={n.id} className={`p-3.5 ${n.unread ? 'bg-emerald-50/40' : ''}`}>
+                  <div key={n.id} className={`p-3.5 ${isUnread(n) ? 'bg-emerald-50/40' : ''}`}>
                     <div className="flex gap-3">
                       <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>
                         <Icon className="w-4.5 h-4.5" />
                       </div>
                       <button
                         type="button"
-                        onClick={() => (isParent ? openParent(n) : setExpanded(isOpen ? null : n.id))}
+                        onClick={() => {
+                          if (isParent) openParent(n);
+                          else {
+                            setExpanded(isOpen ? null : n.id);
+                            markRead([n.id]);
+                          }
+                        }}
                         className="flex-1 min-w-0 text-left cursor-pointer"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -541,6 +600,7 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
                           <span className="text-[10px] text-slate-400 shrink-0">{frTime(n.at)}</span>
                         </div>
                         {n.subtitle && <span className="text-[11px] font-semibold text-slate-500 block truncate">{n.subtitle}</span>}
+                        {isUnread(n) && !isParent && <span className="inline-block w-1.5 h-1.5 rounded-full bg-rose-500 align-middle mr-1" />}
                         {n.body && <p className={`text-xs text-slate-700 leading-snug mt-0.5 ${isOpen ? '' : 'line-clamp-2'}`}>{n.body}</p>}
                         {isParent && (
                           <span

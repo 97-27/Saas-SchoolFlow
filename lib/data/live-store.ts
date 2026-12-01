@@ -1034,38 +1034,38 @@ function showAppUpdateBanner(): void {
   veil.setAttribute('aria-modal', 'true');
   veil.setAttribute('aria-label', 'Mise à jour obligatoire');
   veil.style.cssText =
-    'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:20px;' +
+    'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;' +
     'background:rgba(15,23,42,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-family:inherit;overflow:auto';
 
   const card = document.createElement('div');
   card.style.cssText =
-    'width:100%;max-width:440px;background:#fff;border-radius:24px;overflow:hidden;text-align:center;' +
-    'box-shadow:0 30px 80px rgba(0,0,0,.6);border:2px solid #dc2626';
+    'width:100%;max-width:340px;background:#fff;border-radius:20px;overflow:hidden;text-align:center;' +
+    'box-shadow:0 24px 60px rgba(0,0,0,.55);border:2px solid #dc2626';
 
   const head = document.createElement('div');
-  head.style.cssText = 'background:linear-gradient(135deg,#b91c1c,#dc2626);color:#fff;padding:22px 20px 18px';
+  head.style.cssText = 'background:linear-gradient(135deg,#b91c1c,#dc2626);color:#fff;padding:14px 16px 12px';
   const icon = document.createElement('div');
   icon.textContent = '↻';
   icon.style.cssText =
-    'width:56px;height:56px;margin:0 auto 10px;border-radius:18px;background:rgba(255,255,255,.18);display:flex;' +
-    'align-items:center;justify-content:center;font:800 30px/1 inherit';
+    'width:40px;height:40px;margin:0 auto 6px;border-radius:14px;background:rgba(255,255,255,.18);display:flex;' +
+    'align-items:center;justify-content:center;font:800 22px/1 inherit';
   const title = document.createElement('div');
   title.textContent = 'Mise à jour obligatoire';
-  title.style.cssText = 'font-weight:900;font-size:22px;line-height:1.2;letter-spacing:-.01em';
+  title.style.cssText = 'font-weight:900;font-size:16px;line-height:1.2;letter-spacing:-.01em';
   head.append(icon, title);
 
   const body = document.createElement('div');
-  body.style.cssText = 'padding:20px 20px 22px;display:flex;flex-direction:column;gap:16px';
+  body.style.cssText = 'padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px';
   const msg = document.createElement('div');
   msg.textContent =
-    'Une nouvelle version de SchoolFlow est disponible. Vous devez mettre à jour l’application pour continuer : tant que ce n’est pas fait, rien n’est possible. Vos données enregistrées ne sont pas perdues.';
-  msg.style.cssText = 'font-weight:600;font-size:14px;line-height:1.5;color:#334155';
+    'Une nouvelle version de SchoolFlow est disponible. Mettez à jour pour continuer. Vos données ne sont pas perdues.';
+  msg.style.cssText = 'font-weight:600;font-size:12.5px;line-height:1.45;color:#334155';
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.textContent = 'Mettre à jour l’application';
   btn.style.cssText =
-    'width:100%;background:#dc2626;color:#fff;border:0;border-radius:14px;padding:15px 16px;' +
-    'font:800 16px/1.2 inherit;cursor:pointer;box-shadow:0 8px 20px rgba(220,38,38,.4)';
+    'width:100%;background:#dc2626;color:#fff;border:0;border-radius:12px;padding:11px 14px;' +
+    'font:800 13.5px/1.2 inherit;cursor:pointer;box-shadow:0 6px 16px rgba(220,38,38,.35)';
   btn.onmouseenter = () => (btn.style.background = '#b91c1c');
   btn.onmouseleave = () => (btn.style.background = '#dc2626');
   btn.onclick = () => {
@@ -2822,6 +2822,8 @@ export function saveRegisteredStudent(
       student: studentWithSlug,
       invoice: invoiceWithSlug,
       schoolSlug: slug,
+      // Nouvelle inscription seulement (id provisoire) : une simple modification de fiche ne notifie personne.
+      isNew: !UUID_PATTERN.test(student.id),
     });
   } catch (error) {
     console.error('Erreur sauvegarde live-store:', error);

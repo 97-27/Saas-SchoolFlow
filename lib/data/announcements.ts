@@ -33,6 +33,13 @@ export function addAnnouncement(slug: string, a: Announcement): void {
   } catch {}
 }
 
+/** Supprime une annonce (la Direction contrôle ce que les parents voient). */
+export function deleteAnnouncement(slug: string, id: string): void {
+  try {
+    localStorage.setItem(announcementsKey(slug), JSON.stringify(readAnnouncements(slug).filter((a) => a.id !== id)));
+  } catch {}
+}
+
 /** Annonces qui concernent une famille (toute l'école, ou l'une des classes de ses enfants). */
 export function announcementsForGrades(list: Announcement[], grades: string[]): Announcement[] {
   return list

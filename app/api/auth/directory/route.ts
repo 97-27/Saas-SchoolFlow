@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
     .map((s: any) => ({ id: String(s.id), fullName: String(s.fullName), roleId: String(s.roleId) }));
 
   // Matières et classes ajoutées par la Direction : proposées dans l'espace de connexion de l'enseignant.
-  const teaching: { subjects: string[]; classes: string[] } = { subjects: [], classes: [] };
+  const teaching: { subjects: string[]; classes: string[]; catalog?: string[] } = { subjects: [], classes: [] };
   try {
     const schoolId = await kvSchoolId(slug);
     if (schoolId) {
@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
         const p = JSON.parse(cur.value);
         const names = [...(p?.primarySubjects || []), ...Object.values(p?.secondary || {}).flat(), ...(p?.teacherSubjects || []).map((n: any) => ({ name: n }))].map((x: any) => String(x?.name || '').trim());
         teaching.subjects = Array.from(new Set(names.filter(Boolean))).slice(0, 80);
+        if (Array.isArray(p?.teacherCatalog)) teaching.catalog = p.teacherCatalog.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 80);
       }
       const ex = await kvGet(schoolId, `schoolflow_extra_classes_v1_${keySlug}`);
       if (ex?.value) {

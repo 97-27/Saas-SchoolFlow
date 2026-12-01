@@ -304,8 +304,11 @@ export async function POST(request: NextRequest) {
         if (clock.time > end) {
           const [y, m, d] = clock.date.split('-').map(Number);
           next.enabledSince = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+          // Le départ d'aujourd'hui doit pouvoir s'ouvrir tout seul à son heure (même sans arrivée pointée).
+          next.departureSince = clock.date;
         } else {
           next.enabledSince = clock.date;
+          next.departureSince = undefined;
         }
       }
       next.enabled = c.enabled;
@@ -591,7 +594,7 @@ export async function POST(request: NextRequest) {
       rec.arrival = stamp;
       delete rec.absence;
     } else {
-      if (!rec.arrival) return jsonError("Vous n'avez pas pointé votre arrivée aujourd'hui.", 409);
+      if (!rec.arrival && config.departureSince !== clock.date) return jsonError("Vous n'avez pas pointé votre arrivée aujourd'hui.", 409);
       if (rec.departure) return jsonError(`Départ déjà pointé à ${rec.departure.time}.`, 409);
       const st = phaseState(cfg, clock, 'departure', PUNCH_GRACE);
       if (!st.open) {

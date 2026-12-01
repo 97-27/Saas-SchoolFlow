@@ -62,7 +62,7 @@ import { homePage } from '@/lib/auth/roles';
 import { markSessionVerified } from '@/lib/client/session-flag';
 import { installCloudKv } from '@/lib/data/cloud-kv';
 import { syncYearEpoch } from '@/lib/client/year-reset';
-import { TEACHER_SUBJECTS } from '@/lib/data/teaching';
+import { TEACHER_SUBJECTS, setTeacherSubjects } from '@/lib/data/teaching';
 import { startCrossDeviceSync } from '@/lib/data/live-store';
 
 export type UserRole =
@@ -392,8 +392,10 @@ export function LoginView({
         // Matières et classes ajoutées par la Direction : elles apparaissent dans l'espace de l'enseignant.
         const t = json.teaching;
         if (t) {
-          if (Array.isArray(t.subjects) && t.subjects.length) {
-            applyCurriculumToTeaching({ primaryScale: 20, primarySubjects: t.subjects.map((name: string) => ({ name, coeff: 1 })), secondary: {}, teacherSubjects: [] });
+          if (Array.isArray(t.catalog)) {
+            setTeacherSubjects(t.catalog);
+          } else if (Array.isArray(t.subjects) && t.subjects.length) {
+            applyCurriculumToTeaching({ primaryScale: 20, primarySubjects: t.subjects.map((name: string) => ({ name, coeff: 1 })), secondary: {}, teacherSubjects: [], teacherCatalog: null });
           }
           if (Array.isArray(t.classes) && t.classes.length) {
             const base = availableClasses.filter((c) => c !== 'Toutes les classes');

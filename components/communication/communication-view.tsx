@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 import { GenderBadge } from '@/components/ui/badge';
 import { formatDate, formatFCFA } from '@/lib/utils/formatters';
-import { addAnnouncement } from '@/lib/data/announcements';
+import { addAnnouncement, deleteAnnouncement } from '@/lib/data/announcements';
 import { BulletinSheet, primaryBulletinFor } from '@/components/grades/primary-notes-view';
 import { cycleOfGrade } from '@/lib/data/school-structure';
 
@@ -60,9 +60,14 @@ interface ParentMessage {
   status: 'new' | 'in_progress' | 'resolved';
   directorReply?: string;
   directorReplyAt?: string;
+  /** Masqué dans l'espace du parent (supprimé par la Direction) ; le parent ne peut jamais supprimer lui-même. */
+  hideParent?: boolean;
+  /** Masqué chez la Direction (conserve la trace côté parent). */
+  hideDirection?: boolean;
 }
 
 interface BroadcastRecord {
+  annId?: string;
   id: string;
   date: string;
   targetType: string;
@@ -437,6 +442,7 @@ export function CommunicationView({
         m.subject.toLowerCase().includes(q) ||
         m.message.toLowerCase().includes(q);
 
+      if (m.hideDirection) return false;
       const matchesCat = categoryFilter === 'all' || m.category === categoryFilter;
       const matchesStat = statusFilter === 'all' || m.status === statusFilter;
 
@@ -490,6 +496,42 @@ export function CommunicationView({
       return next;
     });
     setToastMessage(reply && reply.trim() ? '✓ Réponse envoyée au parent !' : '✓ Statut de la demande parent mis à jour !');
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  // Suppression d'une conversation par la Direction : des deux côtés, chez le parent seulement, ou chez elle seulement.
+  const [deleteTarget, setDeleteTarget] = useState<ParentMessage | null>(null);
+  const applyDelete = (mode: 'both' | 'parent' | 'direction') => {
+    const target = deleteTarget;
+    if (!target) return;
+    const patch: Partial<ParentMessage> = {
+      ...(mode === 'both' || mode === 'parent' ? { hideParent: true } : {}),
+      ...(mode === 'both' || mode === 'direction' ? { hideDirection: true } : {}),
+    };
+    setMessages((prev) => {
+      const updated = prev.map((m) => (m.id === target.id ? { ...m, ...patch } : m));
+      try {
+        localStorage.setItem(scopedMessagesKey, JSON.stringify(updated));
+      } catch (e) {}
+      const touched = updated.find((m) => m.id === target.id);
+      fetch(`/api/sync?slug=${encodeURIComponent(schoolSlug)}&t=${Date.now()}`)
+        .then((res) => res.json())
+        .then((result) => {
+          const cloudAll: ParentMessage[] = Array.isArray(result?.data?.parentMessages) ? result.data.parentMessages : [];
+          const byId = new Map<string, ParentMessage>();
+          cloudAll.forEach((m) => byId.set(m.id, m));
+          if (touched) byId.set(touched.id, touched);
+          return fetch('/api/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slug: schoolSlug, parentMessages: Array.from(byId.values()) }),
+          });
+        })
+        .catch(() => {});
+      return updated;
+    });
+    setDeleteTarget(null);
+    setToastMessage(mode === 'both' ? '✓ Conversation supprimée des deux côtés.' : mode === 'parent' ? '✓ Supprimée chez le parent ; elle reste chez vous.' : '✓ Supprimée chez vous ; le parent la conserve.');
     setTimeout(() => setToastMessage(null), 4000);
   };
 
@@ -586,8 +628,9 @@ export function CommunicationView({
         return;
       }
       const nowIso = new Date().toISOString();
+      const annId = `ann-${Date.now()}`;
       addAnnouncement(schoolSlug, {
-        id: `ann-${Date.now()}`,
+        id: annId,
         at: nowIso,
         subject: composeSubject.trim(),
         body: composeBody.trim(),
@@ -607,6 +650,7 @@ export function CommunicationView({
           targetLabel: targetedRecipients.label,
           recipientCount: list.length,
           channel: 'app',
+          annId,
           subject: composeSubject.trim(),
           body: composeBody.trim(),
         },
@@ -1082,6 +1126,13 @@ export function CommunicationView({
 
                     <button
                       type="button"
+                      onClick={() => setDeleteTarget(msg)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 cursor-pointer"
+                    >
+                      <span>🗑 Supprimer</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleReplyWhatsApp(msg)}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-all shadow-xs cursor-pointer"
                     >
@@ -1434,7 +1485,7 @@ export function CommunicationView({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
-                      📲 WhatsApp Certifié
+                      {bc.channel === 'app' ? '📢 Application' : bc.channel === 'sms' ? '💬 SMS' : '📲 WhatsApp'}
                     </span>
                     <h4 className="text-xs sm:text-sm font-bold text-slate-900 font-heading">
                       {bc.subject}
@@ -1451,7 +1502,23 @@ export function CommunicationView({
 
                 <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
                   <span>Cible : <strong className="text-slate-800">{bc.targetLabel}</strong></span>
-                  <span className="font-bold text-emerald-700">{bc.recipientCount} parents touchés</span>
+                  <span className="flex items-center gap-3">
+                    <span className="font-bold text-emerald-700">{bc.recipientCount} parents touchés</span>
+                    {bc.annId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deleteAnnouncement(schoolSlug, bc.annId as string);
+                          setBroadcasts((prev) => prev.filter((x) => x.id !== bc.id));
+                          setToastMessage('✓ Annonce supprimée : elle disparaît de l’espace des parents.');
+                          setTimeout(() => setToastMessage(null), 4000);
+                        }}
+                        className="text-rose-600 hover:text-rose-800 font-bold cursor-pointer"
+                      >
+                        🗑 Retirer des parents
+                      </button>
+                    )}
+                  </span>
                 </div>
               </div>
             ))}
@@ -1579,6 +1646,30 @@ export function CommunicationView({
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 print:hidden" onClick={() => setDeleteTarget(null)}>
+          <div className="w-full max-w-sm rounded-3xl border-t-4 border-rose-500 bg-white p-5 shadow-2xl space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900 font-heading">Supprimer cette conversation ?</h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">{deleteTarget.parentName} — « {deleteTarget.subject} ». Un parent ne peut jamais supprimer lui-même ses messages.</p>
+            </div>
+            <button type="button" onClick={() => applyDelete('both')} className="w-full text-left p-3 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 cursor-pointer">
+              <span className="block text-xs font-extrabold text-rose-800">Des deux côtés</span>
+              <span className="block text-[11px] text-rose-700">Disparaît chez vous et chez le parent.</span>
+            </button>
+            <button type="button" onClick={() => applyDelete('parent')} className="w-full text-left p-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer">
+              <span className="block text-xs font-extrabold text-slate-800">Seulement chez le parent</span>
+              <span className="block text-[11px] text-slate-500">Vous la gardez, le parent ne la voit plus.</span>
+            </button>
+            <button type="button" onClick={() => applyDelete('direction')} className="w-full text-left p-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer">
+              <span className="block text-xs font-extrabold text-slate-800">Seulement chez moi</span>
+              <span className="block text-[11px] text-slate-500">Le parent la conserve dans son espace.</span>
+            </button>
+            <button type="button" onClick={() => setDeleteTarget(null)} className="w-full py-2 text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer">Annuler</button>
           </div>
         </div>
       )}

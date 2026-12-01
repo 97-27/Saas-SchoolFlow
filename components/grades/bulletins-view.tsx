@@ -1,6 +1,7 @@
 'use client';
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
+import { serverNow, startServerClock } from '@/lib/client/server-clock';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { Student, School } from '@/lib/data/types';
@@ -413,7 +414,10 @@ export function BulletinsView({
 
   // Ouverture / fermeture réglées par la Direction (moyennes, validation des bulletins).
   const [portal, setPortal] = useState<GradesPortalStatus>(() => getGradesPortalStatus(schoolSlug));
-  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [nowTick, setNowTick] = useState(() => {
+    startServerClock();
+    return serverNow();
+  });
   const [canDirect, setCanDirect] = useState(false);
   useEffect(() => {
     const load = () => setPortal(getGradesPortalStatus(schoolSlug));
@@ -423,7 +427,7 @@ export function BulletinsView({
       setCanDirect(r === 'fondateur' || r === 'fondateur_adjoint' || r === 'directeur');
     } catch {}
     window.addEventListener(DATA_UPDATED_EVENT, load);
-    const t = window.setInterval(() => setNowTick(Date.now()), 20000);
+    const t = window.setInterval(() => setNowTick(serverNow()), 5000);
     return () => {
       window.removeEventListener(DATA_UPDATED_EVENT, load);
       window.clearInterval(t);

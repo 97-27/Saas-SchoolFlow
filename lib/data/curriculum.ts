@@ -6,7 +6,7 @@
  *    sans réglage, les listes par défaut de la page Notes restent en place.
  * Enregistré en base (famille « schoolflow_curriculum_v1 », cloud-kv) : identique sur tous les appareils.
  */
-import { TEACHER_SUBJECTS } from '@/lib/data/teaching';
+import { TEACHER_SUBJECTS, DEFAULT_TEACHER_SUBJECTS, setTeacherSubjects } from '@/lib/data/teaching';
 
 export type Subj = { name: string; coeff: number };
 export type SecondaryGroup = 'g65' | 'g43' | 'lycee';
@@ -16,6 +16,8 @@ export type Curriculum = {
   secondary: Partial<Record<SecondaryGroup, Subj[]>>;
   /** Matières créées dans Administration & Codes (choisissables pour les enseignants). */
   teacherSubjects: string[];
+  /** Liste complète des matières proposées aux enseignants : null = liste d'origine. L'école la modifie librement. */
+  teacherCatalog: string[] | null;
 };
 
 export const DEFAULT_PRIMARY_SUBJECTS: Subj[] = [
@@ -30,6 +32,7 @@ export const DEFAULT_CURRICULUM: Curriculum = {
   primarySubjects: DEFAULT_PRIMARY_SUBJECTS,
   secondary: {},
   teacherSubjects: [],
+  teacherCatalog: null,
 };
 
 export const curriculumKey = (slug: string) => `schoolflow_curriculum_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`;
@@ -71,6 +74,7 @@ export function getCurriculum(slug: string): Curriculum {
       primaryScale: Number(p?.primaryScale) === 10 ? 10 : 20,
       primarySubjects: prim.length ? prim : DEFAULT_PRIMARY_SUBJECTS,
       secondary: sec,
+      teacherCatalog: Array.isArray(p?.teacherCatalog) ? p.teacherCatalog.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 80) : null,
       teacherSubjects: Array.isArray(p?.teacherSubjects) ? p.teacherSubjects.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 80) : [],
     };
   } catch {
@@ -88,6 +92,12 @@ export function saveCurriculum(slug: string, c: Curriculum): void {
 
 /** Les matières créées par l'école deviennent choisissables pour les enseignants (fiche et connexion). */
 export function applyCurriculumToTeaching(c: Curriculum): void {
+  // Liste propre à l'école : elle remplace entièrement celle d'origine.
+  if (c.teacherCatalog) {
+    setTeacherSubjects(c.teacherCatalog);
+    return;
+  }
+  setTeacherSubjects([...DEFAULT_TEACHER_SUBJECTS]);
   const names = [...c.primarySubjects, ...Object.values(c.secondary).flat()].map((s) => s.name).concat(c.teacherSubjects || []);
   const have = new Set(TEACHER_SUBJECTS.map((s) => s.toLowerCase()));
   const lastIdx = TEACHER_SUBJECTS.findIndex((s) => /^toutes les mati/i.test(s));

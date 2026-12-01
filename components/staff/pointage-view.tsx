@@ -484,7 +484,7 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
                     : `Fermé depuis ${cfg!.arrivalEnd}`}
                 </button>
               )}
-              {data.me?.arrival && !data.me?.departure && (
+              {(data.me?.arrival || (cfg!.departureSince && cfg!.departureSince === data.today && !data.me?.absence)) && !data.me?.departure && (
                 <button
                   type="button"
                   onClick={() => locate('depart')}

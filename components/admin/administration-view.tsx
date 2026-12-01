@@ -39,6 +39,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { FiguresPolicyCard } from '@/components/ui/masked-figure';
+import { askConfirm } from '@/components/ui/confirm-dialog';
 import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList } from '@/lib/data/teaching';
 import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
 import { refreshExtraClasses, saveExtraClasses, syncClassCatalog } from '@/lib/data/school-structure';
@@ -54,7 +55,12 @@ function TeachingChips({
   onCreate,
   createPlaceholder = '',
   cycleChoice = false,
+  onRename,
+  onRemove,
 }: {
+  /** Modifier / supprimer un élément du catalogue de l'école (matières). */
+  onRename?: (oldName: string, newName: string) => void;
+  onRemove?: (name: string) => void;
   /** Création d'un NOUVEL élément du catalogue de l'école (matière ou classe), réservé à la Direction. */
   onCreate?: (name: string, cycle?: string) => boolean | void;
   createPlaceholder?: string;
@@ -70,6 +76,9 @@ function TeachingChips({
   const [draft, setDraft] = useState('');
   const [newName, setNewName] = useState('');
   const [newCycle, setNewCycle] = useState('primaire');
+  const [manage, setManage] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editText, setEditText] = useState('');
   const createNow = () => {
     const n = newName.trim().replace(/\s+/g, ' ').replace(/,/g, ' ');
     if (n.length < 2 || !onCreate) return;
@@ -111,7 +120,24 @@ function TeachingChips({
             <X className="w-3 h-3 shrink-0 opacity-80" />
           </button>
         ))}
-      {options.map((opt) => {
+      {manage && (onRename || onRemove)
+        ? options.map((opt) => (
+            <div key={`m-${opt}`} className="inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-bold text-slate-800">
+              {editing === opt ? (
+                <>
+                  <input autoFocus value={editText} onChange={(e) => setEditText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (editText.trim().length > 1) onRename?.(opt, editText.trim()); setEditing(null); } if (e.key === 'Escape') setEditing(null); }} className="w-28 px-1.5 py-0.5 rounded border border-emerald-400 text-[11px] font-semibold" />
+                  <button type="button" onClick={() => { if (editText.trim().length > 1) onRename?.(opt, editText.trim()); setEditing(null); }} className="p-1 text-emerald-700 cursor-pointer" aria-label="Valider"><Check className="w-3 h-3" /></button>
+                </>
+              ) : (
+                <>
+                  <span className="truncate max-w-[10rem]">{opt}</span>
+                  {onRename && <button type="button" onClick={() => { setEditing(opt); setEditText(opt); }} className="p-1 text-slate-500 hover:text-emerald-700 cursor-pointer" aria-label="Modifier">✎</button>}
+                  {onRemove && <button type="button" onClick={() => onRemove(opt)} className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer" aria-label="Supprimer"><X className="w-3 h-3" /></button>}
+                </>
+              )}
+            </div>
+          ))
+        : options.map((opt) => {
         const on = selected.includes(opt);
         return (
           <button
@@ -131,6 +157,11 @@ function TeachingChips({
         <span className="text-[11px] text-slate-400">Aucun élément ajouté pour le moment.</span>
       )}
     </div>
+    {(onRename || onRemove) && (
+      <button type="button" onClick={() => { setManage((v) => !v); setEditing(null); }} className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer">
+        {manage ? '✓ Terminer la gestion des matières' : '✎ Modifier / supprimer des matières'}
+      </button>
+    )}
     {onCreate && (
       <div className="flex flex-wrap gap-2 p-2 rounded-xl bg-emerald-50/60 border border-emerald-200">
         <input
@@ -290,14 +321,38 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     syncClassCatalog(getLiveSchool(schoolSlug));
     setCatalogTick((t) => t + 1);
   }, [schoolSlug]);
+  // Les matières sont celles de l'école : toute matière (même « Français ») peut être renommée ou supprimée.
+  const saveCatalog = (next: string[]) => {
+    const cur = getCurriculum(schoolSlug);
+    saveCurriculum(schoolSlug, { ...cur, teacherCatalog: next, teacherSubjects: cur.teacherSubjects.filter((x) => next.includes(x)) });
+    setCatalogTick((t) => t + 1);
+  };
+  const renameSubject = (oldName: string, newName: string) => {
+    const base = getCurriculum(schoolSlug).teacherCatalog ?? [...TEACHER_SUBJECTS];
+    if (base.some((s) => s.toLowerCase() === newName.toLowerCase() && s !== oldName)) {
+      showToast(`« ${newName} » existe déjà.`);
+      return;
+    }
+    saveCatalog(base.map((s) => (s === oldName ? newName : s)));
+    showToast(`✓ « ${oldName} » devient « ${newName} » dans la liste. Les fiches déjà enregistrées gardent l’ancien nom jusqu’à leur modification.`);
+  };
+  const removeSubject = async (name: string) => {
+    if (!(await askConfirm(`Retirer « ${name} » de la liste des matières de l’école ? Les fiches d’enseignants déjà enregistrées ne changent pas.`, { confirmLabel: 'Retirer' }))) return;
+    const base = getCurriculum(schoolSlug).teacherCatalog ?? [...TEACHER_SUBJECTS];
+    saveCatalog(base.filter((s) => s !== name));
+    showToast(`« ${name} » retirée de la liste.`);
+  };
   const createSubject = (name: string): boolean => {
     if (TEACHER_SUBJECTS.some((s) => s.toLowerCase() === name.toLowerCase())) {
       showToast(`« ${name} » existe déjà : cochez-la dans la liste.`);
       return true;
     }
     const cur = getCurriculum(schoolSlug);
-    saveCurriculum(schoolSlug, { ...cur, teacherSubjects: [...cur.teacherSubjects, name] });
-    setCatalogTick((t) => t + 1);
+    if (cur.teacherCatalog) saveCatalog([...cur.teacherCatalog, name]);
+    else {
+      saveCurriculum(schoolSlug, { ...cur, teacherSubjects: [...cur.teacherSubjects, name] });
+      setCatalogTick((t) => t + 1);
+    }
     showToast(`✓ Matière « ${name} » créée : elle apparaît dans l’espace des enseignants.`);
     return true;
   };
@@ -1585,7 +1640,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_SUBJECTS} value={newSubject} onChange={setNewSubject} onCreate={canCreatePoste ? createSubject : undefined} createPlaceholder="Nouvelle matière (ex : Dessin, Informatique)" />
+                      <TeachingChips options={TEACHER_SUBJECTS} value={newSubject} onChange={setNewSubject} onRename={canCreatePoste ? renameSubject : undefined} onRemove={canCreatePoste ? removeSubject : undefined} onCreate={canCreatePoste ? createSubject : undefined} createPlaceholder="Nouvelle matière (ex : Dessin, Informatique)" />
                     </div>
 
                     <div className="space-y-1 sm:col-span-2">
@@ -1846,7 +1901,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_SUBJECTS} value={editSubject} onChange={setEditSubject} onCreate={canCreatePoste ? createSubject : undefined} createPlaceholder="Nouvelle matière (ex : Dessin, Informatique)" />
+                      <TeachingChips options={TEACHER_SUBJECTS} value={editSubject} onChange={setEditSubject} onRename={canCreatePoste ? renameSubject : undefined} onRemove={canCreatePoste ? removeSubject : undefined} onCreate={canCreatePoste ? createSubject : undefined} createPlaceholder="Nouvelle matière (ex : Dessin, Informatique)" />
                     </div>
 
                     <div className="space-y-1 sm:col-span-2">
