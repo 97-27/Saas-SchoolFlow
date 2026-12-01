@@ -3,6 +3,7 @@ import { Inter, Outfit } from "next/font/google";
 import "./globals.css";
 import { SmsCompanion } from "@/components/ui/sms-companion";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
+import { SelectEnhancer } from "@/components/ui/select-enhancer";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -46,6 +47,7 @@ export default function RootLayout({
         {children}
         <SmsCompanion />
         <ConfirmHost />
+        <SelectEnhancer />
       </body>
     </html>
   );

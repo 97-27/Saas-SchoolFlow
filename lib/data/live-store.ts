@@ -1025,66 +1025,62 @@ function isUserTyping(): boolean {
 function showAppUpdateBanner(): void {
   if (appUpdateBannerShown || typeof document === 'undefined') return;
   appUpdateBannerShown = true;
-  const bar = document.createElement('div');
-  bar.setAttribute('role', 'alert');
-  bar.style.cssText =
-    'position:fixed;left:12px;right:12px;bottom:16px;z-index:2147483647;max-width:460px;margin:0 auto;' +
-    'background:#0f172a;color:#fff;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;align-items:stretch;' +
-    'box-shadow:0 14px 40px rgba(15,23,42,.45);font-family:inherit;' +
-    'border:1px solid rgba(16,185,129,.35)';
 
-  // Téléphone : la fenêtre s'affiche AU MILIEU de l'écran (impossible à rater), sur un voile sombre.
-  const isPhone = typeof window !== 'undefined' && window.innerWidth <= 768;
-  if (isPhone) {
-    const veil = document.createElement('div');
-    veil.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(15,23,42,.6)';
-    veil.id = 'sf-update-veil';
-    document.body.appendChild(veil);
-    bar.style.cssText =
-      'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(100% - 40px);max-width:380px;z-index:2147483647;' +
-      'background:#0f172a;color:#fff;border-radius:20px;padding:18px 16px;display:flex;flex-direction:column;gap:14px;align-items:stretch;' +
-      'box-shadow:0 20px 60px rgba(0,0,0,.55);font-family:inherit;border:1px solid rgba(16,185,129,.45);text-align:left';
-  }
+  // Fenêtre BLOQUANTE au milieu de l'écran (ordinateur comme téléphone) : voile plein écran,
+  // aucune croix, aucun clic ni touche ne passe tant que l'application n'est pas mise à jour.
+  const veil = document.createElement('div');
+  veil.id = 'sf-update-veil';
+  veil.setAttribute('role', 'alertdialog');
+  veil.setAttribute('aria-modal', 'true');
+  veil.setAttribute('aria-label', 'Mise à jour obligatoire');
+  veil.style.cssText =
+    'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:20px;' +
+    'background:rgba(15,23,42,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-family:inherit;overflow:auto';
 
-  const left = document.createElement('div');
-  left.style.cssText = 'display:flex;gap:10px;align-items:flex-start;min-width:0';
-  const dot = document.createElement('span');
-  dot.textContent = '↻';
-  dot.style.cssText =
-    'flex:0 0 auto;width:28px;height:28px;border-radius:10px;background:#fbbf24;color:#0f172a;display:flex;' +
-    'align-items:center;justify-content:center;font:800 15px/1 inherit';
-  const texts = document.createElement('div');
+  const card = document.createElement('div');
+  card.style.cssText =
+    'width:100%;max-width:440px;background:#fff;border-radius:24px;overflow:hidden;text-align:center;' +
+    'box-shadow:0 30px 80px rgba(0,0,0,.6);border:2px solid #dc2626';
+
+  const head = document.createElement('div');
+  head.style.cssText = 'background:linear-gradient(135deg,#b91c1c,#dc2626);color:#fff;padding:22px 20px 18px';
+  const icon = document.createElement('div');
+  icon.textContent = '↻';
+  icon.style.cssText =
+    'width:56px;height:56px;margin:0 auto 10px;border-radius:18px;background:rgba(255,255,255,.18);display:flex;' +
+    'align-items:center;justify-content:center;font:800 30px/1 inherit';
   const title = document.createElement('div');
-  title.textContent = 'Mise à jour de SchoolFlow disponible';
-  title.style.cssText = 'font-weight:800;font-size:13px;line-height:1.3';
-  const sub = document.createElement('div');
-  sub.textContent =
-    'De nouvelles améliorations viennent d’être mises en ligne. Terminez la saisie en cours, puis rechargez la page pour en profiter (vos données enregistrées ne sont pas perdues).';
-  sub.style.cssText = 'font-weight:500;font-size:11px;line-height:1.4;color:#cbd5e1;margin-top:2px';
-  texts.append(title, sub);
-  left.append(dot, texts);
+  title.textContent = 'Mise à jour obligatoire';
+  title.style.cssText = 'font-weight:900;font-size:22px;line-height:1.2;letter-spacing:-.01em';
+  head.append(icon, title);
 
+  const body = document.createElement('div');
+  body.style.cssText = 'padding:20px 20px 22px;display:flex;flex-direction:column;gap:16px';
+  const msg = document.createElement('div');
+  msg.textContent =
+    'Une nouvelle version de SchoolFlow est disponible. Vous devez mettre à jour l’application pour continuer : tant que ce n’est pas fait, rien n’est possible. Vos données enregistrées ne sont pas perdues.';
+  msg.style.cssText = 'font-weight:600;font-size:14px;line-height:1.5;color:#334155';
   const btn = document.createElement('button');
-  btn.textContent = 'Recharger maintenant';
+  btn.type = 'button';
+  btn.textContent = 'Mettre à jour l’application';
   btn.style.cssText =
-    'width:100%;background:#059669;color:#fff;border:0;border-radius:10px;padding:8px 14px;' +
-    'font:700 12px/1.2 inherit;cursor:pointer;box-shadow:0 4px 12px rgba(5,150,105,.35)';
-  btn.onmouseenter = () => (btn.style.background = '#047857');
-  btn.onmouseleave = () => (btn.style.background = '#059669');
+    'width:100%;background:#dc2626;color:#fff;border:0;border-radius:14px;padding:15px 16px;' +
+    'font:800 16px/1.2 inherit;cursor:pointer;box-shadow:0 8px 20px rgba(220,38,38,.4)';
+  btn.onmouseenter = () => (btn.style.background = '#b91c1c');
+  btn.onmouseleave = () => (btn.style.background = '#dc2626');
   btn.onclick = () => {
     if (btn.disabled) return;
     btn.disabled = true;
     btn.style.cursor = 'progress';
-    btn.style.background = '#047857';
-    btn.textContent = 'Rechargement…';
-    // Animation visible : l'icône ↻ tourne pendant que la page se rafraîchit.
+    btn.style.background = '#b91c1c';
+    btn.textContent = 'Mise à jour en cours…';
     if (!document.getElementById('sf-spin-style')) {
       const st = document.createElement('style');
       st.id = 'sf-spin-style';
       st.textContent = '@keyframes sf-spin{to{transform:rotate(360deg)}}';
       document.head.appendChild(st);
     }
-    dot.style.animation = 'sf-spin .8s linear infinite';
+    icon.style.animation = 'sf-spin .8s linear infinite';
     // Mise à jour fiable : le service worker relit sa version, les caches de l'application sont
     // vidés, puis la page se recharge (au plus tard après 3 s, même si le nettoyage traîne).
     let reloaded = false;
@@ -1106,11 +1102,31 @@ function showAppUpdateBanner(): void {
       window.setTimeout(reloadNow, 600);
     })();
   };
+  body.append(msg, btn);
+  card.append(head, body);
+  veil.append(card);
+  document.body.appendChild(veil);
+  btn.focus();
 
-  bar.append(left, btn);
-  document.body.appendChild(bar);
+  // Verrouillage : le focus reste sur le bouton, Échap / Tab / clavier sont neutralisés hors bouton.
+  document.addEventListener(
+    'keydown',
+    (ev) => {
+      if (ev.target === btn && (ev.key === 'Enter' || ev.key === ' ')) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      btn.focus();
+    },
+    true,
+  );
+  document.addEventListener('focusin', (ev) => {
+    if (!veil.contains(ev.target as Node)) btn.focus();
+  });
+  // La fenêtre ne peut pas être retirée (outils du navigateur) : elle est remise aussitôt.
+  new MutationObserver(() => {
+    if (!document.body.contains(veil)) document.body.appendChild(veil);
+  }).observe(document.body, { childList: true });
 }
-
 function checkAppVersion(): void {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
   fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' })
@@ -1118,6 +1134,13 @@ function checkAppVersion(): void {
     .then((json) => {
       const v = json && typeof json.version === 'string' ? json.version : null;
       if (!v) return;
+      // Version figée dans le code chargé par l'écran : si elle diffère de la version en ligne
+      // (même après déconnexion / reconnexion), la mise à jour est exigée.
+      const bundled = process.env.NEXT_PUBLIC_BUILD_ID;
+      if (bundled && bundled !== 'local') {
+        if (v !== bundled) showAppUpdateBanner();
+        return;
+      }
       if (loadedAppVersion === null) {
         loadedAppVersion = v;
         return;

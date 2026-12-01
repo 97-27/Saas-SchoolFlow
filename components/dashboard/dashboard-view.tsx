@@ -103,12 +103,14 @@ export function DashboardView({
 
   const handleShare = async () => {
     if (typeof window === 'undefined') return;
-    const shareUrl = window.location.href;
+    // Le lien partagé mène à la page d'accueil de l'application (landing page), jamais au tableau
+    // de bord de l'école : il sert à faire connaître SchoolFlow Africa.
+    const shareUrl = `${window.location.origin}/`;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `SchoolFlow Africa - ${schoolState.name}`,
-          text: `Accès direct au tableau de bord de ${schoolState.name}`,
+          title: 'SchoolFlow Africa — Gestion scolaire',
+          text: 'Découvrez SchoolFlow Africa, la plateforme de gestion d’école : élèves, scolarités, reçus, notes et présences.',
           url: shareUrl,
         });
         return;
@@ -508,16 +510,6 @@ export function DashboardView({
                 <span>Partager l&apos;accès</span>
               </>
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleForceSync}
-            disabled={isSyncing}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition-all shadow-2xs cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? 'Synchronisation...' : 'Actualiser Cloud'}</span>
           </button>
 
           <Link

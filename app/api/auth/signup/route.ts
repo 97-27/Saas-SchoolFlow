@@ -92,6 +92,12 @@ export async function POST(request: NextRequest) {
   }
   const activationCodeGiven = !!goldenCard;
 
+  // Paiement en ligne pas encore relié à un prestataire : AUCUN espace ne se crée sans carte dorée valide
+  // ou code promo valide (verrou côté serveur, impossible à contourner depuis le navigateur).
+  if (!goldenCard && !promo) {
+    return jsonError('Le service de paiement n’est pas disponible pour le moment. Pour créer un espace, saisissez une carte d’accès dorée (12 chiffres) ou un code promo valide.', 503);
+  }
+
   if (!studentTier) {
     return jsonError('Veuillez indiquer le nombre d’élèves de votre établissement (tranche d’effectif).', 400);
   }

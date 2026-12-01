@@ -974,12 +974,12 @@ export function LoginView({
       return;
     }
 
-    // Le moyen de paiement n'est pas encore relié à un prestataire réel (aucun appel Wave /
-    // Orange Money / carte bancaire n'est effectué ici) : bloquer la création de l'espace tant
-    // que ces champs ne sont pas remplis n'apportait aucune sécurité réelle, seulement de la
-    // friction pour une école qui veut découvrir l'interface avant de finaliser son règlement.
-    // L'abonnement est donc activé immédiatement ; les coordonnées de paiement, si renseignées,
-    // restent enregistrées sur la fiche école pour la facturation à venir.
+    // Paiement en ligne pas encore relié à un prestataire : seule une carte dorée (12 chiffres) ou
+    // un code promo permet de créer l'espace (le serveur applique aussi ce verrou).
+    if (activationCode.replace(/\D/g, '').length !== 12 && !promoCodeInput.trim()) {
+      setErrorMessage('Le service de paiement n’est pas disponible pour le moment. Saisissez une carte d’accès dorée (12 chiffres) ou un code promo pour créer votre espace.');
+      return;
+    }
 
     setIsLoading(true);
 
@@ -1851,9 +1851,6 @@ export function LoginView({
                         className="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-300 focus:border-emerald-600 focus:bg-white text-xs font-semibold text-slate-900 transition-all placeholder:text-slate-400 shadow-2xs"
                       />
                     </div>
-                    <p className="text-[10px] text-slate-500">
-                      ℹ️ Renseignez le nom officiel du Directeur des Études qui gérera l’établissement.
-                    </p>
                   </div>
 
                   <div className="space-y-1">
@@ -1922,9 +1919,6 @@ export function LoginView({
                         className="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-300 focus:border-emerald-600 focus:bg-white text-xs font-mono font-black text-slate-900 transition-all placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal uppercase shadow-2xs"
                       />
                     </div>
-                    <p className="text-[10px] text-slate-500">
-                      🔑 Permet d'identifier votre école et de retrouver tous les membres à la connexion.
-                    </p>
                   </div>
                 </div>
 
@@ -2100,10 +2094,14 @@ export function LoginView({
 
                 {/* 5. Choix Moyen de Paiement */}
                 <div className="space-y-2 pt-1">
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800">
+                    <span aria-hidden>⚠️</span>
+                    <span>Le service de paiement n’est pas disponible actuellement.</span>
+                  </div>
                   <label className="font-bold text-slate-800 block text-xs">
-                    Moyen de Paiement Sécurisé (Mobile Money / Carte Bancaire) *
+                    Moyen de Paiement (indisponible)
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 gap-2 opacity-50 pointer-events-none select-none" aria-disabled="true">
                     {[
                       { id: 'wave' as const, label: 'Wave', color: 'bg-cyan-50 border-cyan-300 text-cyan-900' },
                       { id: 'orange' as const, label: 'Orange Money', color: 'bg-orange-50 border-orange-300 text-orange-900' },
@@ -2125,7 +2123,7 @@ export function LoginView({
                   </div>
 
                   {/* Champs dynamiques selon le moyen de paiement sélectionné */}
-                  {(selectedPaymentMethod === 'wave' || selectedPaymentMethod === 'orange') && (
+                  {false && (selectedPaymentMethod === 'wave' || selectedPaymentMethod === 'orange') && (
                     <div className={`p-3 rounded-2xl space-y-1.5 animate-in fade-in ${
                       selectedPaymentMethod === 'wave' ? 'bg-cyan-50/60 border border-cyan-200' : 'bg-orange-50/60 border border-orange-200'
                     }`}>
@@ -2146,7 +2144,7 @@ export function LoginView({
                     </div>
                   )}
 
-                  {selectedPaymentMethod === 'card' && (
+                  {false && selectedPaymentMethod === 'card' && (
                     <div className="p-3 bg-slate-50 border border-slate-300 rounded-2xl space-y-2 animate-in fade-in">
                       <div className="space-y-1">
                         <label className="font-bold text-slate-800 block text-[11px]">
@@ -2195,7 +2193,7 @@ export function LoginView({
                   {/* Code promo + carte d'accès dorée (côte à côte) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-1">
-                      <label className="font-bold text-slate-800 block text-[11px]">Code promo (optionnel)</label>
+                      <label className="font-bold text-slate-800 block text-[11px]">Code promo</label>
                       <div className="relative">
                         <Sparkles className="w-4 h-4 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
@@ -2210,7 +2208,7 @@ export function LoginView({
                       <p className="text-[10px] text-slate-500">Une réduction est appliquée sur votre premier règlement.</p>
                     </div>
                     <div className="p-3 rounded-2xl space-y-1 border border-amber-300 bg-gradient-to-br from-amber-50 to-yellow-100">
-                      <label className="font-bold text-amber-900 block text-[11px]">Carte d’accès dorée (optionnel)</label>
+                      <label className="font-bold text-amber-900 block text-[11px]">Carte d’accès dorée</label>
                       <div className="relative">
                         <KeyRound className="w-4 h-4 text-amber-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input

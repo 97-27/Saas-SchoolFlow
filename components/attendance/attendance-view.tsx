@@ -58,8 +58,7 @@ type AttendanceRec = {
 const CYCLES = [
   { id: 'maternelle', label: 'Maternelle', classes: ['Maternelle (P.S.)', 'Maternelle (M.S.)', 'Maternelle (G.S.)'] },
   { id: 'primaire', label: 'Primaire (CP1 à CM2)', classes: ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2'] },
-  { id: 'college', label: 'Collège (6ème à 3ème)', classes: ['6ème', '5ème', '4ème', '3ème'] },
-  { id: 'lycee', label: 'Lycée (2nde à Terminale)', classes: ['2nde A', '2nde C', '1ère A', '1ère D', 'Tle A', 'Tle D'] },
+  { id: 'secondaire', label: 'Secondaire (6ème à Terminale)', classes: ['6ème', '5ème', '4ème', '3ème', '2nde A', '2nde C', '1ère A', '1ère D', 'Tle A', 'Tle D'] },
 ] as const;
 type CycleId = (typeof CYCLES)[number]['id'];
 
@@ -293,7 +292,7 @@ export function AttendanceView({
   }, [classStudents, selectedDate, selectedSlot]);
 
   // Secondaire (collège / lycée) : plusieurs professeurs, donc l'enseignant choisit d'abord sa matière.
-  const isSecondary = selectedCycleTab === 'college' || selectedCycleTab === 'lycee';
+  const isSecondary = selectedCycleTab === 'secondaire';
   const [selectedSubject, setSelectedSubject] = useState('');
   // Un enseignant ne choisit que SES matières (celles enregistrées par la Direction) : le message
   // aux parents nomme alors la bonne matière (Français, Arabe, Anglais, Physique…).
@@ -577,7 +576,7 @@ export function AttendanceView({
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl lg:text-2xl font-extrabold text-slate-900 tracking-tight font-heading">
-              Présences & Absences (Collège & Lycée)
+              Présences & Absences (Secondaire)
             </h1>
             <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs">
               {currentSchool.academicYear}
