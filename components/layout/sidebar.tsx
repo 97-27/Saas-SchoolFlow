@@ -57,6 +57,7 @@ export function Sidebar({
     pathname.includes('/classes') ||
       pathname.includes('/presences') ||
       pathname.includes('/notes') ||
+      pathname.includes('/primaire') ||
       pathname.includes('/bulletins') ||
       pathname.includes('/bulletins-parents') ||
       pathname.includes('/distinctions')
@@ -199,11 +200,12 @@ export function Sidebar({
     { key: 'salaires', page: 'salaires', title: 'Salaires du personnel', href: `${baseUrl}/salaires`, icon: Receipt, active: pathname.includes('/salaires') },
     {
       key: 'pedagogie', title: 'Gestion Pédagogique', icon: BookOpen, isGroup: true, isOpen: pedagogyOpen, onToggle: () => setPedagogyOpen(!pedagogyOpen),
-      active: pathname.includes('/classes') || pathname.includes('/presences') || pathname.includes('/notes') || pathname.includes('/bulletins') || pathname.includes('/distinctions'),
+      active: pathname.includes('/classes') || pathname.includes('/presences') || pathname.includes('/notes') || pathname.includes('/primaire') || pathname.includes('/bulletins') || pathname.includes('/distinctions'),
       subItems: keepSubs([
         { page: 'classes', title: 'Classes & Niveaux', href: `${baseUrl}/classes`, active: pathname.includes('/classes') },
         { page: 'presences', title: 'Présences & Absences', href: `${baseUrl}/presences`, active: pathname.includes('/presences') },
         { page: 'notes', title: 'Pédagogie & Notes', href: `${baseUrl}/notes`, active: pathname.endsWith('/notes') },
+        { page: 'primaire', title: 'Notes & Bulletins Primaire', href: `${baseUrl}/primaire`, active: pathname.includes('/primaire') },
         { page: 'bulletins', title: 'Bulletins Scolaires', href: `${baseUrl}/bulletins`, active: pathname.endsWith('/bulletins') },
         { page: 'distinctions', title: "Tableaux d'Honneur", href: `${baseUrl}/distinctions`, active: pathname.includes('/distinctions') },
       ]),

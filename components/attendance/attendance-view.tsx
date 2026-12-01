@@ -299,10 +299,10 @@ export function AttendanceView({
   const teacherSubjects = teacherScope?.subjects || [];
   const subjectChoices = useMemo(() => {
     const all = isSecondary ? getSubjectsForClass(selectedClass).map((s) => s.name) : [];
+    // Toutes les matières attribuées par la Direction sont proposées à l'enseignant, sans les filtrer
+    // par le programme de la classe (un nom légèrement différent faisait disparaître une matière).
     if (teacherSubjects.length === 0) return all;
-    const norm = (v: string) => v.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
-    const mine = all.filter((name) => teacherSubjects.some((t) => norm(t) === norm(name) || norm(name).includes(norm(t)) || norm(t).includes(norm(name))));
-    return mine.length > 0 ? mine : teacherSubjects;
+    return teacherSubjects;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSecondary, selectedClass, teacherScope]);
   const showSubjectPicker = isSecondary || teacherSubjects.length > 0;
@@ -1272,7 +1272,7 @@ export function AttendanceView({
                           await refreshUnlock();
                         })
                       }
-                      className="w-full px-4 py-2.5 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                      className="w-full px-4 py-2 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 cursor-pointer text-xs"
                     >
                       {unlockBusy ? 'Envoi…' : 'Envoyer la demande à la Direction'}
                     </button>
@@ -1309,7 +1309,7 @@ export function AttendanceView({
                           await refreshUnlock();
                         })
                       }
-                      className="w-full px-4 py-2.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                      className="w-full px-4 py-2 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer text-xs"
                     >
                       Rouvrir l’appel
                     </button>
@@ -1355,13 +1355,13 @@ export function AttendanceView({
                 <button
                   type="button"
                   onClick={() => setShowUnlockModal(false)}
-                  className="px-4 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 transition-all cursor-pointer text-xs"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-md shadow-amber-600/30 transition-all cursor-pointer"
+                  className="px-5 py-2 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-md shadow-amber-600/30 transition-all cursor-pointer text-xs"
                 >
                   Valider la Réouverture
                 </button>

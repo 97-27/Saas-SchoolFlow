@@ -230,8 +230,9 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   // sélectionné pour le nouveau membre ; ses pages se cochent dans « Accès par poste ».
   const [showNewPoste, setShowNewPoste] = useState(false);
   const [newPosteName, setNewPosteName] = useState('');
+  const canCreatePoste = isFounderRole(viewer.roleId) || viewer.roleId === 'directeur';
   const createPosteHere = () => {
-    if (!isFounderRole(viewer.roleId)) return;
+    if (!canCreatePoste) return;
     const name = newPosteName.trim().replace(/\s+/g, ' ');
     if (name.length < 3) return;
     const slugPart = name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
@@ -1305,7 +1306,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   setSelectedStaffDetail(null);
                   openEditModal(s);
                 }}
-                className="px-4 py-2.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-600/20"
+                className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-600/20"
               >
                 <Edit2 className="w-3.5 h-3.5" />
                 <span>Modifier les Coordonnées</span>
@@ -1313,7 +1314,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               <button
                 type="button"
                 onClick={() => setSelectedStaffDetail(null)}
-                className="px-4 py-2.5 rounded-xl font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                className="px-3 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
               >
                 Fermer la Fiche
               </button>
@@ -1365,7 +1366,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                     value={newFullName}
                     onChange={(e) => setNewFullName(e.target.value)}
                     placeholder="Ex : M. Cissé Bakary"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 focus:border-emerald-600"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 focus:border-emerald-600 text-xs"
                   />
                 </div>
 
@@ -1386,7 +1387,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                     value={newMatricule}
                     onChange={(e) => setNewMatricule(e.target.value.toUpperCase())}
                     placeholder="Ex : CPT-002"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-slate-900 uppercase focus:border-emerald-600"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono font-bold text-slate-900 uppercase focus:border-emerald-600 text-xs"
                   />
                 </div>
               </div>
@@ -1400,7 +1401,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
                     placeholder="Ex : +225 07 48 92 11 00"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-slate-900 focus:border-emerald-600"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono font-bold text-slate-900 focus:border-emerald-600 text-xs"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1411,7 +1412,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
                     placeholder="Ex : nom.prenom@gmail.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold text-slate-900 focus:border-emerald-600"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-semibold text-slate-900 focus:border-emerald-600 text-xs"
                   />
                 </div>
               </div>
@@ -1420,7 +1421,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="font-bold text-slate-700 block">Poste / Fonction (Code Requis) *</label>
-                    {isFounderRole(viewer.roleId) && (
+                    {canCreatePoste && (
                       <button
                         type="button"
                         onClick={() => setShowNewPoste((v) => !v)}
@@ -1462,13 +1463,18 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                     value={newRole}
                     onChange={(e) => {
                       const r = e.target.value as any;
+                      // « Autre poste / Divers » : ouvre la saisie du nom du poste (cantine, gardien…).
+                      if (r === '__autre') {
+                        setShowNewPoste(true);
+                        return;
+                      }
                       setNewRole(r);
                       setNewAuthCode(generateRandomCode(r));
                       setNewMatricule(generateMatricule(r));
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-900 focus:border-emerald-600 cursor-pointer"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 focus:border-emerald-600 cursor-pointer text-xs"
                   >
-                    {[...ROLE_OPTIONS, ...customPostes.map((c) => ({ value: c.id, label: '🧩 ' + c.label }))].map((o) => (
+                    {[...ROLE_OPTIONS, ...customPostes.map((c) => ({ value: c.id, label: '🧩 ' + c.label })), ...(canCreatePoste ? [{ value: '__autre', label: '➕ Autre poste / Divers (cantine, gardien…)' }] : [])].map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
                   </select>
@@ -1562,13 +1568,13 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer text-xs"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/30 transition-all cursor-pointer"
+                  className="px-5 py-2 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/30 transition-all cursor-pointer text-xs"
                 >
                   Enregistrer & Valider le Code
                 </button>
@@ -1852,14 +1858,14 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                 <button
                   type="button"
                   onClick={() => setEditingStaff(null)}
-                  className="px-4 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer text-xs"
                 >
                   {isFounderAccountLocked(editingStaff) ? 'Fermer' : 'Annuler'}
                 </button>
                 {!isFounderAccountLocked(editingStaff) && (
                   <button
                     type="submit"
-                    className="px-5 py-2.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/30 transition-all cursor-pointer"
+                    className="px-5 py-2 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/30 transition-all cursor-pointer text-xs"
                   >
                     Enregistrer les Modifications
                   </button>
@@ -1919,7 +1925,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               <button
                 type="button"
                 onClick={() => setStaffToDelete(null)}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer text-xs"
               >
                 Annuler
               </button>
@@ -1927,7 +1933,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                 type="button"
                 onClick={confirmDeleteStaff}
                 disabled={isDeletingStaff || (needsNameConfirmation(staffToDelete) && !deleteConfirmName.trim())}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-md shadow-rose-600/30 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="min-h-[44px] px-4 py-2 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-md shadow-rose-600/30 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-xs"
               >
                 {isDeletingStaff ? 'Suppression…' : 'Révoquer définitivement'}
               </button>

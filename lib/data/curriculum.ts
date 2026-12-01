@@ -1,0 +1,159 @@
+/**
+ * MATIÈRES ET BARÈME — personnalisables par la Direction (Fondateur, DGA, Directeur).
+ *  - Primaire : barème (sur 10 ou sur 20) et liste des matières (Français, Mathématiques, Éveil au
+ *    milieu, EPS… + celles que l'école crée), avec coefficient.
+ *  - Secondaire : matières et coefficients de chaque groupe de classes (6ème-5ème, 4ème-3ème, lycée) ;
+ *    sans réglage, les listes par défaut de la page Notes restent en place.
+ * Enregistré en base (famille « schoolflow_curriculum_v1 », cloud-kv) : identique sur tous les appareils.
+ */
+import { TEACHER_SUBJECTS } from '@/lib/data/teaching';
+
+export type Subj = { name: string; coeff: number };
+export type SecondaryGroup = 'g65' | 'g43' | 'lycee';
+export type Curriculum = {
+  primaryScale: 10 | 20;
+  primarySubjects: Subj[];
+  secondary: Partial<Record<SecondaryGroup, Subj[]>>;
+};
+
+export const DEFAULT_PRIMARY_SUBJECTS: Subj[] = [
+  { name: 'Français', coeff: 1 },
+  { name: 'Mathématiques', coeff: 1 },
+  { name: 'Éveil au milieu', coeff: 1 },
+  { name: 'EPS', coeff: 1 },
+];
+
+export const DEFAULT_CURRICULUM: Curriculum = {
+  primaryScale: 20,
+  primarySubjects: DEFAULT_PRIMARY_SUBJECTS,
+  secondary: {},
+};
+
+export const curriculumKey = (slug: string) => `schoolflow_curriculum_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`;
+
+/** Slug de l'école d'après l'adresse (/<ecole>/admin/…), pour les fonctions sans paramètre d'école. */
+export function slugFromPath(): string {
+  if (typeof window === 'undefined') return '';
+  return window.location.pathname.split('/').filter(Boolean)[0] || '';
+}
+
+const cleanSubjects = (list: any): Subj[] => {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: Subj[] = [];
+  for (const it of list) {
+    const name = String(it?.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const coeff = Math.min(10, Math.max(0.5, Number(it?.coeff) || 1));
+    const k = name.toLowerCase();
+    if (!name || seen.has(k)) continue;
+    seen.add(k);
+    out.push({ name, coeff });
+  }
+  return out;
+};
+
+export function getCurriculum(slug: string): Curriculum {
+  if (typeof window === 'undefined' || !slug) return DEFAULT_CURRICULUM;
+  try {
+    const raw = localStorage.getItem(curriculumKey(slug));
+    if (!raw) return DEFAULT_CURRICULUM;
+    const p = JSON.parse(raw);
+    const prim = cleanSubjects(p?.primarySubjects);
+    const sec: Curriculum['secondary'] = {};
+    (['g65', 'g43', 'lycee'] as SecondaryGroup[]).forEach((g) => {
+      const l = cleanSubjects(p?.secondary?.[g]);
+      if (l.length) sec[g] = l;
+    });
+    return {
+      primaryScale: Number(p?.primaryScale) === 10 ? 10 : 20,
+      primarySubjects: prim.length ? prim : DEFAULT_PRIMARY_SUBJECTS,
+      secondary: sec,
+    };
+  } catch {
+    return DEFAULT_CURRICULUM;
+  }
+}
+
+export function saveCurriculum(slug: string, c: Curriculum): void {
+  if (typeof window === 'undefined' || !slug) return;
+  try {
+    localStorage.setItem(curriculumKey(slug), JSON.stringify(c));
+  } catch {}
+  applyCurriculumToTeaching(c);
+}
+
+/** Les matières créées par l'école deviennent choisissables pour les enseignants (fiche et connexion). */
+export function applyCurriculumToTeaching(c: Curriculum): void {
+  const names = [...c.primarySubjects, ...Object.values(c.secondary).flat()].map((s) => s.name);
+  const have = new Set(TEACHER_SUBJECTS.map((s) => s.toLowerCase()));
+  const lastIdx = TEACHER_SUBJECTS.findIndex((s) => /^toutes les mati/i.test(s));
+  for (const n of names) {
+    if (have.has(n.toLowerCase())) continue;
+    have.add(n.toLowerCase());
+    if (lastIdx >= 0) TEACHER_SUBJECTS.splice(TEACHER_SUBJECTS.findIndex((s) => /^toutes les mati/i.test(s)), 0, n);
+    else TEACHER_SUBJECTS.push(n);
+  }
+}
+
+/** Groupe de classes du secondaire (mêmes règles que getSubjectsForClass). */
+export function secondaryGroupOf(grade: string): SecondaryGroup {
+  const g = String(grade || '').toLowerCase();
+  if (g.includes('6') || g.includes('5')) return 'g65';
+  if (g.includes('4') || g.includes('3')) return 'g43';
+  return 'lycee';
+}
+
+/** Matières personnalisées d'une classe du secondaire, ou null (liste par défaut). */
+export function secondaryOverrideFor(grade: string): Subj[] | null {
+  const slug = slugFromPath();
+  if (!slug) return null;
+  const c = getCurriculum(slug);
+  return c.secondary[secondaryGroupOf(grade)] || null;
+}
+
+// ─── Primaire : calculs du bulletin ───────────────────────────────────────
+
+export const num = (v: any): number | null => {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = parseFloat(String(v).replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Moyenne sur le barème (pondérée par les coefficients), null si aucune note. */
+export function primaryAverage(marks: Record<string, any> | undefined, subjects: Subj[]): number | null {
+  let sum = 0;
+  let w = 0;
+  for (const s of subjects) {
+    const n = num(marks?.[s.name]);
+    if (n === null) continue;
+    sum += n * s.coeff;
+    w += s.coeff;
+  }
+  return w > 0 ? sum / w : null;
+}
+
+/** Appréciation selon la part de la moyenne dans le barème. */
+export function appreciationFor(avg: number | null, scale: number): string {
+  if (avg === null) return '';
+  const r = avg / scale;
+  if (r >= 0.9) return 'Excellent';
+  if (r >= 0.8) return 'Très bien';
+  if (r >= 0.7) return 'Bien';
+  if (r >= 0.6) return 'Assez bien';
+  if (r >= 0.5) return 'Passable';
+  if (r >= 0.4) return 'Insuffisant';
+  return 'Très insuffisant';
+}
+
+/** Distinctions : Félicitations (≥ 75 %), Tableau d'honneur (≥ 70 %), Encouragements (≥ 60 %). */
+export function distinctionFor(avg: number | null, scale: number): '' | 'Félicitations' | 'Tableau d’honneur' | 'Encouragements' {
+  if (avg === null) return '';
+  const r = avg / scale;
+  if (r >= 0.75) return 'Félicitations';
+  if (r >= 0.7) return 'Tableau d’honneur';
+  if (r >= 0.6) return 'Encouragements';
+  return '';
+}
+
+export const rankLabel = (rank: number, exaequo: boolean, male: boolean) =>
+  rank === 1 ? (male ? '1er' : '1ère') + (exaequo ? ' ex æquo' : '') : `${rank}e${exaequo ? ' ex æquo' : ''}`;

@@ -37,6 +37,10 @@ const MARK = 'data-sf-sms';
 function enhance(root: ParentNode) {
   root.querySelectorAll<HTMLAnchorElement>('a[href*="wa.me"], a[href*="whatsapp.com/send"]').forEach((a) => {
     if (a.hasAttribute(MARK) || a.closest('[data-no-sms]')) return;
+    // Un bouton SMS existe déjà à côté de ce lien WhatsApp (même conteneur) : ne pas en ajouter un second.
+    const box = a.parentElement;
+    if (box && box.querySelector('a[href^="sms:"]:not([data-sf-sms])')) return;
+    if (box && box.querySelector('[data-sf-sms="sms"]')) return;
     const parsed = parseWhatsApp(a.href);
     if (!parsed) return;
     // Lien sans numéro ni message (ex. support) : pas de SMS.

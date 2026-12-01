@@ -30,6 +30,8 @@ const PEDAGOGIE = ['fondateur', 'fondateur_adjoint', 'directeur', 'enseignant', 
 
 export const KV_FAMILIES: KvFamily[] = [
   { base: 'schoolflow_grades', label: 'Notes', read: [...ALL_STAFF, 'parent', 'eleve'], write: PEDAGOGIE },
+  { base: 'schoolflow_curriculum_v1', label: 'Matières et barème', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
+  { base: 'schoolflow_primary_notes_v1', label: 'Notes du primaire', read: [...ALL_STAFF, 'parent', 'eleve'], write: PEDAGOGIE },
   { base: 'schoolflow_grades_config_v1', label: 'Paramètres des notes', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
   { base: 'schoolflow_grades_portal_status_v1', label: 'Portail des notes', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
   { base: 'schoolflow_grades_submit_v1', label: 'Clôture des notes par matière', read: ALL_STAFF, write: PEDAGOGIE },

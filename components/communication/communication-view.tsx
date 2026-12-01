@@ -500,7 +500,12 @@ export function CommunicationView({
     if (!messages.some((m) => !(m as any).seenByDirectorAt)) return;
     const nowIso = new Date().toISOString();
     setMessages((prev) => {
-      const updated = prev.map((m) => ((m as any).seenByDirectorAt ? m : ({ ...m, seenByDirectorAt: nowIso } as ParentMessage)));
+      // Dès qu'un message est vu par la Direction et qu'il n'a pas de réponse : « En cours » automatiquement.
+      const updated = prev.map((m) =>
+        (m as any).seenByDirectorAt
+          ? m
+          : ({ ...m, seenByDirectorAt: nowIso, status: m.status === 'new' && !m.directorReply ? 'in_progress' : m.status } as ParentMessage)
+      );
       try {
         localStorage.setItem(scopedMessagesKey, JSON.stringify(updated));
       } catch (e) {}
@@ -512,7 +517,8 @@ export function CommunicationView({
           cloudAll.forEach((m) => byId.set(m.id, m));
           updated.forEach((m) => {
             const cur = byId.get(m.id);
-            if (cur && !(cur as any).seenByDirectorAt && (m as any).seenByDirectorAt) byId.set(m.id, { ...cur, seenByDirectorAt: (m as any).seenByDirectorAt } as ParentMessage);
+            if (cur && !(cur as any).seenByDirectorAt && (m as any).seenByDirectorAt)
+              byId.set(m.id, { ...cur, seenByDirectorAt: (m as any).seenByDirectorAt, status: cur.status === 'new' && !cur.directorReply ? 'in_progress' : cur.status } as ParentMessage);
             else if (!cur) byId.set(m.id, m);
           });
           return fetch('/api/sync', {
@@ -1011,22 +1017,15 @@ export function CommunicationView({
 
                   {/* Actions Rapides */}
                   <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => updateMessageStatus(msg.id, 'in_progress')}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
-                      >
-                        Marquer En cours
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => updateMessageStatus(msg.id, 'resolved')}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
-                      >
-                        Marquer Traité
-                      </button>
-                    </div>
+                    <p className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      {(msg as any).seenByDirectorAt
+                        ? `Vu par la Direction le ${new Date((msg as any).seenByDirectorAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`
+                        : 'Pas encore vu'}
+                      {msg.directorReply && msg.directorReplyAt
+                        ? ` · Traité le ${new Date(msg.directorReplyAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`
+                        : ''}
+                    </p>
 
                     <button
                       type="button"
@@ -1034,7 +1033,7 @@ export function CommunicationView({
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-all shadow-xs cursor-pointer"
                     >
                       <Share2 className="w-3.5 h-3.5" />
-                      <span>Répondre par WhatsApp Direct</span>
+                      <span>Répondre par WhatsApp ou SMS</span>
                     </button>
                   </div>
                 </div>
@@ -1150,7 +1149,7 @@ export function CommunicationView({
                   <select
                     value={composeTargetClass}
                     onChange={(e) => setComposeTargetClass(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 font-bold text-slate-900 cursor-pointer focus:ring-2 focus:ring-emerald-500/20"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 font-bold text-slate-900 cursor-pointer focus:ring-2 focus:ring-emerald-500/20 text-xs"
                   >
                     {availableClasses
                       .filter((c) => c !== 'Toutes les classes')
@@ -1244,8 +1243,8 @@ export function CommunicationView({
               {/* Canal de diffusion */}
               <div className="space-y-1.5 pt-1">
                 <label className="font-bold text-slate-700 block">Canal Officiel d&apos;envoi *</label>
-                <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-bold text-slate-800 cursor-pointer hover:bg-slate-100">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-100">
                     <input
                       type="radio"
                       name="channel"
@@ -1253,10 +1252,10 @@ export function CommunicationView({
                       onChange={() => setComposeChannel('whatsapp')}
                       className="text-emerald-600"
                     />
-                    <span>📲 WhatsApp Professionnel Direct</span>
+                    <span>WhatsApp</span>
                   </label>
 
-                  <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 font-bold text-slate-800 cursor-pointer hover:bg-slate-100">
+                  <label className="flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-100">
                     <input
                       type="radio"
                       name="channel"
@@ -1264,7 +1263,7 @@ export function CommunicationView({
                       onChange={() => setComposeChannel('sms')}
                       className="text-emerald-600"
                     />
-                    <span>💬 SMS Prioritaire</span>
+                    <span>SMS</span>
                   </label>
                 </div>
               </div>
@@ -1277,7 +1276,7 @@ export function CommunicationView({
                   value={composeSubject}
                   onChange={(e) => setComposeSubject(e.target.value)}
                   placeholder="Ex: Avis de réunion bilan trimestriel"
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 font-semibold text-slate-900"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 font-semibold text-slate-900 text-xs"
                   required
                 />
               </div>

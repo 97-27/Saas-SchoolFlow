@@ -1,0 +1,582 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { Award, BookOpen, FileText, Plus, Printer, Settings2, Trash2, RotateCcw, Check } from 'lucide-react';
+import { askConfirm } from '@/components/ui/confirm-dialog';
+import { sortStudentsAlpha } from '@/lib/utils/alpha';
+import { getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
+import { defaultSchool, mockSchools } from '@/lib/data/mock-data';
+import { PRIMAIRE_CLASSES } from '@/lib/data/school-structure';
+import { defaultSubjectsForClass } from '@/components/grades/grades-view';
+import {
+  DEFAULT_PRIMARY_SUBJECTS,
+  appreciationFor,
+  applyCurriculumToTeaching,
+  distinctionFor,
+  getCurriculum,
+  num,
+  primaryAverage,
+  rankLabel,
+  saveCurriculum,
+  type Curriculum,
+  type SecondaryGroup,
+  type Subj,
+} from '@/lib/data/curriculum';
+import type { School, Student } from '@/lib/data/types';
+
+/**
+ * NOTES & BULLETINS DU PRIMAIRE (CP1 → CM2) — notes par matière, moyenne, rang, appréciation,
+ * distinctions (félicitations, tableau d'honneur, encouragements) et bulletin A4 en PORTRAIT.
+ * Les matières et le barème (sur 10 ou sur 20) sont réglés dans l'onglet « Matières & barème ».
+ */
+
+const notesKey = (slug: string) => `schoolflow_primary_notes_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`;
+type NotesStore = Record<string, Record<string, string>>; // `${term}|${studentId}` → { matière: note, _app: observation }
+const TERMS = ['Trimestre 1', 'Trimestre 2', 'Trimestre 3'];
+
+const readNotes = (slug: string): NotesStore => {
+  try {
+    const p = JSON.parse(localStorage.getItem(notesKey(slug)) || '{}');
+    return p && typeof p === 'object' ? p : {};
+  } catch {
+    return {};
+  }
+};
+
+const fmt = (n: number | null, d = 2) => (n === null ? '—' : n.toFixed(d).replace('.', ',').replace(/,00$/, ''));
+
+type Tab = 'saisie' | 'bulletins' | 'honneur' | 'config';
+
+export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
+  const [school, setSchool] = useState<School>(() => getLiveSchool(schoolSlug, mockSchools[schoolSlug] || defaultSchool));
+  const [students, setStudents] = useState<Student[]>([]);
+  const [cls, setCls] = useState<string>(PRIMAIRE_CLASSES[0]);
+  const [term, setTerm] = useState<string>(() => (TERMS.includes(school?.currentTerm || '') ? (school.currentTerm as string) : TERMS[0]));
+  const [tab, setTab] = useState<Tab>('saisie');
+  const [cur, setCur] = useState<Curriculum>(() => getCurriculum(schoolSlug));
+  const [notes, setNotes] = useState<NotesStore>({});
+  const [role, setRole] = useState('');
+  const [toast, setToast] = useState('');
+  const [only, setOnly] = useState('all');
+
+  useEffect(() => {
+    const load = () => {
+      setSchool(getLiveSchool(schoolSlug, mockSchools[schoolSlug] || defaultSchool));
+      setStudents(getLiveStudents([], schoolSlug));
+      const c = getCurriculum(schoolSlug);
+      setCur(c);
+      applyCurriculumToTeaching(c);
+      setNotes(readNotes(schoolSlug));
+    };
+    load();
+    try {
+      setRole(String(JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}').roleId || ''));
+    } catch {}
+    window.addEventListener(DATA_UPDATED_EVENT, load);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
+  }, [schoolSlug]);
+
+  const canConfig = ['fondateur', 'fondateur_adjoint', 'directeur'].includes(role);
+  const scale = cur.primaryScale;
+  const subjects = cur.primarySubjects;
+
+  const classStudents = useMemo(() => sortStudentsAlpha(students.filter((s) => s.grade === cls && s.status !== 'transferred')), [students, cls]);
+
+  const say = (m: string) => {
+    setToast(m);
+    window.setTimeout(() => setToast(''), 2500);
+  };
+
+  const persistNotes = (next: NotesStore) => {
+    setNotes(next);
+    try {
+      localStorage.setItem(notesKey(schoolSlug), JSON.stringify(next));
+    } catch {}
+  };
+
+  const setMark = (studentId: string, field: string, value: string) => {
+    const k = `${term}|${studentId}`;
+    let v = value;
+    if (field !== '_app') {
+      v = value.replace(',', '.').replace(/[^0-9.]/g, '');
+      const n = num(v);
+      if (n !== null && n > scale) v = String(scale);
+    }
+    persistNotes({ ...notes, [k]: { ...(notes[k] || {}), [field]: v } });
+  };
+
+  // Moyennes + rangs de la classe pour le trimestre choisi.
+  const results = useMemo(() => {
+    const rows = classStudents.map((s) => {
+      const marks = notes[`${term}|${s.id}`] || {};
+      return { s, marks, avg: primaryAverage(marks, subjects) };
+    });
+    const ranked = rows.filter((r) => r.avg !== null).sort((a, b) => (b.avg as number) - (a.avg as number));
+    const rankOf = new Map<string, { rank: number; ex: boolean }>();
+    ranked.forEach((r, i) => {
+      const rank = ranked.findIndex((x) => Math.abs((x.avg as number) - (r.avg as number)) < 1e-9) + 1;
+      const ex = ranked.filter((x) => Math.abs((x.avg as number) - (r.avg as number)) < 1e-9).length > 1;
+      rankOf.set(r.s.id, { rank, ex });
+      void i;
+    });
+    const avgs = ranked.map((r) => r.avg as number);
+    return {
+      rows,
+      rankOf,
+      ranked: ranked.length,
+      classAvg: avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null,
+      best: avgs.length ? Math.max(...avgs) : null,
+      worst: avgs.length ? Math.min(...avgs) : null,
+    };
+  }, [classStudents, notes, term, subjects]);
+
+  const subjectClassAvg = (name: string) => {
+    const vals = classStudents.map((s) => num(notes[`${term}|${s.id}`]?.[name])).filter((x): x is number => x !== null);
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  };
+
+  const printNow = () => window.setTimeout(() => window.print(), 80);
+
+  // ── Configuration ──
+  const [draft, setDraft] = useState<Curriculum | null>(null);
+  useEffect(() => {
+    if (tab === 'config') setDraft(JSON.parse(JSON.stringify(cur)));
+  }, [tab, cur]);
+  const saveDraft = () => {
+    if (!draft) return;
+    saveCurriculum(schoolSlug, draft);
+    setCur(getCurriculum(schoolSlug));
+    window.dispatchEvent(new Event(DATA_UPDATED_EVENT));
+    say('✓ Matières et barème enregistrés.');
+  };
+
+  const GROUPS: { id: SecondaryGroup; label: string; sample: string }[] = [
+    { id: 'g65', label: '6ème et 5ème', sample: '6ème' },
+    { id: 'g43', label: '4ème et 3ème', sample: '4ème' },
+    { id: 'lycee', label: 'Lycée (2nde, 1ère, Terminale)', sample: '2nde A' },
+  ];
+
+  const tabBtn = (id: Tab, label: string, Icon: any) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => setTab(id)}
+      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer border ${tab === id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
+    >
+      <Icon className="w-3.5 h-3.5" /> {label}
+    </button>
+  );
+
+  const shown = only === 'all' ? results.rows : results.rows.filter((r) => r.s.id === only);
+  const subjectAvg = useMemo(() => Object.fromEntries(subjects.map((x) => [x.name, subjectClassAvg(x.name)])) as Record<string, number | null>,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [classStudents, notes, term, subjects]);
+  const sheet = (r: (typeof results.rows)[number]) => (
+    <BulletinSheet
+      school={school}
+      student={r.s}
+      cls={cls}
+      term={term}
+      scale={scale}
+      subjects={subjects}
+      marks={r.marks}
+      avg={r.avg}
+      rank={results.rankOf.get(r.s.id)}
+      ranked={results.ranked}
+      total={classStudents.length}
+      classAvg={results.classAvg}
+      best={results.best}
+      worst={results.worst}
+      subjectAvg={subjectAvg}
+      slug={schoolSlug}
+      onObservation={(v) => setMark(r.s.id, '_app', v)}
+    />
+  );
+
+  return (
+    <div className="space-y-4 text-xs">
+      <style>{`@media print { .pn-screen { display:none !important } .pn-print { display:block !important } .pn-sheet { page-break-after: always; break-after: page } .pn-sheet:last-child { page-break-after: auto; break-after: auto } }`}</style>
+
+      <div className="pn-screen space-y-4 print:hidden">
+        <div>
+          <h1 className="text-lg font-extrabold text-slate-900 font-heading">Notes & Bulletins du Primaire</h1>
+          <p className="text-xs text-slate-500">CP1 à CM2 — notes sur {scale}, moyenne, rang, appréciation et bulletin A4 portrait.</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {tabBtn('saisie', 'Saisie des notes', BookOpen)}
+          {tabBtn('bulletins', 'Bulletins A4', FileText)}
+          {tabBtn('honneur', 'Honneur & encouragements', Award)}
+          {canConfig && tabBtn('config', 'Matières & barème', Settings2)}
+        </div>
+
+        {tab !== 'config' && (
+          <div className="grid grid-cols-2 gap-2 max-w-md">
+            <label className="space-y-1">
+              <span className="font-bold text-slate-600 block">Classe</span>
+              <select value={cls} onChange={(e) => { setCls(e.target.value); setOnly('all'); }} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 bg-white">
+                {PRIMAIRE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="font-bold text-slate-600 block">Période</span>
+              <select value={term} onChange={(e) => setTerm(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 bg-white">
+                {TERMS.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+
+        {toast && <p className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">{toast}</p>}
+
+        {/* ─── SAISIE ─── */}
+        {tab === 'saisie' && (
+          <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+            {classStudents.length === 0 ? (
+              <p className="p-6 text-center text-slate-400">Aucun élève inscrit en {cls}.</p>
+            ) : (
+              <table className="w-full min-w-[640px]">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-600 text-left">
+                    <th className="px-3 py-2 font-bold">Élève</th>
+                    {subjects.map((s) => (
+                      <th key={s.name} className="px-2 py-2 font-bold text-center">
+                        {s.name}
+                        <span className="block text-[10px] font-semibold text-slate-400">/{scale} · coef {s.coeff}</span>
+                      </th>
+                    ))}
+                    <th className="px-2 py-2 font-bold text-center">Moyenne</th>
+                    <th className="px-2 py-2 font-bold text-center">Rang</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.rows.map((r) => {
+                    const rk = results.rankOf.get(r.s.id);
+                    return (
+                      <tr key={r.s.id} className="border-t border-slate-100">
+                        <td className="px-3 py-1.5 font-bold text-slate-900 whitespace-nowrap">{r.s.lastName} {r.s.firstName}</td>
+                        {subjects.map((s) => (
+                          <td key={s.name} className="px-1.5 py-1 text-center">
+                            <input
+                              value={r.marks[s.name] ?? ''}
+                              inputMode="decimal"
+                              onChange={(e) => setMark(r.s.id, s.name, e.target.value)}
+                              className="w-14 px-1.5 py-1.5 rounded-lg border border-slate-300 text-center font-bold text-slate-900 focus:border-emerald-600"
+                            />
+                          </td>
+                        ))}
+                        <td className="px-2 py-1 text-center font-extrabold text-emerald-800">{fmt(r.avg)}</td>
+                        <td className="px-2 py-1 text-center font-bold text-slate-700">{rk ? rankLabel(rk.rank, rk.ex, r.s.gender === 'male') : '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            <p className="px-3 py-2 text-[11px] text-slate-500 border-t border-slate-100">
+              Les notes s’enregistrent automatiquement. Moyenne de la classe : <b>{fmt(results.classAvg)}</b> / {scale}.
+            </p>
+          </div>
+        )}
+
+        {/* ─── BULLETINS ─── */}
+        {tab === 'bulletins' && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="space-y-1">
+                <span className="font-bold text-slate-600 block">Élève</span>
+                <select value={only} onChange={(e) => setOnly(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 bg-white min-w-[200px]">
+                  <option value="all">Toute la classe ({classStudents.length})</option>
+                  {classStudents.map((s) => <option key={s.id} value={s.id}>{s.lastName} {s.firstName}</option>)}
+                </select>
+              </label>
+              <button type="button" onClick={printNow} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
+                <Printer className="w-3.5 h-3.5" /> Imprimer ({shown.length} bulletin{shown.length > 1 ? 's' : ''})
+              </button>
+            </div>
+            <div className="space-y-4">
+              {shown.length === 0 && <p className="text-slate-400">Aucun élève dans cette classe.</p>}
+              {shown.map((r) => (
+                <div key={r.s.id} className="mx-auto w-full max-w-[210mm] rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
+                  {sheet(r)}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ─── HONNEUR ─── */}
+        {tab === 'honneur' && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {(['Félicitations', 'Tableau d’honneur', 'Encouragements'] as const).map((d) => {
+              const list = results.rows
+                .filter((r) => distinctionFor(r.avg, scale) === d)
+                .sort((a, b) => (b.avg as number) - (a.avg as number));
+              return (
+                <div key={d} className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+                  <p className="font-extrabold text-slate-900 flex items-center gap-1.5"><Award className="w-4 h-4 text-amber-500" /> {d}</p>
+                  <p className="text-[10px] text-slate-400">{d === 'Félicitations' ? 'moyenne ≥ 75 %' : d === 'Tableau d’honneur' ? 'moyenne ≥ 70 %' : 'moyenne ≥ 60 %'} du barème</p>
+                  {list.length === 0 ? (
+                    <p className="text-slate-400">Aucun élève.</p>
+                  ) : (
+                    <ol className="space-y-1">
+                      {list.map((r) => {
+                        const rk = results.rankOf.get(r.s.id);
+                        return (
+                          <li key={r.s.id} className="flex justify-between gap-2 font-semibold text-slate-800">
+                            <span>{rk ? rankLabel(rk.rank, rk.ex, r.s.gender === 'male') : ''} — {r.s.lastName} {r.s.firstName}</span>
+                            <span className="font-extrabold text-emerald-800">{fmt(r.avg)}</span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ─── CONFIGURATION ─── */}
+        {tab === 'config' && canConfig && draft && (
+          <div className="space-y-4 max-w-2xl">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+              <p className="font-extrabold text-slate-900">Primaire — barème et matières</p>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-slate-600">Notes sur :</span>
+                {[10, 20].map((n) => (
+                  <button key={n} type="button" onClick={() => setDraft({ ...draft, primaryScale: n as 10 | 20 })} className={`px-3 py-1.5 rounded-lg font-bold border cursor-pointer ${draft.primaryScale === n ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}`}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <SubjectEditor list={draft.primarySubjects} onChange={(l) => setDraft({ ...draft, primarySubjects: l })} />
+              <button type="button" onClick={() => setDraft({ ...draft, primarySubjects: DEFAULT_PRIMARY_SUBJECTS.map((s) => ({ ...s })) })} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer">
+                <RotateCcw className="w-3 h-3" /> Remettre Français, Mathématiques, Éveil au milieu, EPS
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
+              <p className="font-extrabold text-slate-900">Secondaire — matières et coefficients</p>
+              {GROUPS.map((g) => {
+                const custom = draft.secondary[g.id];
+                return (
+                  <div key={g.id} className="space-y-2 pt-2 border-t border-slate-100 first:border-0 first:pt-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold text-slate-800">{g.label} {custom ? <span className="text-emerald-700">· personnalisé</span> : <span className="text-slate-400">· liste par défaut</span>}</p>
+                      {custom ? (
+                        <button type="button" onClick={() => { const s = { ...draft.secondary }; delete s[g.id]; setDraft({ ...draft, secondary: s }); }} className="text-[11px] font-bold text-slate-500 hover:text-rose-700 cursor-pointer">Revenir à la liste par défaut</button>
+                      ) : (
+                        <button type="button" onClick={() => setDraft({ ...draft, secondary: { ...draft.secondary, [g.id]: defaultSubjectsForClass(g.sample).map((s) => ({ ...s })) } })} className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer">Personnaliser</button>
+                      )}
+                    </div>
+                    {custom ? (
+                      <SubjectEditor list={custom} onChange={(l) => setDraft({ ...draft, secondary: { ...draft.secondary, [g.id]: l } })} />
+                    ) : (
+                      <p className="text-[11px] text-slate-500">{defaultSubjectsForClass(g.sample).map((s) => s.name).join(', ')}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={saveDraft} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
+                <Check className="w-3.5 h-3.5" /> Enregistrer
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!(await askConfirm(`Effacer TOUTES les notes du primaire de ${cls} pour ${term} ? Cette action est définitive.`, { confirmLabel: 'Tout effacer' }))) return;
+                  const next = { ...notes };
+                  classStudents.forEach((s) => delete next[`${term}|${s.id}`]);
+                  persistNotes(next);
+                  say('Notes effacées.');
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Effacer les notes de {cls} ({term})
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500">Les nouvelles matières sont aussi proposées aux enseignants dans « Administration & Codes ». Les matières du secondaire s’appliquent aux pages Notes et Bulletins.</p>
+          </div>
+        )}
+      </div>
+
+      {/* ─── ZONE D'IMPRESSION : un bulletin A4 portrait par page ─── */}
+      {tab === 'bulletins' && (
+        <div className="pn-print hidden">
+          {shown.map((r) => (
+            <div key={r.s.id} className="pn-sheet">
+              {sheet(r)}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+}
+
+function SubjectEditor({ list, onChange }: { list: Subj[]; onChange: (l: Subj[]) => void }) {
+  return (
+    <div className="space-y-1.5">
+      {list.map((s, i) => (
+        <div key={i} className="flex items-center gap-1.5">
+          <input
+            value={s.name}
+            onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+            placeholder="Nom de la matière"
+            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-900"
+          />
+          <span className="text-[10px] font-bold text-slate-500">Coef.</span>
+          <input
+            type="number"
+            step="0.5"
+            min="0.5"
+            value={s.coeff}
+            onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, coeff: Number(e.target.value) || 1 } : x)))}
+            className="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-center"
+          />
+          <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer" aria-label="Supprimer la matière">
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange([...list, { name: '', coeff: 1 }])} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 cursor-pointer">
+        <Plus className="w-3 h-3" /> Ajouter une matière
+      </button>
+    </div>
+  );
+}
+
+type BulletinProps = {
+  school: School;
+  student: Student;
+  cls: string;
+  term: string;
+  scale: number;
+  subjects: Subj[];
+  marks: Record<string, string>;
+  avg: number | null;
+  rank?: { rank: number; ex: boolean };
+  ranked: number;
+  total: number;
+  classAvg: number | null;
+  best: number | null;
+  worst: number | null;
+  subjectAvg: Record<string, number | null>;
+  slug: string;
+  onObservation: (v: string) => void;
+};
+
+/** Bulletin d'un élève : une feuille A4 en portrait (210 × 297 mm), texte compact, sans grandes marges. */
+function BulletinSheet(p: BulletinProps) {
+  const { school, student: s, scale } = p;
+  const male = s.gender === 'male';
+  const appreciation = appreciationFor(p.avg, scale);
+  const distinction = distinctionFor(p.avg, scale);
+  const sumCoef = p.subjects.reduce((a, x) => a + (num(p.marks[x.name]) !== null ? x.coeff : 0), 0);
+  const totalPts = p.subjects.reduce((a, x) => a + (num(p.marks[x.name]) !== null ? (num(p.marks[x.name]) as number) * x.coeff : 0), 0);
+  return (
+    <div className="p-4 sm:p-5 text-slate-900 bg-white text-[11px] leading-snug" style={{ aspectRatio: undefined }}>
+      <div className="flex items-center justify-between gap-3 border-b-2 border-slate-800 pb-2">
+        <div className="min-w-0">
+          <p className="text-[9px] font-bold uppercase text-slate-500">République de Côte d’Ivoire — Ministère de l’Éducation Nationale</p>
+          <p className="text-sm font-black uppercase">{school.name}</p>
+          <p className="text-[10px] text-slate-600">{school.city}{school.motto ? ` — ${school.motto}` : ''}</p>
+        </div>
+        {school.logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={school.logoUrl} alt="" className="h-14 w-14 object-contain shrink-0" />
+        ) : null}
+      </div>
+
+      <div className="text-center py-2">
+        <p className="text-sm font-black uppercase tracking-wide">Bulletin de notes — {p.term}</p>
+        <p className="text-[10px] text-slate-600">Année scolaire {school.academicYear}</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border border-slate-300 p-2">
+        <p><span className="text-slate-500">Nom et prénoms : </span><b className="uppercase">{s.lastName} {s.firstName}</b></p>
+        <p><span className="text-slate-500">Matricule : </span><b>{s.matricule || '—'}</b></p>
+        <p><span className="text-slate-500">Classe : </span><b>{p.cls}</b> <span className="text-slate-500">· Effectif : </span><b>{p.total}</b></p>
+        <p><span className="text-slate-500">Sexe : </span><b>{male ? 'Masculin' : 'Féminin'}</b>{s.dateOfBirth ? <> <span className="text-slate-500">· Né(e) le : </span><b>{s.dateOfBirth}</b></> : null}</p>
+      </div>
+
+      <table className="w-full mt-2 border-collapse">
+        <thead>
+          <tr className="bg-slate-100">
+            <th className="border border-slate-400 px-2 py-1 text-left">Matières</th>
+            <th className="border border-slate-400 px-1 py-1 w-10">Coef.</th>
+            <th className="border border-slate-400 px-1 py-1 w-16">Note /{scale}</th>
+            <th className="border border-slate-400 px-1 py-1 w-16">Note × coef.</th>
+            <th className="border border-slate-400 px-1 py-1 w-16">Moy. classe</th>
+            <th className="border border-slate-400 px-2 py-1 w-24">Appréciation</th>
+          </tr>
+        </thead>
+        <tbody>
+          {p.subjects.map((x) => {
+            const n = num(p.marks[x.name]);
+            return (
+              <tr key={x.name}>
+                <td className="border border-slate-300 px-2 py-1 font-semibold">{x.name}</td>
+                <td className="border border-slate-300 px-1 py-1 text-center">{x.coeff}</td>
+                <td className="border border-slate-300 px-1 py-1 text-center font-bold">{fmt(n)}</td>
+                <td className="border border-slate-300 px-1 py-1 text-center">{n === null ? '—' : fmt(n * x.coeff)}</td>
+                <td className="border border-slate-300 px-1 py-1 text-center text-slate-600">{fmt(p.subjectAvg[x.name] ?? null)}</td>
+                <td className="border border-slate-300 px-2 py-1 text-center">{n === null ? '' : appreciationFor(n, scale)}</td>
+              </tr>
+            );
+          })}
+          <tr className="bg-slate-50 font-bold">
+            <td className="border border-slate-400 px-2 py-1">TOTAL</td>
+            <td className="border border-slate-400 px-1 py-1 text-center">{sumCoef}</td>
+            <td className="border border-slate-400 px-1 py-1" />
+            <td className="border border-slate-400 px-1 py-1 text-center">{fmt(totalPts)}</td>
+            <td className="border border-slate-400 px-1 py-1" colSpan={2} />
+          </tr>
+        </tbody>
+      </table>
+
+      <div className="grid grid-cols-3 gap-2 mt-2">
+        <div className="rounded-lg border-2 border-emerald-700 p-2 text-center">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Moyenne générale</p>
+          <p className="text-base font-black text-emerald-800">{fmt(p.avg)} <span className="text-[10px] font-bold text-slate-500">/ {scale}</span></p>
+        </div>
+        <div className="rounded-lg border-2 border-emerald-700 p-2 text-center">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Rang</p>
+          <p className="text-base font-black text-emerald-800">{p.rank ? rankLabel(p.rank.rank, p.rank.ex, male) : '—'} <span className="text-[10px] font-bold text-slate-500">/ {p.ranked || p.total}</span></p>
+        </div>
+        <div className="rounded-lg border-2 border-emerald-700 p-2 text-center">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Appréciation</p>
+          <p className="text-sm font-black text-emerald-800">{appreciation || '—'}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 mt-2 text-center text-[10px]">
+        <p className="rounded border border-slate-300 py-1">Moyenne de la classe : <b>{fmt(p.classAvg)}</b></p>
+        <p className="rounded border border-slate-300 py-1">Plus forte moyenne : <b>{fmt(p.best)}</b></p>
+        <p className="rounded border border-slate-300 py-1">Plus faible moyenne : <b>{fmt(p.worst)}</b></p>
+      </div>
+
+      <div className="mt-2 rounded-lg border border-slate-300 p-2 space-y-1">
+        <p className="font-bold">Distinction : <span className={distinction ? 'text-emerald-800' : 'text-slate-400'}>{distinction || 'Aucune'}</span></p>
+        <p className="font-bold">Observations du maître / de la maîtresse :</p>
+        <textarea
+          value={p.marks._app || ''}
+          onChange={(e) => p.onObservation(e.target.value)}
+          rows={2}
+          placeholder="Saisir une observation (facultatif)…"
+          className="w-full resize-none bg-transparent text-[11px] outline-none placeholder:text-slate-300 print:placeholder-transparent"
+        />
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 mt-3 text-center text-[10px] font-bold">
+        <div className="h-16 rounded-lg border border-slate-300 pt-1">Le Parent / Tuteur</div>
+        <div className="h-16 rounded-lg border border-slate-300 pt-1">L’Enseignant(e)</div>
+        <div className="h-16 rounded-lg border border-slate-300 pt-1">Le Directeur / La Directrice</div>
+      </div>
+    </div>
+  );
+}

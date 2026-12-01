@@ -16,6 +16,7 @@ import {
   DATA_UPDATED_EVENT,
 } from '@/lib/data/live-store';
 import { GenderBadge } from '@/components/ui/badge';
+import { secondaryOverrideFor } from '@/lib/data/curriculum';
 import { getGradesSubmission, setGradesSubmission, type GradesSubmission } from '@/lib/data/grades-submissions';
 import {
   getGradesConfig,
@@ -65,6 +66,13 @@ interface GradeEntry {
 
 // Matières et coefficients normalisés pour chaque classe du Secondaire (Collège & Lycée)
 export function getSubjectsForClass(grade: string): { name: string; coeff: number }[] {
+  // Matières / coefficients personnalisés par la Direction (page « Matières & barème »).
+  const custom = secondaryOverrideFor(grade);
+  if (custom && custom.length) return custom.map((s) => ({ ...s }));
+  return defaultSubjectsForClass(grade);
+}
+
+export function defaultSubjectsForClass(grade: string): { name: string; coeff: number }[] {
   const g = grade.toLowerCase();
   // 6ème et 5ème (Mêmes matières et coefficients)
   if (g.includes('6') || g.includes('5')) {

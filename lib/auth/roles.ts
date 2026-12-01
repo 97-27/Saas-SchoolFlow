@@ -61,6 +61,7 @@ export const ALL_PAGES = [
   'classes',
   'presences',
   'notes',
+  'primaire',
   'bulletins',
   'distinctions',
   'communication',
@@ -126,7 +127,7 @@ export function effectivePages(roleId: string | undefined | null, overrides?: Pa
   return Array.from(set);
 }
 
-const PEDAGOGY = ['classes', 'presences', 'notes', 'bulletins', 'distinctions'];
+const PEDAGOGY = ['classes', 'presences', 'notes', 'primaire', 'bulletins', 'distinctions'];
 const SERVICES = ['cantine', 'transport', 'internat'];
 const FINANCE = ['versements', 'depenses', 'rapports'];
 
@@ -143,7 +144,7 @@ const ROLE_PAGES: Record<string, string[]> = {
   assistant_direction: ['eleves', 'documents', 'classes', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   educateur: ['eleves', 'classes', 'presences', 'bulletins', 'distinctions', 'cartes', 'pointage', 'sante', 'notes-diverses'],
   // Enseignant : seulement Présences/Absences et Notes (ni Classes & niveaux, ni Bulletins, ni Tableau d'honneur).
-  enseignant: ['presences', 'notes', 'pointage', 'notes-diverses'],
+  enseignant: ['presences', 'notes', 'primaire', 'pointage', 'notes-diverses'],
   // « communication » est la boîte de réception de la Direction : les parents ont leur page.
   parent: ['bulletins-parents', 'messagerie-parent', 'notes-diverses'],
   // Élève : ses notes et bulletins uniquement (même page que les parents, limitée à lui).
