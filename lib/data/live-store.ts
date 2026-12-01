@@ -1159,6 +1159,10 @@ let versionWatchStarted = false;
 export function startVersionWatch(): void {
   if (typeof window === 'undefined' || versionWatchStarted) return;
   versionWatchStarted = true;
+  // Aperçu de la fenêtre de mise à jour : ajouter ?apercu-maj=1 à l'adresse de n'importe quelle page.
+  try {
+    if (new URLSearchParams(window.location.search).get('apercu-maj') === '1') showAppUpdateBanner();
+  } catch (e) {}
   checkAppVersion();
   window.setInterval(() => {
     if (document.visibilityState === 'visible') checkAppVersion();
@@ -2895,7 +2899,7 @@ export function saveLivePaymentInvoice(invoice: Invoice, schoolSlug: string = 'e
 export function updateRegisteredStudent(
   student: Student,
   schoolSlug: string = 'epc-manoi',
-  opts: { amountsChanged?: boolean } = {}
+  opts: { amountsChanged?: boolean; onResult?: (r: 'ok' | 'pending' | 'conflict' | 'failed') => void } = {}
 ): void {
   if (typeof window === 'undefined') return;
 
@@ -3113,7 +3117,9 @@ export function updateRegisteredStudent(
         sendInvoice ? updatedInvoice : null,
         !amountsChanged,
         amountsChanged ? versementAmounts(student.installments) : null
-      ).catch(() => {});
+      )
+        .then((r) => opts.onResult?.(r))
+        .catch(() => opts.onResult?.('failed'));
     } else {
       saveStudentToSupabase(studentWithSlug, schoolSlug, !amountsChanged)
         .then((okStudent) =>
@@ -3121,8 +3127,12 @@ export function updateRegisteredStudent(
         )
         .then((ok) => {
           if (!ok) notifySaveFailure(`la fiche de ${student.fullName}`);
+          opts.onResult?.(ok ? 'ok' : 'failed');
         })
-        .catch(() => notifySaveFailure(`la fiche de ${student.fullName}`));
+        .catch(() => {
+          notifySaveFailure(`la fiche de ${student.fullName}`);
+          opts.onResult?.('failed');
+        });
     }
 
     // 5. Propagation globale de l'événement

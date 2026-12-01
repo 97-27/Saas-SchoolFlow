@@ -211,13 +211,50 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
     }
   };
 
+  // Message en haut de l'écran : l'enregistrement est TOUJOURS confirmé ou signalé en échec.
+  const [saveMsg, setSaveMsg] = useState<{ kind: 'saving' | 'ok' | 'bad'; text: string } | null>(null);
+  const saveTimer = useRef<number | null>(null);
   const saveIdentity = (s: Student, patch: Partial<Student>) => {
     const updated: Student = { ...s, ...patch, updatedAt: new Date().toISOString() };
-    updateRegisteredStudent(updated, slug);
+    const what = patch.dateOfBirth !== undefined ? 'La date de naissance' : 'Le lieu de naissance';
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    setSaveMsg({ kind: 'saving', text: `Enregistrement de ${s.fullName}…` });
+    updateRegisteredStudent(updated, slug, {
+      onResult: (r) => {
+        if (r === 'ok') {
+          setSaveMsg({ kind: 'ok', text: `${what} de ${s.fullName} est enregistré(e) en base.` });
+          saveTimer.current = window.setTimeout(() => setSaveMsg(null), 3500);
+        } else if (r === 'pending') {
+          setSaveMsg({ kind: 'bad', text: `${what} de ${s.fullName} n’a PAS encore été envoyé(e) (connexion). Il sera renvoyé automatiquement : ne fermez pas la page et vérifiez ensuite.` });
+        } else {
+          setSaveMsg({ kind: 'bad', text: `${what} de ${s.fullName} n’a PAS été enregistré(e). Ressaisissez-le(la) ; si le problème continue, rechargez la page.` });
+        }
+      },
+    });
   };
 
   return (
     <div className="space-y-5">
+      {saveMsg && (
+        <div
+          role="status"
+          className={`fixed top-3 left-1/2 -translate-x-1/2 z-[2000] w-[calc(100%-24px)] max-w-lg px-4 py-3 rounded-2xl shadow-2xl border-2 text-xs sm:text-sm font-bold flex items-start gap-2 ${
+            saveMsg.kind === 'ok'
+              ? 'bg-emerald-600 text-white border-emerald-700'
+              : saveMsg.kind === 'saving'
+                ? 'bg-slate-900 text-white border-slate-700'
+                : 'bg-rose-600 text-white border-rose-800'
+          }`}
+        >
+          {saveMsg.kind === 'bad' ? <AlertTriangle className="w-5 h-5 shrink-0" /> : saveMsg.kind === 'ok' ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <span className="w-5 h-5 shrink-0 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
+          <span className="flex-1">{saveMsg.text}</span>
+          {saveMsg.kind === 'bad' && (
+            <button type="button" onClick={() => setSaveMsg(null)} aria-label="Fermer" className="cursor-pointer opacity-80 hover:opacity-100">
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
       <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
           <div className="flex flex-col sm:flex-row gap-2.5 flex-1">

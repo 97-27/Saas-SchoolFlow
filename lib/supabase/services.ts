@@ -773,6 +773,30 @@ export async function saveStudentToSupabase(
         console.error('Erreur saveStudentToSupabase update:', updateErr.message);
         return false;
       }
+      // VÉRIFICATION : relecture de la fiche. La date et le lieu de naissance doivent y être, sinon
+      // l'enregistrement est déclaré échoué (l'écran prévient l'utilisateur au lieu de les perdre en silence).
+      {
+        const { data: after, error: afterErr } = await supabase
+          .from('students')
+          .select('address, date_of_birth')
+          .eq('id', plan.id)
+          .eq('school_id', schoolId)
+          .maybeSingle();
+        if (!afterErr && after) {
+          const wantDate = String(updatePayload.date_of_birth || '');
+          const gotDate = String((after as any).date_of_birth || '');
+          const wm = String(updatePayload.address || '').match(/\[SF_META:([\s\S]*)\]\s*$/);
+          const gm = String((after as any).address || '').match(/\[SF_META:([\s\S]*)\]\s*$/);
+          let wantPlace = '';
+          let gotPlace = '';
+          try { wantPlace = String(JSON.parse(wm?.[1] || '{}').placeOfBirth || ''); } catch (e) {}
+          try { gotPlace = String(JSON.parse(gm?.[1] || '{}').placeOfBirth || ''); } catch (e) {}
+          if ((wantDate && wantDate !== gotDate) || (wantPlace && wantPlace !== gotPlace)) {
+            console.error(`saveStudentToSupabase: relecture différente pour ${student.studentNumber} (date ${wantDate}/${gotDate}, lieu ${wantPlace}/${gotPlace}).`);
+            return false;
+          }
+        }
+      }
     } else {
       const { error: insertErr } = await supabase
         .from('students')

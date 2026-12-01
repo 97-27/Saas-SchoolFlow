@@ -303,11 +303,10 @@ export function SelectEnhancer() {
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[2147483000] flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-[2147483000] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-slate-900/55 backdrop-blur-[2px]" onClick={close} />
       <div
-        className="relative flex flex-col bg-white rounded-t-3xl shadow-2xl border-t-4 border-emerald-600 max-h-[78vh]"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        className="relative flex flex-col w-full max-w-md bg-white rounded-3xl shadow-2xl border-t-4 border-emerald-600 overflow-hidden max-h-[80vh]"
       >
         <div className="flex items-center gap-3 px-4 pt-3.5 pb-2.5">
           <div className="flex-1 min-w-0">
