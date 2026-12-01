@@ -19,6 +19,8 @@ export type PushSub = {
   staffId: string;
   label: string;
   at: string;
+  /** Parents : numéros (chiffres seuls) des fiches de leurs enfants. */
+  phones?: string[];
 };
 
 export function pushConfigured(): boolean {
@@ -46,7 +48,7 @@ export async function sendPushToRoles(
   schoolId: string,
   roles: string[],
   message: PushMessage,
-  opts: { exceptStaffId?: string } = {}
+  opts: { exceptStaffId?: string; onlyPhones?: string[] } = {}
 ): Promise<number> {
   if (!pushConfigured()) return 0;
   let webpush: { setVapidDetails: Function; sendNotification: Function };
@@ -81,6 +83,7 @@ export async function sendPushToRoles(
       }
       if (!sub?.endpoint || !sub?.keys?.p256dh || !roles.includes(sub.roleId)) return;
       if (opts.exceptStaffId && sub.staffId === opts.exceptStaffId) return;
+      if (opts.onlyPhones && !(sub.phones || []).some((p) => opts.onlyPhones!.some((o) => o && (p === o || p.endsWith(o.slice(-8)) || o.endsWith(p.slice(-8)))))) return;
       try {
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 60 * 60 * 6, urgency: 'high' });
         sent++;

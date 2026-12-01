@@ -23,7 +23,9 @@ export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if ('error' in auth) return auth.error;
   const { session, slug } = auth;
-  if (!isStaffRole(session.roleId)) return jsonError('Réservé au personnel.', 403);
+  // Personnel, parents et élèves peuvent s'abonner (les parents reçoivent les messages de l'école).
+  const isFamily = session.roleId === 'parent' || session.roleId === 'eleve';
+  if (!isStaffRole(session.roleId) && !isFamily) return jsonError('Non autorisé.', 403);
   if (!pushConfigured()) return jsonError('Notifications en arrière-plan non configurées sur le serveur.', 503);
   let body: any;
   try {
@@ -45,6 +47,8 @@ export async function POST(request: NextRequest) {
     keys: { p256dh, auth: authKey },
     roleId: session.roleId,
     staffId: session.staffId || session.code,
+    // Parents : numéros de leurs fiches (chiffres seuls) pour leur adresser une réponse précise.
+    ...(isFamily ? { phones: (session.parentPhones || []).map((p) => String(p).replace(/\D/g, '')).filter(Boolean).slice(0, 6) } : {}),
     label: String(body?.label || '').slice(0, 80),
     at: new Date().toISOString(),
   });

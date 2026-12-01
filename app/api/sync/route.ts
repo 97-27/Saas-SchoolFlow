@@ -410,7 +410,7 @@ async function mergeParentNewMessages(slug: string, session: SessionPayload, inc
       const detail = first.subject || String(first.message || '').slice(0, 80);
       sendPushToRoles(
         schoolId,
-        ['fondateur', 'fondateur_adjoint', 'directeur'],
+        ['fondateur', 'fondateur_adjoint', 'directeur', 'secretaire', 'comptable', 'informaticien'],
         {
           title: '💬 Nouveau message d’un parent',
           body: `${first.parentName || 'Un parent'} — ${first.studentName || ''}${first.studentGrade ? ` (${first.studentGrade})` : ''} : ${detail}${more}`,
@@ -486,6 +486,36 @@ export async function POST(request: NextRequest) {
       if (admin || session.roleId === 'directeur' || canAccessPage(session.roleId, 'communication')) parentMessages = body.parentMessages;
       else if (session.roleId === 'parent') {
         parentMessages = (await mergeParentNewMessages(slug, session, body.parentMessages)) ?? undefined;
+      }
+      // Réponse de la Direction nouvelle : le parent est prévenu sur son téléphone (même application fermée).
+      if (parentMessages && session.roleId !== 'parent') {
+        try {
+          const prev = (await getParentMessagesFromSupabase(slug)) || [];
+          const prevMap = new Map<string, any>(prev.map((m: any) => [m?.id, m]));
+          const replied = parentMessages
+            .filter((m: any) => m?.directorReply && String(prevMap.get(m.id)?.directorReply || '') !== String(m.directorReply))
+            .slice(0, 10);
+          if (replied.length) {
+            const schoolId = await kvSchoolId(slug);
+            if (schoolId) {
+              for (const m of replied) {
+                const digits = String(m.parentPhone || '').replace(/\D/g, '');
+                if (!digits) continue;
+                sendPushToRoles(
+                  schoolId,
+                  ['parent'],
+                  {
+                    title: '✉️ Réponse de la Direction',
+                    body: `${m.subject ? `« ${String(m.subject).slice(0, 60)} » : ` : ''}${String(m.directorReply).slice(0, 120)}`,
+                    url: `/${slug}/admin/messagerie-parent`,
+                    tag: `parent-reply-${m.id}`,
+                  },
+                  { onlyPhones: [digits] }
+                ).catch(() => {});
+              }
+            }
+          }
+        } catch {}
       }
     }
 

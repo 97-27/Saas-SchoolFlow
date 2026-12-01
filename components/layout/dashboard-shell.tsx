@@ -12,6 +12,7 @@ import { ReadOnlyGuard } from './read-only-guard';
 import { RealtimeNotifier } from './realtime-notifier';
 import { FiguresPrivacyHost } from '@/components/ui/masked-figure';
 import { PwaBanners } from './pwa-banners';
+import { EngagementPrompt } from './engagement-prompt';
 import { SetupReminder } from './setup-reminder';
 import { DeletionReasonHost } from '@/components/students/deletion-reason-host';
 import { BrandLoader } from '@/components/ui/brand-loader';
@@ -286,6 +287,7 @@ export function DashboardShell({
         {/* Main Content Area */}
         <div className="lg:pl-64 flex flex-col min-h-screen print:pl-0 print:min-h-0">
           <PwaBanners />
+          <EngagementPrompt />
           <div className="print:hidden">
             <Topbar
               schoolSlug={schoolSlug}

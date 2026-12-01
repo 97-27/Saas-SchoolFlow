@@ -25,6 +25,7 @@ import {
   effectiveConfig,
   isValidHHMM,
   phaseState,
+  PUNCH_GRACE,
   schoolClock,
 } from '@/lib/data/pointage';
 
@@ -461,7 +462,7 @@ export async function POST(request: NextRequest) {
 
   const isPunch = action === 'arrive' || action === 'depart';
   if (isPunch) {
-    const st = phaseState(cfg, clock, action === 'arrive' ? 'arrival' : 'departure');
+    const st = phaseState(cfg, clock, action === 'arrive' ? 'arrival' : 'departure', PUNCH_GRACE);
     if (!st.open && st.forced) return jsonError('Le pointage a été fermé par la Direction.', 409);
     if (!st.forced) {
       if (!cfg.enabled) return jsonError("Le pointage n'est pas activé pour vous (ou votre pôle) par la Direction.", 409);
@@ -579,7 +580,7 @@ export async function POST(request: NextRequest) {
 
     if (action === 'arrive') {
       if (rec.arrival) return jsonError(`Arrivée déjà pointée à ${rec.arrival.time}.`, 409);
-      const st = phaseState(cfg, clock, 'arrival');
+      const st = phaseState(cfg, clock, 'arrival', PUNCH_GRACE);
       if (!st.open) {
         if (st.position === 'before') return jsonError(`Le pointage d'arrivée ouvre à ${cfg.arrivalStart}.`, 409);
         return jsonError(
@@ -592,7 +593,7 @@ export async function POST(request: NextRequest) {
     } else {
       if (!rec.arrival) return jsonError("Vous n'avez pas pointé votre arrivée aujourd'hui.", 409);
       if (rec.departure) return jsonError(`Départ déjà pointé à ${rec.departure.time}.`, 409);
-      const st = phaseState(cfg, clock, 'departure');
+      const st = phaseState(cfg, clock, 'departure', PUNCH_GRACE);
       if (!st.open) {
         return jsonError(
           st.position === 'before' ? `Le pointage de départ ouvre à ${cfg.departureStart}.` : `Pointage de départ fermé depuis ${cfg.departureEnd}.`,

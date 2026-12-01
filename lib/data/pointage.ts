@@ -99,7 +99,15 @@ export type PhaseState = {
  * État d'une phase (arrivée / départ) à l'instant donné : ouverte ou fermée.
  * Même règle côté serveur (qui décide) et côté écran (qui affiche le bouton).
  */
-export function phaseState(config: PointageConfig, clock: { date: string; time: string }, phase: PointagePhase): PhaseState {
+/** Tolérance (minutes) appliquée par le SERVEUR : horloge du téléphone légèrement en avance, ou validation faite à la dernière minute (GPS lent). */
+export const PUNCH_GRACE = { before: 2, after: 3 };
+const shiftHHMM = (v: string, min: number) => {
+  const [h, m] = v.split(':').map(Number);
+  const t = Math.max(0, Math.min(1439, h * 60 + m + min));
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+
+export function phaseState(config: PointageConfig, clock: { date: string; time: string }, phase: PointagePhase, grace?: { before?: number; after?: number }): PhaseState {
   const start = phase === 'arrival' ? config.arrivalStart : config.departureStart;
   const end = phase === 'arrival' ? config.arrivalEnd : config.departureEnd;
   const position: PhaseState['position'] = clock.time < start ? 'before' : clock.time > end ? 'after' : 'inside';
@@ -107,7 +115,8 @@ export function phaseState(config: PointageConfig, clock: { date: string; time: 
   if (ov && ov.date === clock.date) return { open: ov.mode === 'open', forced: true, position };
   const workDay = config.workDays.includes(weekdayOf(clock.date));
   const sinceOk = !config.enabledSince || clock.date >= config.enabledSince;
-  return { open: config.enabled && workDay && sinceOk && position === 'inside', forced: false, position };
+  const inside = grace ? clock.time >= shiftHHMM(start, -(grace.before || 0)) && clock.time <= shiftHHMM(end, grace.after || 0) : position === 'inside';
+  return { open: config.enabled && workDay && sinceOk && inside, forced: false, position: inside && position !== 'inside' ? 'inside' : position };
 }
 
 export const DEFAULT_POINTAGE_CONFIG: PointageConfig = {

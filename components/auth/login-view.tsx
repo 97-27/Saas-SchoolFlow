@@ -1242,7 +1242,9 @@ export function LoginView({
                   En Direct
                 </span>
               </div>
-              <div className="text-xs sm:text-sm font-extrabold text-white font-heading min-h-[22px] flex items-center">
+              {/* Hauteur FIXE (2 lignes) : le texte animé change de longueur et passait de 1 à 2 lignes,
+                  ce qui faisait bouger tout le formulaire sur téléphone. */}
+              <div className="text-xs sm:text-sm font-extrabold text-white font-heading h-11 overflow-hidden flex items-center">
                 <span className="bg-gradient-to-r from-amber-300 via-amber-200 to-white bg-clip-text text-transparent">
                   <RotatingLoginText />
                 </span>
