@@ -54,6 +54,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Figure } from '@/components/ui/masked-figure';
+import { ParentContact } from '@/components/ui/parent-contact';
 import { ServiceBilan } from '@/components/services/service-bilan';
 
 interface BoardingViewProps {
@@ -2497,6 +2498,16 @@ export function BoardingView({
           )}
         </div>
       </div>
+
+      {/* Joindre le parent de l'interne affiché : appel, WhatsApp, SMS, Gmail */}
+      {!isCreatingNew && activeBoarder && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 print:hidden">
+          <span className="text-[11px] font-bold text-slate-600 truncate max-w-[16rem]">
+            Parent de {(activeBoarder.student.lastName || '').toUpperCase()} {activeBoarder.student.firstName} : {activeBoarder.student.guardianName || '—'}
+          </span>
+          <ParentContact phone={activeBoarder.student.guardianPhone} whatsapp={activeBoarder.student.whatsappPhone} email={activeBoarder.student.guardianEmail} name={activeBoarder.student.guardianName} size="xs" />
+        </div>
+      )}
 
       <ServiceBilan
         title="Bilan financier de l’Internat"

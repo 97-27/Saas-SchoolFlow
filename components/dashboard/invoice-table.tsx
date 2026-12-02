@@ -26,6 +26,7 @@ import {
 import { getLiveInvoices, getLiveStudents, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { monthFromServiceNote } from '@/lib/data/service-payments';
 import { Figure } from '@/components/ui/masked-figure';
+import { ParentContact } from '@/components/ui/parent-contact';
 
 interface InvoiceTableProps {
   initialInvoices: Invoice[];
@@ -839,12 +840,13 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
               <th className="py-3 px-3">Prestation / Motif</th>
               <th className="py-3 px-3">Date de Paiement</th>
               <th className="py-3 px-3 text-center">Montant Versé</th>
+              <th className="py-3 px-3">Contacter le parent</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
             {filteredTransactions.length === 0 ? (
               <tr>
-                <td colSpan={10} className="py-12 text-center text-slate-400">
+                <td colSpan={11} className="py-12 text-center text-slate-400">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Calendar className="w-8 h-8 text-slate-300" />
                     <p className="font-semibold text-slate-600">
@@ -954,6 +956,14 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
                     {/* Montant Versé exact de cette opération (Parfaitement centré) */}
                     <td className="py-3.5 px-3 text-center font-extrabold text-slate-900 whitespace-nowrap font-mono font-heading">
                       <Figure>{formatFCFA(tx.amount)}</Figure>
+                    </td>
+
+                    {/* Les 4 moyens de joindre le parent (appel, WhatsApp, SMS, Gmail) */}
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      {(() => {
+                        const st = findStudentByRef(students, { id: (tx as any).studentId, name: tx.studentName });
+                        return st ? <ParentContact phone={st.guardianPhone} whatsapp={st.whatsappPhone} email={st.guardianEmail} name={st.guardianName} size="xs" showNumber={false} /> : <span className="text-[11px] text-slate-400">—</span>;
+                      })()}
                     </td>
                   </tr>
                 );
