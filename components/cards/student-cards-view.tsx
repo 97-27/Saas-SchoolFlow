@@ -1136,9 +1136,9 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
     closeSheet();
   };
 
-  const manualMatches = useMemo(() => {
+  const manualMatches = useMemo((): { kind: 'e' | 't'; s?: Student; t?: TeacherBadgeInfo }[] => {
     const q = manual.trim().toLowerCase();
-    if (q.length < 2) return [] as { kind: 'e' | 't'; s?: Student; t?: TeacherBadgeInfo }[];
+    if (q.length < 2) return [];
     return [
       ...students.filter((s) => s.fullName.toLowerCase().includes(q) || (s.studentNumber || '').toLowerCase() === q || (s.matricule || '').toLowerCase() === q).slice(0, 6).map((s) => ({ kind: 'e' as const, s })),
       ...teachersAll.filter((t) => t.fullName.toLowerCase().includes(q)).slice(0, 3).map((t) => ({ kind: 't' as const, t })),
