@@ -1,4 +1,5 @@
 'use client';
+import { ParentContact } from '@/components/ui/parent-contact';
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 import { compareStudentsAlpha } from '@/lib/utils/alpha';
 
@@ -617,16 +618,7 @@ export function StudentTable({
 
                       {/* Contact WhatsApp Parent (10 chiffres) */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <a
-                          href={`https://wa.me/${(student.whatsappPhone || '').replace(/[^0-9]/g, '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 border border-emerald-200/80 font-mono text-[11px] font-semibold transition-colors"
-                          title="Contacter le parent sur WhatsApp"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span>{student.whatsappPhone || '—'}</span>
-                        </a>
+                        <ParentContact phone={student.guardianPhone} whatsapp={student.whatsappPhone} name={student.guardianName} size="xs" />
                       </td>
 
                       {/* Date d'inscription */}
@@ -756,6 +748,10 @@ export function StudentTable({
                   </p>
                 </div>
               </a>
+              <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-1.5">
+                <p className="text-[11px] font-bold text-slate-600">Joindre le parent</p>
+                <ParentContact phone={actionMenuStudent.guardianPhone} whatsapp={actionMenuStudent.whatsappPhone} name={actionMenuStudent.guardianName} />
+              </div>
 
               <button
                 type="button"
@@ -1360,6 +1356,12 @@ export function StudentTable({
               >
                 <MessageCircle className="w-4 h-4 text-emerald-600" />
                 <span>WhatsApp Parent</span>
+              </a>
+              <a
+                href={`tel:+${String(viewingStudent.whatsappPhone || viewingStudent.guardianPhone || '').replace(/\D/g, '').replace(/^(?!225)/, '225')}`}
+                className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 transition-all cursor-pointer"
+              >
+                <span>📞 Appeler le parent</span>
               </a>
 
               <button

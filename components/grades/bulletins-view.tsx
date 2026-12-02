@@ -1,5 +1,6 @@
 'use client';
 
+import { ParentContact } from '@/components/ui/parent-contact';
 import { schoolPhonesText } from '@/lib/data/school-phones';
 import { serverNow, startServerClock } from '@/lib/client/server-clock';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -1329,9 +1330,7 @@ export function BulletinsView({
                         <span className="text-[11px] font-semibold text-slate-700 block truncate max-w-[160px]">
                           {stu.guardianName}
                         </span>
-                        <span className="font-mono font-bold text-slate-600 text-[11px]">
-                          {stu.whatsappPhone || stu.guardianPhone}
-                        </span>
+                        <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} name={stu.guardianName} size="xs" />
                       </div>
                     </td>
 

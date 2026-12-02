@@ -1,4 +1,5 @@
 'use client';
+import { ParentContact } from '@/components/ui/parent-contact';
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 import { compareStudentsAlpha } from '@/lib/utils/alpha';
 
@@ -1227,15 +1228,7 @@ export function CanteenView({
                       </td>
 
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <a
-                          href={`https://wa.me/${(sub.whatsappPhone || sub.guardianPhone || '').replace(/[^0-9]/g, '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono text-[11px] font-semibold transition-colors"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>{sub.whatsappPhone || sub.guardianPhone}</span>
-                        </a>
+                        <ParentContact phone={sub.guardianPhone} whatsapp={sub.whatsappPhone} size="xs" />
                       </td>
 
                       {/* Suivi des Mois */}

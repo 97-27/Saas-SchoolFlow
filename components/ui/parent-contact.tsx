@@ -1,0 +1,53 @@
+'use client';
+
+import React from 'react';
+import { MessageCircle, MessageSquareText, Phone } from 'lucide-react';
+
+/** Numéro international (Côte d'Ivoire par défaut), chiffres seulement. */
+function intl(raw?: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.startsWith('225') || digits.length > 10 ? digits : `225${digits}`;
+}
+
+/**
+ * Les trois moyens de joindre un parent, partout dans l'application :
+ *  - Appeler (bleu)  : ouvre directement l'application Téléphone et lance l'appel ;
+ *  - WhatsApp (vert) : ouvre la conversation ;
+ *  - SMS (gris foncé): ouvre l'application SMS avec le numéro.
+ * `data-no-sms` : le module d'ajout automatique de SMS ne rajoute pas de second bouton.
+ */
+export function ParentContact({
+  phone,
+  whatsapp,
+  name,
+  showNumber = true,
+  size = 'sm',
+}: {
+  phone?: string;
+  whatsapp?: string;
+  name?: string;
+  showNumber?: boolean;
+  size?: 'xs' | 'sm';
+}) {
+  const call = intl(phone || whatsapp);
+  const wa = intl(whatsapp || phone);
+  if (!call) return <span className="text-[11px] font-semibold text-rose-600">Aucun numéro</span>;
+  const pad = size === 'xs' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]';
+  const btn = `inline-flex items-center gap-1 rounded-lg font-bold text-white cursor-pointer whitespace-nowrap ${pad}`;
+  const label = name ? ` ${name}` : '';
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-no-sms onClick={(e) => e.stopPropagation()}>
+      {showNumber && <span className="font-mono text-[11px] font-semibold text-slate-700">{phone || whatsapp}</span>}
+      <a href={`tel:+${call}`} title={`Appeler${label}`} className={`${btn} bg-sky-600 hover:bg-sky-700`}>
+        <Phone className="w-3 h-3" /> Appeler
+      </a>
+      <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title={`WhatsApp${label}`} className={`${btn} bg-[#25D366] hover:bg-[#1ebe5b]`}>
+        <MessageCircle className="w-3 h-3" /> WhatsApp
+      </a>
+      <a href={`sms:+${call}`} title={`SMS${label}`} className={`${btn} bg-slate-700 hover:bg-slate-800`}>
+        <MessageSquareText className="w-3 h-3" /> SMS
+      </a>
+    </div>
+  );
+}

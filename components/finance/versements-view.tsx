@@ -1,5 +1,6 @@
 'use client';
 
+import { ParentContact } from '@/components/ui/parent-contact';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Student, School } from '@/lib/data/types';
 import { formatFCFA } from '@/lib/utils/formatters';
@@ -488,7 +489,7 @@ export function VersementsView({ school, schoolSlug }: VersementsViewProps) {
                       <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{r.grade}</td>
                       <td className="px-3 py-2 text-slate-600">
                         <div>{r.guardian}</div>
-                        <div className="text-xs text-slate-400">{r.phone}</div>
+                        <div className="mt-1"><ParentContact phone={r.phone} name={r.guardian} size="xs" /></div>
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap gap-1">

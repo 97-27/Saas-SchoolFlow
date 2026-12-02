@@ -1,4 +1,5 @@
 'use client';
+import { ParentContact } from '@/components/ui/parent-contact';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -344,15 +345,7 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
                     <td className="py-2 px-3">
                       <div className="min-w-[170px] space-y-1">
                         <p className="font-semibold text-slate-800 truncate">{s.guardianName || '—'}</p>
-                        {parentPhone(s) ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-slate-700">{parentPhone(s)}</span>
-                            <a href={`tel:+${whatsappNumber(parentPhone(s))}`} className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Appeler</a>
-                            <a href={`https://wa.me/${whatsappNumber(s.whatsappPhone || parentPhone(s))}`} target="_blank" rel="noopener noreferrer" className="px-1.5 py-0.5 rounded-md bg-[#25D366] text-white font-bold hover:bg-[#1ebe5b]">WhatsApp</a>
-                          </div>
-                        ) : (
-                          <span className="text-rose-600 font-semibold">Aucun numéro</span>
-                        )}
+                        <ParentContact phone={s.guardianPhone} whatsapp={s.whatsappPhone} name={s.guardianName} size="xs" />
                       </div>
                     </td>
                     <td className="py-2 px-3">

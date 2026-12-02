@@ -1,4 +1,5 @@
 'use client';
+import { ParentContact } from '@/components/ui/parent-contact';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
@@ -666,10 +667,7 @@ export function ClassesView({
                           <span className="text-[11px] text-slate-500 block truncate max-w-[160px]">
                             {stu.guardianName}
                           </span>
-                          <span className="font-mono font-bold text-emerald-800 text-[11px] flex items-center gap-1">
-                            <MessageCircle className="w-3 h-3 text-emerald-600 shrink-0" />
-                            {stu.whatsappPhone || stu.guardianPhone}
-                          </span>
+                          <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} name={stu.guardianName} size="xs" />
                         </div>
                       </td>
 
