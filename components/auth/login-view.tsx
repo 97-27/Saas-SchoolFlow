@@ -267,11 +267,15 @@ const RotatingLoginText = React.memo(function RotatingLoginText() {
   const [index, setIndex] = useState(0);
   const [text, setText] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [, setWake] = useState(0);
 
   useEffect(() => {
     const full = ROTATING_LOGIN_TEXTS[index];
     let timer: ReturnType<typeof setTimeout>;
-    if (!deleting && text.length === full.length) {
+    if (typeof document !== 'undefined' && document.documentElement.classList.contains('sf-select-open')) {
+      // Une liste de choix est ouverte : on fige l'animation et on revérifie plus tard.
+      timer = setTimeout(() => setWake((w) => w + 1), 400);
+    } else if (!deleting && text.length === full.length) {
       timer = setTimeout(() => setDeleting(true), 2500);
     } else if (deleting && text.length === 0) {
       setDeleting(false);
@@ -283,7 +287,7 @@ const RotatingLoginText = React.memo(function RotatingLoginText() {
       );
     }
     return () => clearTimeout(timer);
-  }, [text, deleting, index]);
+  }, [text, deleting, index, setWake]);
 
   return <>{text}</>;
 });

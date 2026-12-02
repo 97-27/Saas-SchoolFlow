@@ -527,3 +527,13 @@ div[class*="dev-tools-indicator"] {
   }
 }
 
+/* Pendant qu'une liste de choix est ouverte (poste, classe…), la page derrière est figée : plus d'animation,
+   plus de flou. Évite les scintillements / « jeux d'écran » sur téléphone. */
+html.sf-select-open *,
+html.sf-select-open *::before,
+html.sf-select-open *::after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

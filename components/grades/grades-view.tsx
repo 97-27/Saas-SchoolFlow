@@ -15,10 +15,12 @@ import {
   GradesPortalStatus,
   isAveragesOpen,
   isBulletinValidationOpen,
+  isEntryOpen,
   DATA_UPDATED_EVENT,
 } from '@/lib/data/live-store';
 import { GenderBadge } from '@/components/ui/badge';
 import { secondaryOverrideFor } from '@/lib/data/curriculum';
+import { WindowControl } from '@/components/grades/window-control';
 import { getTeacherScope, classAllowed, subjectAllowed, isConduite, isMainTeacherOf } from '@/lib/data/teacher-scope';
 import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
 import { getGradesSubmission, setGradesSubmission, type GradesSubmission } from '@/lib/data/grades-submissions';
@@ -340,6 +342,7 @@ export function GradesView({
     const t = window.setInterval(() => setNowTick(serverNow()), 5000);
     return () => window.clearInterval(t);
   }, []);
+  const entryOpen = isEntryOpen(portalStatus, nowTick);
   const averagesOpenNow = isAveragesOpen(portalStatus, nowTick);
   // La clôture des notes par l'enseignant n'est possible que lorsque la Direction a OUVERT la validation
   // des bulletins (page Bulletins Secondaires). La Direction elle-même n'est pas concernée.
@@ -361,6 +364,7 @@ export function GradesView({
     const updated: GradesPortalStatus = {
       ...portalStatus,
       isOpen: nextOpen,
+      entryMode: nextOpen ? 'open' : 'closed',
       closedMessage: 'Les portails de saisie des notes sont actuellement fermés par la Direction des Études. Veuillez contacter l’administrateur pour ouvrir l’accès.',
       updatedBy: currentSchool.directorName || currentSchool.founderName || 'Direction des Études',
       updatedAt: new Date().toLocaleDateString('fr-FR'),
@@ -512,7 +516,7 @@ export function GradesView({
     return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
   }, [schoolSlug, selectedClass, selectedSubject, selectedTerm]);
   const submittedLocked = !!submission && !canEditGradesConfig;
-  const inputsLocked = !portalStatus.isOpen || submittedLocked;
+  const inputsLocked = !entryOpen || submittedLocked;
   const actorName = () => {
     try {
       const s = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null');
@@ -522,7 +526,7 @@ export function GradesView({
     }
   };
   const handleSubmitSubject = async () => {
-    if (!portalStatus.isOpen) return;
+    if (!entryOpen) return;
     if (!canEditGradesConfig && !closureWindowOpen) {
       alert('La clôture des notes est fermée.\n\nLa Direction doit d’abord ouvrir la validation des bulletins (page Bulletins Secondaires). Vous pourrez alors clôturer vos notes.');
       return;
@@ -696,7 +700,7 @@ export function GradesView({
       },
     }));
     // Sauvegarde automatique (voir persistEditedGrades) : 0,8 s après la dernière frappe.
-    if (portalStatus.isOpen) {
+    if (entryOpen) {
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
       const keyAtTyping = storageKey;
       autosaveTimer.current = setTimeout(() => {
@@ -918,7 +922,7 @@ export function GradesView({
   // Enregistrer les notes dans localStorage
   // Enregistrer les notes dans localStorage
   const handleSaveGrades = () => {
-    if (!portalStatus.isOpen) {
+    if (!entryOpen) {
       alert('Action impossible : Les portails de saisie des notes sont actuellement fermés par la Direction des Études.');
       return;
     }
@@ -993,11 +997,11 @@ export function GradesView({
               onClick={handleResetAllGrades}
               disabled={inputsLocked}
               className={`inline-flex flex-1 sm:flex-none whitespace-nowrap items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-2xs ${
-                portalStatus.isOpen
+                entryOpen
                   ? 'text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 cursor-pointer'
                   : 'text-slate-400 bg-slate-100 border border-slate-200 cursor-not-allowed opacity-60'
               }`}
-              title={portalStatus.isOpen ? 'Vider toutes les colonnes' : 'Portail fermé'}
+              title={entryOpen ? 'Vider toutes les colonnes' : 'Portail fermé'}
             >
               <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
               <span>Effacer / Réinitialiser</span>
@@ -1008,12 +1012,12 @@ export function GradesView({
               onClick={handleSaveGrades}
               disabled={inputsLocked}
               className={`inline-flex flex-1 sm:flex-none whitespace-nowrap items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white transition-all transform shadow-sm ${
-                portalStatus.isOpen
+                entryOpen
                   ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-emerald-600/30 hover:-translate-y-0.5 cursor-pointer'
                   : 'bg-slate-400 opacity-60 cursor-not-allowed'
               }`}
             >
-              {portalStatus.isOpen ? (
+              {entryOpen ? (
                 <>
                   <Save className="w-4 h-4" />
                   <span>Enregistrer les Notes</span>
@@ -1049,12 +1053,12 @@ export function GradesView({
           <div className="flex items-center gap-2 min-w-0">
             <div
               className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                portalStatus.isOpen
+                entryOpen
                   ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
                   : 'bg-rose-50 text-rose-600 border border-rose-200'
               }`}
             >
-              {portalStatus.isOpen ? (
+              {entryOpen ? (
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
               ) : (
                 <Lock className="w-4 h-4 text-rose-600" />
@@ -1067,19 +1071,19 @@ export function GradesView({
                   Saisie des notes :
                 </span>
                 <span
-                  title={portalStatus.isOpen ? 'Les enseignants peuvent renseigner et modifier les notes.' : `Verrouillé par la Direction (${portalStatus.updatedBy}).`}
+                  title={entryOpen ? 'Les enseignants peuvent renseigner et modifier les notes.' : `Verrouillé par la Direction (${portalStatus.updatedBy}).`}
                   className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                    portalStatus.isOpen
+                    entryOpen
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : 'bg-rose-50 text-rose-700 border-rose-200'
                   }`}
                 >
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      portalStatus.isOpen ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
+                      entryOpen ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
                     }`}
                   />
-                  {portalStatus.isOpen ? 'OUVERT' : 'FERMÉ'}
+                  {entryOpen ? 'OUVERT' : 'FERMÉ'}
                 </span>
               </div>
             </div>
@@ -1091,12 +1095,12 @@ export function GradesView({
               type="button"
               onClick={handleTogglePortal}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                portalStatus.isOpen
+                entryOpen
                   ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20'
                   : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
               }`}
             >
-              {portalStatus.isOpen ? (
+              {entryOpen ? (
                 <>
                   <Lock className="w-3 h-3" />
                   <span>Fermer</span>
@@ -1111,6 +1115,29 @@ export function GradesView({
             )}
           </div>
         </div>
+
+        {/* Saisie des notes : programmable par dates (Direction seulement) */}
+        {canEditGradesConfig && (
+          <div className="mt-2 pt-2 border-t border-slate-100">
+            <WindowControl
+              label="Programmation de la saisie"
+              mode={portalStatus.entryMode || (portalStatus.isOpen ? 'open' : 'closed')}
+              start={portalStatus.entryStart}
+              end={portalStatus.entryEnd}
+              isOpen={entryOpen}
+              canEdit
+              openLabel="OUVERTE"
+              closedLabel="FERMÉE"
+              onChange={(p) =>
+                updateAverages({
+                  ...(p.mode ? { entryMode: p.mode, ...(p.mode === 'open' ? { isOpen: true } : p.mode === 'closed' ? { isOpen: false } : {}) } : {}),
+                  ...(p.start !== undefined ? { entryStart: p.start } : {}),
+                  ...(p.end !== undefined ? { entryEnd: p.end } : {}),
+                })
+              }
+            />
+          </div>
+        )}
 
         {/* Moyennes : réglées par la Direction seulement (ouvert / fermé / dates programmées) */}
         <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
@@ -1187,7 +1214,7 @@ export function GradesView({
                 : "Quand toutes vos notes sont saisies, clôturez la matière : la validation des bulletins n'est possible qu'une fois toutes les matières clôturées."}
             </p>
           </div>
-          {!submission && portalStatus.isOpen && (canEditGradesConfig || closureWindowOpen) && (
+          {!submission && entryOpen && (canEditGradesConfig || closureWindowOpen) && (
             <button
               type="button"
               onClick={handleSubmitSubject}
@@ -1209,7 +1236,7 @@ export function GradesView({
       )}
 
       {/* Alerte si le portail est fermé */}
-      {!portalStatus.isOpen && activeTab !== 'pedagogie' && (
+      {!entryOpen && activeTab !== 'pedagogie' && (
         <div className="bg-rose-50 border-2 border-rose-300 text-rose-950 p-4 rounded-2xl flex items-start sm:items-center justify-between gap-3 shadow-xs">
           <div className="flex items-start sm:items-center gap-3">
             <ShieldAlert className="w-6 h-6 text-rose-600 shrink-0 mt-0.5 sm:mt-0" />

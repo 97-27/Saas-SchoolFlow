@@ -12,6 +12,8 @@ interface FrenchDateInputProps {
   placeholder?: string;
   align?: 'left' | 'right' | 'auto'; // conservé pour compatibilité : le calendrier s'ouvre toujours au centre
   showDirectInput?: boolean;
+  /** Année affichée à l'ouverture quand aucune date n'est choisie (ex. 2014 pour une date de naissance d'élève). */
+  startYear?: number;
 }
 
 const MONTHS_NAMES_FR = [
@@ -43,6 +45,7 @@ function validYMD(y: number, m: number, d: number): boolean {
 }
 
 export function FrenchDateInput({
+  startYear,
   value,
   onChange,
   className = '',
@@ -58,7 +61,7 @@ export function FrenchDateInput({
   // Analyse robuste de la valeur (ISO, FR slash, FR tiret, horodatage)
   const parsed = useMemo(() => {
     const now = new Date();
-    const fallback = { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate(), valid: false };
+    const fallback = { year: startYear || now.getFullYear(), month: now.getMonth() + 1, day: now.getDate(), valid: false };
     if (value && typeof value === 'string') {
       const clean = value.trim().split('T')[0];
       const iso = clean.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
@@ -77,7 +80,7 @@ export function FrenchDateInput({
       }
     }
     return fallback;
-  }, [value]);
+  }, [value, startYear]);
 
   const displayDateStr = useMemo(() => {
     if (!value || !parsed.valid) return '';

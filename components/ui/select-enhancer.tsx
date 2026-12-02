@@ -179,6 +179,13 @@ export function SelectEnhancer() {
 
   useEffect(() => {
     if (!target) return;
+    const root = document.documentElement;
+    root.classList.add('sf-select-open');
+    return () => root.classList.remove('sf-select-open');
+  }, [target]);
+
+  useEffect(() => {
+    if (!target) return;
     const t = window.setTimeout(() => {
       if (searchable && placement.mode === 'drop') searchRef.current?.focus();
       else listRef.current?.focus();
@@ -304,7 +311,7 @@ export function SelectEnhancer() {
 
   return createPortal(
     <div className="fixed inset-0 z-[2147483000] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 bg-slate-900/55 backdrop-blur-[2px]" onClick={close} />
+      <div className="absolute inset-0 bg-slate-900/60" onClick={close} />
       <div
         className="relative flex flex-col w-full max-w-md bg-white rounded-3xl shadow-2xl border-t-4 border-emerald-600 overflow-hidden max-h-[80vh]"
       >

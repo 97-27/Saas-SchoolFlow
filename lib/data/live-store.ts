@@ -1913,6 +1913,10 @@ export interface GradesPortalStatus {
   averagesMode?: 'open' | 'closed' | 'scheduled';
   averagesStart?: string; // 'YYYY-MM-DDTHH:mm' (heure locale)
   averagesEnd?: string;
+  /** Saisie des notes : ouverte / fermée à la main, ou PROGRAMMÉE entre deux dates et heures (heure du serveur). */
+  entryMode?: 'open' | 'closed' | 'scheduled';
+  entryStart?: string;
+  entryEnd?: string;
   /** Validation des bulletins par les enseignants : fermée par défaut, pilotée par la Direction. */
   validationMode?: 'open' | 'closed' | 'scheduled';
   validationStart?: string;
@@ -1936,6 +1940,12 @@ export function isWindowOpen(
   if (!Number.isNaN(start) && now < start) return false;
   if (!Number.isNaN(end) && now > end) return false;
   return true;
+}
+
+/** La saisie des notes est-elle ouverte à l'instant donné ? (manuelle, ou programmée par dates) */
+export function isEntryOpen(status: GradesPortalStatus, now: number = Date.now()): boolean {
+  if (status.entryMode === 'scheduled') return isWindowOpen('scheduled', status.entryStart, status.entryEnd, 'open', now);
+  return status.isOpen;
 }
 
 /** Les moyennes sont-elles ouvertes aux enseignants à l'instant donné ? */

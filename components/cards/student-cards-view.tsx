@@ -214,7 +214,17 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
   // Message en haut de l'écran : l'enregistrement est TOUJOURS confirmé ou signalé en échec.
   const [saveMsg, setSaveMsg] = useState<{ kind: 'saving' | 'ok' | 'bad'; text: string } | null>(null);
   const saveTimer = useRef<number | null>(null);
+  // Ce que la personne vient de saisir reste affiché tout de suite (même si la liste se rafraîchit entre-temps).
+  const [typed, setTyped] = useState<Record<string, { dateOfBirth?: string; placeOfBirth?: string }>>({});
   const saveIdentity = (s: Student, patch: Partial<Student>) => {
+    setTyped((t) => ({
+      ...t,
+      [s.id]: {
+        ...t[s.id],
+        ...(patch.dateOfBirth !== undefined ? { dateOfBirth: patch.dateOfBirth } : {}),
+        ...(patch.placeOfBirth !== undefined ? { placeOfBirth: patch.placeOfBirth } : {}),
+      },
+    }));
     const updated: Student = { ...s, ...patch, updatedAt: new Date().toISOString() };
     const what = patch.dateOfBirth !== undefined ? 'La date de naissance' : 'Le lieu de naissance';
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
@@ -222,6 +232,17 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
     updateRegisteredStudent(updated, slug, {
       onResult: (r) => {
         if (r === 'ok') {
+          // Contrôle de sécurité : si, quelques secondes plus tard, la fiche locale n'a pas gardé la valeur,
+          // elle est réenregistrée une fois (la saisie ne se perd plus en silence).
+          window.setTimeout(() => {
+            try {
+              const now = getLiveStudents([], slug).find((x) => x.id === s.id);
+              const lost =
+                (patch.dateOfBirth !== undefined && now && now.dateOfBirth !== patch.dateOfBirth) ||
+                (patch.placeOfBirth !== undefined && now && (now.placeOfBirth || '') !== patch.placeOfBirth);
+              if (now && lost) updateRegisteredStudent({ ...now, ...patch, updatedAt: new Date().toISOString() }, slug);
+            } catch {}
+          }, 2500);
           setSaveMsg({ kind: 'ok', text: `${what} de ${s.fullName} est enregistré(e) en base.` });
           saveTimer.current = window.setTimeout(() => setSaveMsg(null), 3500);
         } else if (r === 'pending') {
@@ -310,6 +331,7 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
                 <tr className="text-left text-[11px] uppercase tracking-wider text-slate-500">
                   <th className="py-2 px-3">Élève</th>
                   <th className="py-2 px-3">Classe</th>
+                  <th className="py-2 px-3">Parent / contact</th>
                   <th className="py-2 px-3">Date de naissance</th>
                   <th className="py-2 px-3">Lieu de naissance</th>
                 </tr>
@@ -320,11 +342,26 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
                     <td className="py-2 px-3 font-bold text-slate-900">{s.fullName}</td>
                     <td className="py-2 px-3 text-slate-600">{s.grade}</td>
                     <td className="py-2 px-3">
+                      <div className="min-w-[170px] space-y-1">
+                        <p className="font-semibold text-slate-800 truncate">{s.guardianName || '—'}</p>
+                        {parentPhone(s) ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-slate-700">{parentPhone(s)}</span>
+                            <a href={`tel:+${whatsappNumber(parentPhone(s))}`} className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Appeler</a>
+                            <a href={`https://wa.me/${whatsappNumber(s.whatsappPhone || parentPhone(s))}`} target="_blank" rel="noopener noreferrer" className="px-1.5 py-0.5 rounded-md bg-[#25D366] text-white font-bold hover:bg-[#1ebe5b]">WhatsApp</a>
+                          </div>
+                        ) : (
+                          <span className="text-rose-600 font-semibold">Aucun numéro</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-2 px-3">
                       <div className="min-w-[150px]">
                         <FrenchDateInput
+                          startYear={2014}
                           disabled={!canEdit}
-                          value={hasRealBirthDate(s) ? s.dateOfBirth || '' : ''}
-                          onChange={(v) => v && v !== s.dateOfBirth && saveIdentity(s, { dateOfBirth: v })}
+                          value={typed[s.id]?.dateOfBirth ?? (hasRealBirthDate(s) ? s.dateOfBirth || '' : '')}
+                          onChange={(v) => v && v !== (typed[s.id]?.dateOfBirth ?? (hasRealBirthDate(s) ? s.dateOfBirth : '')) && saveIdentity(s, { dateOfBirth: v })}
                         />
                       </div>
                     </td>
@@ -332,10 +369,11 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
                       <input
                         type="text"
                         disabled={!canEdit}
-                        defaultValue={s.placeOfBirth || ''}
+                        key={`${s.id}-${typed[s.id]?.placeOfBirth ?? s.placeOfBirth ?? ''}`}
+                        defaultValue={typed[s.id]?.placeOfBirth ?? s.placeOfBirth ?? ''}
                         placeholder="Ville / village"
                         maxLength={60}
-                        onBlur={(e) => e.target.value.trim() !== (s.placeOfBirth || '') && saveIdentity(s, { placeOfBirth: e.target.value.trim() })}
+                        onBlur={(e) => e.target.value.trim() !== (typed[s.id]?.placeOfBirth ?? s.placeOfBirth ?? '') && saveIdentity(s, { placeOfBirth: e.target.value.trim() })}
                         className="w-full min-w-[150px] px-2 py-1 rounded-lg border border-slate-300 text-xs disabled:bg-slate-50"
                       />
                     </td>
