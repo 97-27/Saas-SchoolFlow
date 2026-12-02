@@ -44,7 +44,8 @@ export function ParentContact({
   const wa = intl(whatsapp || phone);
   const mail = validEmail(email) ? String(email).trim() : '';
   if (!call && !mail) return <span className="text-[11px] font-semibold text-rose-600">Aucun contact</span>;
-  const pad = size === 'xs' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]';
+  // Largeur identique pour les 4 boutons (Appeler, WhatsApp, SMS, Gmail) : alignés d'une ligne à l'autre.
+  const pad = size === 'xs' ? 'justify-center w-[4.7rem] px-1 py-1 text-[10px]' : 'justify-center w-[5.6rem] px-1.5 py-1.5 text-[11px]';
   const btn = `inline-flex items-center gap-1 rounded-lg font-bold text-white cursor-pointer whitespace-nowrap ${pad}`;
   const label = name ? ` ${name}` : '';
   const text = message ? encodeURIComponent(message) : '';

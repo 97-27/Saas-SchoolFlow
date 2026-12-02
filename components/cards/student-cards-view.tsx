@@ -9,6 +9,7 @@ import {
   DATA_UPDATED_EVENT,
   flushPendingPhotos,
   getLiveSchool,
+  getLiveStaffUsers,
   getLiveStudents,
   getStudentDocumentRecord,
   getUnsentPhotoIds,
@@ -26,6 +27,13 @@ import {
   parseQrPayload,
   printDocumentHtml,
   qrPayload,
+  studentRowHtml,
+  teacherPagesHtml,
+  teacherQrPayload,
+  teacherRowHtml,
+  parseTeacherQr,
+  TEACHER_CSS,
+  type TeacherBadgeInfo,
   schoolContact,
   sheetsHtml,
   whatsappNumber,
@@ -59,7 +67,7 @@ async function makeQr(text: string): Promise<string> {
 
 export function StudentCardsView({ initialStudents, school, schoolSlug }: { initialStudents: Student[]; school: School; schoolSlug: string }) {
   const slug = (schoolSlug === 'college-excellence' ? 'epc-manoi' : schoolSlug) || 'epc-manoi';
-  const [tab, setTab] = useState<'cartes' | 'photos' | 'scan'>('cartes');
+  const [tab, setTab] = useState<'cartes' | 'enseignants' | 'photos' | 'scan'>('cartes');
   const [students, setStudents] = useState<Student[]>(initialStudents);
   const [currentSchool, setCurrentSchool] = useState<School>(school);
   const [roleId, setRoleId] = useState('');
@@ -100,6 +108,7 @@ export function StudentCardsView({ initialStudents, school, schoolSlug }: { init
           {(
             [
               ['cartes', 'Cartes', CreditCard],
+              ['enseignants', 'Badges enseignants', Users],
               ['photos', 'Photos', Camera],
               ['scan', 'Scanner (arrivées & sorties)', ScanLine],
             ] as const
@@ -124,6 +133,8 @@ export function StudentCardsView({ initialStudents, school, schoolSlug }: { init
 
       {tab === 'cartes' ? (
         <CardsTab students={sorted} school={currentSchool} slug={slug} canEdit={STUDENT_WRITE_ROLES.includes(roleId)} />
+      ) : tab === 'enseignants' ? (
+        <TeachersTab school={currentSchool} slug={slug} />
       ) : tab === 'photos' ? (
         <PhotosTab students={sorted} slug={slug} canEdit={STUDENT_WRITE_ROLES.includes(roleId)} />
       ) : (
@@ -141,6 +152,11 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
   const [qrs, setQrs] = useState<Record<string, string>>({});
   const [showFix, setShowFix] = useState(false);
   const [printing, setPrinting] = useState(false);
+  // Cartes cochées pour l'impression : seules celles-ci sortent (rangées l'une après l'autre sur la feuille A4).
+  const [picked, setPicked] = useState<string[]>([]);
+  const pickedSet = useMemo(() => new Set(picked), [picked]);
+  const toPrint = useMemo(() => (picked.length ? students.filter((s) => pickedSet.has(s.id)) : []), [students, picked.length, pickedSet]);
+  const togglePick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   const grades = useMemo(() => ['Toutes les classes', ...Array.from(new Set(students.map((s) => s.grade).filter(Boolean)))], [students]);
   const list = useMemo(() => {
@@ -159,6 +175,11 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
   useEffect(() => setPage(0), [grade, query]);
   const missingPlace = list.filter((s) => !s.placeOfBirth).length;
   const missingBirth = list.filter((s) => !hasRealBirthDate(s)).length;
+  const countByClass = (pred: (s: Student) => boolean) => {
+    const m = new Map<string, number>();
+    for (const s of list) if (pred(s)) m.set(s.grade || 'Sans classe', (m.get(s.grade || 'Sans classe') || 0) + 1);
+    return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0], 'fr')).map(([g, n]) => `${g} (${n})`).join(', ');
+  };
 
   const ensureQrs = useCallback(
     async (items: Student[]) => {
@@ -181,7 +202,8 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
   }, [grade, query, students.length, curPage]);
 
   const handlePrint = async () => {
-    if (list.length === 0) return;
+    const printList = picked.length ? toPrint : list;
+    if (printList.length === 0) return;
     // La fenêtre s'ouvre tout de suite (clic de l'utilisateur) ; les QR sont préparés ensuite.
     const w = window.open('', '_blank');
     if (!w) {
@@ -191,8 +213,8 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
     setPrinting(true);
     w.document.write('<p style="font-family:Arial;padding:20px">Préparation des cartes…</p>');
     try {
-      const all = await ensureQrs(list);
-      const html = printDocumentHtml(sheetsHtml(list, school, all), `Cartes scolaires — ${school.shortName || school.name}`);
+      const all = await ensureQrs(printList);
+      const html = printDocumentHtml(sheetsHtml(printList, school, all), `Cartes scolaires — ${school.shortName || school.name}`);
       w.document.open();
       w.document.write(html.replace('<head>', `<head><base href="${location.origin}/">`));
       w.document.close();
@@ -302,11 +324,11 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
           <button
             type="button"
             onClick={handlePrint}
-            disabled={printing || list.length === 0}
+            disabled={printing || (picked.length ? toPrint.length === 0 : list.length === 0)}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-sm shadow-emerald-600/30 disabled:opacity-50 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            {printing ? 'Préparation…' : `Imprimer ${list.length} carte${list.length > 1 ? 's' : ''} (A4, ${CARDS_PER_PAGE} par page)`}
+            {printing ? 'Préparation…' : picked.length ? `Imprimer les ${picked.length} carte${picked.length > 1 ? 's' : ''} cochée${picked.length > 1 ? 's' : ''}` : `Imprimer ${list.length} carte${list.length > 1 ? 's' : ''} (A4, ${CARDS_PER_PAGE} par page)`}
           </button>
         </div>
 
@@ -314,8 +336,18 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center gap-2 justify-between">
             <span className="flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-              <span>
-                {missingPlace} élève(s) sans lieu de naissance, {missingBirth} sans date de naissance réelle : ces informations restent en pointillés sur la carte.
+              <span className="space-y-1">
+                <span className="block">Ces informations restent en pointillés sur la carte :</span>
+                {missingPlace > 0 && (
+                  <span className="block">
+                    <b>{missingPlace} sans lieu de naissance</b> — {countByClass((s) => !s.placeOfBirth)}
+                  </span>
+                )}
+                {missingBirth > 0 && (
+                  <span className="block">
+                    <b>{missingBirth} sans date de naissance réelle</b> — {countByClass((s) => !hasRealBirthDate(s))}
+                  </span>
+                )}
               </span>
             </span>
             <button type="button" onClick={() => setShowFix((v) => !v)} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold cursor-pointer whitespace-nowrap">
@@ -419,10 +451,26 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
         {preview.length === 0 ? (
           <p className="text-xs text-slate-500 py-6 text-center">Aucun élève ne correspond.</p>
         ) : (
-          <div className="overflow-x-auto bg-slate-100 rounded-2xl p-3">
-            <style>{CARD_CSS}</style>
-            <div style={{ minWidth: '178mm' }} dangerouslySetInnerHTML={{ __html: sheetsHtml(preview, school, qrs) }} />
-          </div>
+          <>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+              <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">{picked.length} carte(s) cochée(s)</span>
+              <button type="button" onClick={() => setPicked((p) => Array.from(new Set([...p, ...preview.map((s) => s.id)])))} className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 cursor-pointer">Cocher cette page</button>
+              <button type="button" onClick={() => setPicked((p) => Array.from(new Set([...p, ...list.map((s) => s.id)])))} className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 cursor-pointer">Cocher toute la liste ({list.length})</button>
+              <button type="button" disabled={!picked.length} onClick={() => setPicked([])} className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 cursor-pointer disabled:opacity-40">Tout décocher</button>
+              <span className="text-slate-500 font-medium">Cochez les élèves à imprimer : leurs cartes sortent l’une après l’autre, sans trou sur la feuille. Aucune case cochée = toute la liste.</span>
+            </div>
+            <div className="overflow-x-auto bg-slate-100 rounded-2xl p-3">
+              <style>{CARD_CSS}</style>
+              <div style={{ minWidth: '190mm' }} className="space-y-1">
+                {preview.map((s) => (
+                  <label key={s.id} className={`flex items-center gap-2 rounded-xl p-1 cursor-pointer ${pickedSet.has(s.id) ? 'bg-emerald-100 ring-2 ring-emerald-500' : ''}`}>
+                    <input type="checkbox" checked={pickedSet.has(s.id)} onChange={() => togglePick(s.id)} className="w-5 h-5 accent-emerald-600 shrink-0" aria-label={`Cocher ${s.fullName}`} />
+                    <div className="flex-1 min-w-0" dangerouslySetInnerHTML={{ __html: studentRowHtml(s, school, qrs[s.id] || '') }} />
+                  </label>
+                ))}
+              </div>
+            </div>
+          </>
         )}
         <p className="text-[11px] text-slate-500">
           Au moment d’imprimer, choisissez « Enregistrer en PDF » ou votre imprimante, format A4, marges « Aucune » ou « Par défaut », échelle 100 %.
@@ -432,6 +480,140 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
   );
 }
 
+/* ═════════════════════════ ONGLET BADGES ENSEIGNANTS ═════════════════════════ */
+
+function teacherInfos(slug: string): TeacherBadgeInfo[] {
+  try {
+    return getLiveStaffUsers(slug)
+      .filter((u) => u.roleId === 'enseignant')
+      .map((u) => ({
+        id: u.id,
+        fullName: u.fullName,
+        subject: u.subjectOrGrade,
+        classes: u.assignedClasses,
+        address: u.address,
+        phone: u.phone,
+        avatar: u.avatarUrl,
+        matricule: u.matricule,
+      }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'fr'));
+  } catch {
+    return [];
+  }
+}
+
+function TeachersTab({ school, slug }: { school: School; slug: string }) {
+  const [teachers, setTeachers] = useState<TeacherBadgeInfo[]>([]);
+  const [qrs, setQrs] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<string[]>([]);
+  const [printing, setPrinting] = useState(false);
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    const load = () => setTeachers(teacherInfos(slug));
+    load();
+    window.addEventListener(DATA_UPDATED_EVENT, load);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
+  }, [slug]);
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return teachers.filter((t) => !q || t.fullName.toLowerCase().includes(q) || (t.subject || '').toLowerCase().includes(q));
+  }, [teachers, query]);
+  const pickedSet = useMemo(() => new Set(picked), [picked]);
+  const toPrint = picked.length ? teachers.filter((t) => pickedSet.has(t.id)) : list;
+
+  const ensureQrs = useCallback(
+    async (items: TeacherBadgeInfo[]) => {
+      const next: Record<string, string> = {};
+      for (const t of items) {
+        if (qrs[t.id]) continue;
+        try {
+          next[t.id] = await makeQr(teacherQrPayload(slug, t.id));
+        } catch {}
+      }
+      if (Object.keys(next).length) setQrs((prev) => ({ ...prev, ...next }));
+      return { ...qrs, ...next };
+    },
+    [qrs, slug]
+  );
+  useEffect(() => {
+    void ensureQrs(list);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list]);
+
+  const handlePrint = async () => {
+    if (toPrint.length === 0) return;
+    const w = window.open('', '_blank');
+    if (!w) {
+      alert('Le navigateur a bloqué la fenêtre d’impression : autorisez les fenêtres pop-up pour ce site, puis réessayez.');
+      return;
+    }
+    setPrinting(true);
+    w.document.write('<p style="font-family:Arial;padding:20px">Préparation des badges…</p>');
+    try {
+      const all = await ensureQrs(toPrint);
+      const html = printDocumentHtml(teacherPagesHtml(toPrint, school, all).join(''), `Badges enseignants — ${school.shortName || school.name}`);
+      w.document.open();
+      w.document.write(html.replace('<head>', `<head><base href="${location.origin}/">`));
+      w.document.close();
+      const imgs = Array.from(w.document.images);
+      await Promise.race([
+        Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = () => r(null); })))),
+        new Promise((r) => setTimeout(r, 6000)),
+      ]);
+      w.focus();
+      w.print();
+    } catch {
+      w.close();
+      alert('Impossible de préparer les badges. Réessayez.');
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+        <div className="flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+          <div className="relative sm:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nom ou matière…" className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+          </div>
+          <button
+            type="button"
+            onClick={handlePrint}
+            disabled={printing || toPrint.length === 0}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-indigo-700 to-indigo-500 hover:from-indigo-800 hover:to-indigo-600 shadow-sm disabled:opacity-50 cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            {printing ? 'Préparation…' : picked.length ? `Imprimer les ${picked.length} badge(s) coché(s)` : `Imprimer ${list.length} badge(s) enseignant(s)`}
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+          <span className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200">{picked.length} badge(s) coché(s)</span>
+          <button type="button" onClick={() => setPicked(list.map((t) => t.id))} className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 cursor-pointer">Tout cocher</button>
+          <button type="button" disabled={!picked.length} onClick={() => setPicked([])} className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 cursor-pointer disabled:opacity-40">Tout décocher</button>
+          <span className="text-slate-500 font-medium">Badge indigo : en-tête de l’école, photo, matière, classes, domicile ; au verso, QR centré et numéros de l’école. Scanné, il affiche « Enseignant arrivé ».</span>
+        </div>
+        {teachers.length === 0 && <p className="text-xs text-slate-500 py-6 text-center">Aucun enseignant enregistré : ajoutez-les dans la page Personnel (poste « Enseignant »).</p>}
+        {list.length > 0 && (
+          <div className="overflow-x-auto bg-slate-100 rounded-2xl p-3">
+            <style>{CARD_CSS + TEACHER_CSS}</style>
+            <div style={{ minWidth: '190mm' }} className="space-y-1">
+              {list.map((t) => (
+                <label key={t.id} className={`flex items-center gap-2 rounded-xl p-1 cursor-pointer ${pickedSet.has(t.id) ? 'bg-indigo-100 ring-2 ring-indigo-500' : ''}`}>
+                  <input type="checkbox" checked={pickedSet.has(t.id)} onChange={() => toggle(t.id)} className="w-5 h-5 accent-indigo-600 shrink-0" aria-label={`Cocher ${t.fullName}`} />
+                  <div className="flex-1 min-w-0" dangerouslySetInnerHTML={{ __html: teacherRowHtml(t, school, qrs[t.id] || '') }} />
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 /* ═════════════════════════ ONGLET PHOTOS ═════════════════════════ */
 
 /**
@@ -703,19 +885,30 @@ function PhotosTab({ students, slug, canEdit }: { students: Student[]; slug: str
 
 /* ═════════════════════════ ONGLET SCAN ═════════════════════════ */
 
+type TeacherScanMap = Record<string, { at: string; by?: string }>;
+const money = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} F`;
+
 function ScanTab({ students, school, slug }: { students: Student[]; school: School; slug: string }) {
   const scansKey = `schoolflow_arrival_scans_v1_${slug}`;
+  const teacherKey = `schoolflow_teacher_scans_v1_${slug}`;
   const [scans, setScans] = useState<ScanMap>({});
+  const [tScans, setTScans] = useState<TeacherScanMap>({});
   const [active, setActive] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ student: Student; at: string; already: boolean; kind?: 'arrivee' | 'sortie'; late?: boolean; reason?: string } | null>(null);
-  // Arrivée (par défaut), retard ou sortie : le même scanner enregistre les entrées et les sorties.
+  const [toast, setToast] = useState('');
+  // Arrivée (par défaut), motif de sortie ou sortie : le même scanner enregistre les entrées et les sorties.
   const [mode, setMode] = useState<ScanMode>('arrivee');
   const modeRef = useRef<ScanMode>('arrivee');
   modeRef.current = mode;
   const [manual, setManual] = useState('');
+  // Fiche plein écran de l'élève (ou de l'enseignant) scanné : la caméra est ARRÊTÉE pendant ce temps.
   const [pending, setPending] = useState<Student | null>(null);
+  const [pendingTeacher, setPendingTeacher] = useState<TeacherBadgeInfo | null>(null);
+  const [status, setStatus] = useState<'present' | 'retard' | null>(null);
+  const [openedAt, setOpenedAt] = useState('');
   const [exitReason, setExitReason] = useState('scolarite');
+  const [viewDay, setViewDay] = useState(todayIso());
+  const resumeRef = useRef(false);
   const docsOf = (s: Student) => {
     try {
       return getStudentDocumentRecord(s.id, slug);
@@ -736,18 +929,33 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
       return {};
     }
   }, [scansKey]);
+  const readTeacherScans = useCallback((): TeacherScanMap => {
+    try {
+      return JSON.parse(localStorage.getItem(teacherKey) || '{}') || {};
+    } catch {
+      return {};
+    }
+  }, [teacherKey]);
 
   useEffect(() => {
-    setScans(readScans());
-    const reload = () => setScans(readScans());
+    const reload = () => {
+      setScans(readScans());
+      setTScans(readTeacherScans());
+    };
+    reload();
     window.addEventListener(DATA_UPDATED_EVENT, reload);
     return () => window.removeEventListener(DATA_UPDATED_EVENT, reload);
-  }, [readScans]);
+  }, [readScans, readTeacherScans]);
 
   const day = todayIso();
-  const mine = (id: string) => scans[`${day}_${id}`];
-  const arrivedCount = students.filter((s) => mine(s.id)).length;
-  const absentees = students.filter((s) => !mine(s.id));
+  const rec = (id: string, d = viewDay) => scans[`${d}_${id}`];
+  const mine = (id: string) => scans[`${todayIso()}_${id}`];
+  const presentList = students.filter((s) => rec(s.id));
+  const lateList = presentList.filter((s) => rec(s.id)?.late);
+  const exitList = presentList.filter((s) => rec(s.id)?.exitAt);
+  const absentees = students.filter((s) => !rec(s.id));
+  const teachersAll = useMemo(() => teacherInfos(slug), [slug, tScans]);
+  const teachersIn = teachersAll.filter((t) => tScans[`${viewDay}_${t.id}`]);
 
   const sessionName = () => {
     try {
@@ -758,88 +966,44 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
     }
   };
 
-  const register = useCallback(
-    (student: Student, late = false) => {
-      const fresh = readScans();
-      const key = `${todayIso()}_${student.id}`;
-      const existing = fresh[key];
-      if (existing) {
-        setResult({ student, at: existing.at, already: true, late: !!existing.late });
-        return;
-      }
-      const rec: ScanRecord = { at: new Date().toISOString(), by: sessionName(), ...(late ? { late: true } : {}) };
-      const next = { ...fresh, [key]: rec };
-      try {
-        localStorage.setItem(scansKey, JSON.stringify(next));
-      } catch {}
-      setScans(next);
-      setResult({ student, at: rec.at, already: false, late });
-    },
-    [readScans, scansKey]
-  );
-
-  /** Sortie de l'élève : enregistrée seulement s'il a été scanné à l'arrivée aujourd'hui. */
-  const registerExit = useCallback(
-    (student: Student, reason = 'autre') => {
-      const fresh = readScans();
-      const key = `${todayIso()}_${student.id}`;
-      const existing = fresh[key];
-      if (!existing) {
-        setResult(null);
-        setError(`${student.fullName} n’a pas été scanné à l’arrivée aujourd’hui : enregistrez d’abord son arrivée (mode « Arrivée »).`);
-        return;
-      }
-      if (existing.exitAt) {
-        setError('');
-        setResult({ student, at: existing.exitAt, already: true, kind: 'sortie', reason: existing.exitReason });
-        return;
-      }
-      const exitAt = new Date().toISOString();
-      const next = { ...fresh, [key]: { ...existing, exitAt, exitBy: sessionName(), exitReason: reason } };
-      try {
-        localStorage.setItem(scansKey, JSON.stringify(next));
-      } catch {}
-      setScans(next);
-      setError('');
-      setResult({ student, at: exitAt, already: false, kind: 'sortie', reason });
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [readScans, scansKey]
-  );
-
-  const handleText = useCallback(
-    (text: string) => {
-      const now = Date.now();
-      if (lastRef.current.text === text && now - lastRef.current.t < 4000) return;
-      lastRef.current = { text, t: now };
-      const parsed = parseQrPayload(text);
-      if (!parsed) {
-        setError('Ce QR code n’est pas une carte scolaire SchoolFlow.');
-        return;
-      }
-      const student = studentsRef.current.find((s) => s.id === parsed.studentId);
-      if (!student) {
-        setError('Élève introuvable : la carte est peut-être d’une autre école ou d’un élève supprimé.');
-        return;
-      }
-      setError('');
-      // On affiche d'abord la fiche de l'élève : rien n'est enregistré tant qu'on n'a pas validé.
-      setPending(student);
-      setResult(null);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
+  const flash = (text: string) => {
+    setToast(text);
+    window.setTimeout(() => setToast(''), 3500);
+  };
 
   const stop = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     setActive(false);
   }, []);
-
   useEffect(() => stop, [stop]);
 
-  const start = async () => {
+  /** Ouvre la fiche plein écran : la caméra s'arrête (elle reprend à la fermeture si elle tournait). */
+  const openStudent = useCallback(
+    (s: Student) => {
+      resumeRef.current = resumeRef.current || !!streamRef.current;
+      stop();
+      setError('');
+      setStatus(null);
+      setOpenedAt(new Date().toISOString());
+      setPendingTeacher(null);
+      setPending(s);
+    },
+    [stop]
+  );
+  const openTeacher = useCallback(
+    (t: TeacherBadgeInfo) => {
+      resumeRef.current = resumeRef.current || !!streamRef.current;
+      stop();
+      setError('');
+      setOpenedAt(new Date().toISOString());
+      setPending(null);
+      setPendingTeacher(t);
+    },
+    [stop]
+  );
+
+  const start = useCallback(async () => {
     setError('');
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('La caméra n’est pas disponible sur cet appareil / ce navigateur (ouvrez le site en HTTPS dans Chrome).');
@@ -858,23 +1022,23 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { willReadFrequently: true } as any) as CanvasRenderingContext2D | null;
       const loop = async () => {
-        if (!streamRef.current) return;
+        if (streamRef.current !== stream) return;
         try {
           if (video.readyState >= 2) {
             if (detector) {
               const found = await detector.detect(video);
-              if (found?.[0]?.rawValue) handleText(found[0].rawValue);
+              if (found?.[0]?.rawValue) handleTextRef.current(found[0].rawValue);
             } else if (ctx && video.videoWidth) {
               canvas.width = video.videoWidth;
               canvas.height = video.videoHeight;
               ctx.drawImage(video, 0, 0);
               const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
               const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
-              if (code?.data) handleText(code.data);
+              if (code?.data) handleTextRef.current(code.data);
             }
           }
         } catch {}
-        setTimeout(loop, 200);
+        if (streamRef.current === stream) setTimeout(loop, 200);
       };
       loop();
     } catch (e: any) {
@@ -885,62 +1049,310 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
           : e?.message || 'Impossible d’ouvrir la caméra.'
       );
     }
-  };
+  }, [stop]);
 
-  const manualMatches = useMemo(() => {
-    const q = manual.trim().toLowerCase();
-    if (q.length < 2) return [];
-    return students.filter((s) => s.fullName.toLowerCase().includes(q) || (s.studentNumber || '').toLowerCase() === q || (s.matricule || '').toLowerCase() === q).slice(0, 6);
-  }, [manual, students]);
-
-  const greet = (s: Student) => `Bonjour ${s.guardianName ? `Cher parent (${s.guardianName})` : 'Cher parent'},\n\n`;
-  const sign = () => `_${school.name}_${schoolContact(school) ? ` — ${schoolContact(school)}` : ''}`;
-  /** Texte du message au parent pour le résultat affiché (arrivée, retard ou sortie avec motif). */
-  const messageText = (r: NonNullable<typeof result>) => {
-    const s = r.student;
-    if (r.kind === 'sortie') {
-      const why = EXIT_REASONS.find((x) => x.id === r.reason) || EXIT_REASONS[EXIT_REASONS.length - 1];
-      return `${greet(s)}Votre enfant *${s.fullName}* (${s.grade}) a été ${why.text}. Heure de sortie : *${hhmm(r.at)}* ce ${frDate(todayIso())}.\n\n${sign()}`;
+  const handleText = (text: string) => {
+    const now = Date.now();
+    if (lastRef.current.text === text && now - lastRef.current.t < 2500) return;
+    lastRef.current = { text, t: now };
+    const tq = parseTeacherQr(text);
+    if (tq) {
+      const t = teacherInfos(slug).find((x) => x.id === tq.staffId);
+      if (!t) {
+        setError('Enseignant introuvable : le badge est peut-être d’une autre école ou d’une personne supprimée.');
+        return;
+      }
+      openTeacher(t);
+      return;
     }
-    return r.late
-      ? `${greet(s)}Votre enfant *${s.fullName}* (${s.grade}) est arrivé(e) *en retard* à l'école ce ${frDate(todayIso())} à *${hhmm(r.at)}*.\n\nMerci de veiller à sa ponctualité.\n${sign()}`
-      : `${greet(s)}Votre enfant *${s.fullName}* (${s.grade}) est bien arrivé(e) à l'école ce ${frDate(todayIso())} à *${hhmm(r.at)}*.\n\n${sign()}`;
+    const parsed = parseQrPayload(text);
+    if (!parsed) {
+      setError('Ce QR code n’est pas une carte ou un badge SchoolFlow.');
+      return;
+    }
+    const student = studentsRef.current.find((s) => s.id === parsed.studentId);
+    if (!student) {
+      setError('Élève introuvable : la carte est peut-être d’une autre école ou d’un élève supprimé.');
+      return;
+    }
+    openStudent(student);
   };
-  const waResult = result && whatsappNumber(parentPhone(result.student)) ? `https://wa.me/${whatsappNumber(parentPhone(result.student))}?text=${encodeURIComponent(messageText(result))}` : '';
-  const smsResult = result && whatsappNumber(parentPhone(result.student)) ? `sms:+${whatsappNumber(parentPhone(result.student))}?body=${encodeURIComponent(messageText(result).replace(/[*_]/g, ''))}` : '';
-  const waAbsent = (s: Student) => {
-    const phone = whatsappNumber(parentPhone(s));
-    const text =
-      `Bonjour ${s.guardianName ? `Cher parent (${s.guardianName})` : 'Cher parent'},\n\n` +
-      `Nous vous informons que votre enfant *${s.fullName}* (${s.grade}) n'est pas arrivé(e) à l'école ce ${frDate(todayIso())}.\n\n` +
-      `Merci de nous en indiquer la raison${schoolContact(school) ? ` au ${schoolContact(school)}` : ''}.\n_${school.name}_`;
-    return phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : '';
+  const handleTextRef = useRef(handleText);
+  handleTextRef.current = handleText;
+
+  /** Ferme la fiche plein écran puis relance la caméra si elle tournait avant le scan. */
+  const closeSheet = () => {
+    setPending(null);
+    setPendingTeacher(null);
+    setStatus(null);
+    if (resumeRef.current) {
+      resumeRef.current = false;
+      void start();
+    }
   };
 
-  const markNotified = (s: Student) => {
+  /** « OK » : enregistre l'heure (présent ou retard) ; AUCUN message n'est envoyé sur le champ. */
+  const saveArrival = (s: Student) => {
+    if (!status) return;
     const fresh = readScans();
     const key = `${todayIso()}_${s.id}`;
-    if (!fresh[key]) return;
-    const next = { ...fresh, [key]: { ...fresh[key], notifiedAt: new Date().toISOString() } };
+    if (!fresh[key]) {
+      const r: ScanRecord = { at: openedAt || new Date().toISOString(), by: sessionName(), ...(status === 'retard' ? { late: true } : {}) };
+      const next = { ...fresh, [key]: r };
+      try {
+        localStorage.setItem(scansKey, JSON.stringify(next));
+      } catch {}
+      setScans(next);
+      flash(`${s.fullName} : ${status === 'retard' ? 'retard' : 'présent(e)'} à ${hhmm(r.at)} enregistré.`);
+    }
+    closeSheet();
+  };
+
+  const saveExit = (s: Student, reason: string) => {
+    const fresh = readScans();
+    const key = `${todayIso()}_${s.id}`;
+    const existing = fresh[key];
+    if (!existing || existing.exitAt) return;
+    const next = { ...fresh, [key]: { ...existing, exitAt: openedAt || new Date().toISOString(), exitBy: sessionName(), exitReason: reason } };
     try {
       localStorage.setItem(scansKey, JSON.stringify(next));
     } catch {}
     setScans(next);
+    flash(`Sortie de ${s.fullName} enregistrée.`);
+    closeSheet();
   };
+
+  const saveTeacher = (t: TeacherBadgeInfo) => {
+    const fresh = readTeacherScans();
+    const key = `${todayIso()}_${t.id}`;
+    if (!fresh[key]) {
+      const next = { ...fresh, [key]: { at: openedAt || new Date().toISOString(), by: sessionName() } };
+      try {
+        localStorage.setItem(teacherKey, JSON.stringify(next));
+      } catch {}
+      setTScans(next);
+      flash(`Enseignant arrivé : ${t.fullName} (${hhmm(next[key].at)}).`);
+    }
+    closeSheet();
+  };
+
+  const manualMatches = useMemo(() => {
+    const q = manual.trim().toLowerCase();
+    if (q.length < 2) return [] as { kind: 'e' | 't'; s?: Student; t?: TeacherBadgeInfo }[];
+    return [
+      ...students.filter((s) => s.fullName.toLowerCase().includes(q) || (s.studentNumber || '').toLowerCase() === q || (s.matricule || '').toLowerCase() === q).slice(0, 6).map((s) => ({ kind: 'e' as const, s })),
+      ...teachersAll.filter((t) => t.fullName.toLowerCase().includes(q)).slice(0, 3).map((t) => ({ kind: 't' as const, t })),
+    ];
+  }, [manual, students, teachersAll]);
+
+  /* Textes des messages (envoyés APRÈS, depuis le résumé du jour). */
+  const greet = (s: Student) => `Bonjour ${s.guardianName ? `Cher parent (${s.guardianName})` : 'Cher parent'},\n\n`;
+  const sign = () => `${school.name}${schoolContact(school) ? ` — ${schoolContact(school)}` : ''}`;
+  const dayLabel = frDate(viewDay);
+  const lateText = (s: Student) => `${greet(s)}Votre enfant ${s.fullName} (${s.grade}) est arrivé(e) en retard à l'école ce ${dayLabel} à ${hhmm(rec(s.id)!.at)}.\n\nMerci de veiller à sa ponctualité.\n${sign()}`;
+  const absentText = (s: Student) => `${greet(s)}Nous vous informons que votre enfant ${s.fullName} (${s.grade}) n'est pas arrivé(e) à l'école ce ${dayLabel}.\n\nMerci de nous en indiquer la raison${schoolContact(school) ? ` au ${schoolContact(school)}` : ''}.\n${school.name}`;
+  const exitText = (s: Student) => {
+    const r = rec(s.id)!;
+    const why = EXIT_REASONS.find((x) => x.id === r.exitReason) || EXIT_REASONS[EXIT_REASONS.length - 1];
+    return `${greet(s)}Votre enfant ${s.fullName} (${s.grade}) a été ${why.text}. Heure de sortie : ${hhmm(r.exitAt!)} ce ${dayLabel}.\n\n${sign()}`;
+  };
+
+  /** Ligne de liste : nom à gauche (largeur fixe), boutons à droite, toujours alignés d'une ligne à l'autre. */
+  const Row = ({ s, info, text, subject }: { s: Student; info?: string; text: string; subject: string }) => (
+    <div className="py-2 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 items-center">
+      <div className="min-w-0">
+        <p className="text-xs font-bold text-slate-900 truncate" title={s.fullName}>{s.fullName}</p>
+        <p className="text-[11px] text-slate-500 truncate">
+          {s.grade}
+          {info ? ` • ${info}` : ''}
+        </p>
+      </div>
+      <ParentContact phone={s.guardianPhone} whatsapp={s.whatsappPhone} email={s.guardianEmail} name={s.guardianName} message={text} subject={subject} showNumber={false} size="xs" />
+    </div>
+  );
+
+  const [section, setSection] = useState<'absents' | 'retards' | 'sorties' | 'presents'>('absents');
+  const sectionList = section === 'absents' ? absentees : section === 'retards' ? lateList : section === 'sorties' ? exitList : presentList;
+
+  // Fiche de l'élève (plein écran)
+  const sheetStudent = pending;
+  const sheet = sheetStudent
+    ? (() => {
+        const s = sheetStudent;
+        const d = docsOf(s);
+        const total = Number((s as any).tuitionAmount) || 0;
+        const paid = Number((s as any).paidAmount) || 0;
+        const left = Number((s as any).balanceRemaining ?? Math.max(0, total - paid)) || 0;
+        const already = mine(s.id);
+        const chip = (ok: boolean, label: string) => (
+          <span key={label} className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border ${ok ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
+            {ok ? '✔' : '✘'} {label}
+          </span>
+        );
+        return (
+          <div className="fixed inset-0 z-[150] bg-white overflow-y-auto">
+            <div className="min-h-full max-w-2xl mx-auto p-4 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`px-3 py-1.5 rounded-xl text-xs font-extrabold text-white ${mode === 'arrivee' ? 'bg-emerald-600' : mode === 'motif' ? 'bg-rose-600' : 'bg-indigo-600'}`}>
+                  {mode === 'arrivee' ? 'ARRIVÉE' : mode === 'motif' ? 'SORTIE AVEC MOTIF' : 'SORTIE'} • {hhmm(openedAt || new Date().toISOString())}
+                </span>
+                <button type="button" onClick={closeSheet} className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer inline-flex items-center gap-1.5">
+                  <X className="w-4 h-4" /> Fermer
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+                <div className="w-40 h-52 sm:w-44 sm:h-56 rounded-3xl overflow-hidden bg-slate-100 border-2 border-slate-200 flex items-center justify-center text-slate-500 text-6xl font-extrabold shrink-0">
+                  {s.avatar ? <img src={s.avatar} alt="" className="w-full h-full object-cover" /> : (s.firstName || '?')[0]}
+                </div>
+                <div className="min-w-0 text-center sm:text-left space-y-1.5">
+                  <p className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight break-words">{s.fullName}</p>
+                  <p className="text-lg sm:text-xl text-slate-700">Classe : <b>{s.grade}</b></p>
+                  <p className="text-base text-slate-700">N° <b>{s.studentNumber || '—'}</b> • Mat. <b>{s.matricule || '—'}</b></p>
+                  <p className="text-base text-slate-700">Parent : <b>{s.guardianName || '—'}</b></p>
+                  <p className="text-base text-slate-700 font-mono">{parentPhone(s) || 'aucun numéro'}</p>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border-2 border-slate-200 bg-slate-50 p-4 space-y-3">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Scolarité de l’année</p>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-2xl bg-white border border-slate-200 p-2.5">
+                    <p className="text-[11px] font-bold text-slate-500">Scolarité</p>
+                    <p className="text-lg sm:text-2xl font-black text-slate-900 leading-tight">{money(total)}</p>
+                  </div>
+                  <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-2.5">
+                    <p className="text-[11px] font-bold text-emerald-700">Déjà versé</p>
+                    <p className="text-lg sm:text-2xl font-black text-emerald-800 leading-tight">{money(paid)}</p>
+                  </div>
+                  <div className={`rounded-2xl border p-2.5 ${left > 0 ? 'bg-rose-50 border-rose-300' : 'bg-emerald-50 border-emerald-200'}`}>
+                    <p className={`text-[11px] font-bold ${left > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>Reste à payer</p>
+                    <p className={`text-lg sm:text-2xl font-black leading-tight ${left > 0 ? 'text-rose-700' : 'text-emerald-800'}`}>{left > 0 ? money(left) : 'Soldée ✔'}</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {d && chip(d.hasBirthCertificate, 'Extrait de naissance')}
+                  {d && chip(d.hasReportCard, 'Bulletin précédent')}
+                  {d && chip(d.hasRegistrationForm, 'Fiche d’inscription')}
+                  {d && d.otherDocs.map((o) => chip(true, o.title))}
+                </div>
+              </div>
+
+              {mode === 'arrivee' ? (
+                already ? (
+                  <p className="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-sm font-bold text-amber-800">
+                    Déjà pointé à {hhmm(already.at)} aujourd’hui{already.late ? ' (en retard)' : ''}.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    <button type="button" onClick={() => setStatus('present')} className={`py-5 rounded-2xl text-lg font-black border-4 cursor-pointer ${status === 'present' ? 'bg-emerald-600 text-white border-emerald-800' : 'bg-white text-emerald-700 border-emerald-300'}`}>
+                      Présent
+                    </button>
+                    <button type="button" onClick={() => setStatus('retard')} className={`py-5 rounded-2xl text-lg font-black border-4 cursor-pointer ${status === 'retard' ? 'bg-amber-500 text-white border-amber-700' : 'bg-white text-amber-700 border-amber-300'}`}>
+                      En retard
+                    </button>
+                  </div>
+                )
+              ) : mode === 'motif' ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Motif de la sortie</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {MOTIF_REASONS.map((r) => (
+                      <button key={r.id} type="button" onClick={() => setExitReason(r.id)} className={`py-3 rounded-2xl text-sm font-extrabold border-2 cursor-pointer ${exitReason === r.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200'}`}>
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {mode !== 'arrivee' && !already && <p className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-sm font-semibold text-rose-700">Cet élève n’a pas été scanné à l’arrivée aujourd’hui : enregistrez d’abord son arrivée (mode « Arrivée »).</p>}
+              {mode !== 'arrivee' && already?.exitAt && <p className="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-sm font-bold text-amber-800">Sortie déjà enregistrée à {hhmm(already.exitAt)}.</p>}
+
+              <div className="mt-auto grid grid-cols-2 gap-3 pt-2">
+                <button type="button" onClick={closeSheet} className="py-4 rounded-2xl text-base font-extrabold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  disabled={mode === 'arrivee' ? !status || !!already : !already || !!already?.exitAt}
+                  onClick={() => (mode === 'arrivee' ? saveArrival(s) : saveExit(s, mode === 'sortie' ? 'fin_classes' : exitReason))}
+                  className="py-4 rounded-2xl text-base font-black text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 cursor-pointer"
+                >
+                  OK — Enregistrer
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400 text-center">Aucun message n’est envoyé maintenant : retrouvez retards, absences et sorties dans le résumé du jour pour prévenir les parents.</p>
+            </div>
+          </div>
+        );
+      })()
+    : null;
+
+  const tSheet = pendingTeacher
+    ? (() => {
+        const t = pendingTeacher;
+        const already = tScans[`${todayIso()}_${t.id}`];
+        return (
+          <div className="fixed inset-0 z-[150] bg-indigo-50 overflow-y-auto">
+            <div className="min-h-full max-w-2xl mx-auto p-4 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-3 py-1.5 rounded-xl text-xs font-extrabold text-white bg-indigo-700">ENSEIGNANT • {hhmm(openedAt || new Date().toISOString())}</span>
+                <button type="button" onClick={closeSheet} className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white text-slate-700 hover:bg-slate-100 cursor-pointer inline-flex items-center gap-1.5">
+                  <X className="w-4 h-4" /> Fermer
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+                <div className="w-40 h-52 rounded-3xl overflow-hidden bg-white border-2 border-indigo-200 flex items-center justify-center text-indigo-500 text-6xl font-extrabold shrink-0">
+                  {t.avatar ? <img src={t.avatar} alt="" className="w-full h-full object-cover" /> : (t.fullName || '?')[0]}
+                </div>
+                <div className="min-w-0 text-center sm:text-left space-y-1.5">
+                  <p className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight break-words">{t.fullName}</p>
+                  <p className="text-lg text-slate-700">Matière : <b>{t.subject || '—'}</b></p>
+                  <p className="text-base text-slate-700">Classes : <b>{t.classes || '—'}</b></p>
+                  <p className="text-base text-slate-700">Domicile : <b>{t.address || '—'}</b></p>
+                  <p className="text-base text-slate-700 font-mono">{t.phone || ''}</p>
+                </div>
+              </div>
+              {already ? (
+                <p className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-base font-bold text-amber-800">Déjà pointé(e) à {hhmm(already.at)} aujourd’hui.</p>
+              ) : (
+                <p className="p-4 rounded-2xl bg-white border-2 border-indigo-200 text-center text-xl font-black text-indigo-800">Enseignant arrivé à {hhmm(openedAt || new Date().toISOString())}</p>
+              )}
+              <div className="mt-auto grid grid-cols-2 gap-3 pt-2">
+                <button type="button" onClick={closeSheet} className="py-4 rounded-2xl text-base font-extrabold bg-white text-slate-700 hover:bg-slate-100 cursor-pointer">
+                  Annuler
+                </button>
+                <button type="button" disabled={!!already} onClick={() => saveTeacher(t)} className="py-4 rounded-2xl text-base font-black text-white bg-indigo-700 hover:bg-indigo-800 disabled:opacity-40 cursor-pointer">
+                  OK — Enseignant arrivé
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()
+    : null;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {sheet}
+      {tSheet}
+      {toast && (
+        <div role="status" className="fixed top-3 left-1/2 -translate-x-1/2 z-[2000] w-[calc(100%-24px)] max-w-md px-4 py-3 rounded-2xl shadow-2xl bg-emerald-600 text-white text-sm font-bold flex items-center gap-2">
+          <CheckCircle2 className="w-5 h-5 shrink-0" /> {toast}
+        </div>
+      )}
       <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-extrabold text-slate-900 font-heading flex items-center gap-2">
-            <ScanLine className="w-4 h-4 text-emerald-600" /> Arrivées du {frDate(day)}
+            <ScanLine className="w-4 h-4 text-emerald-600" /> Scanner • {frDate(day)}
           </h2>
           <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
-            {arrivedCount} / {students.length} arrivés
+            {students.filter((s) => scans[`${day}_${s.id}`]).length} / {students.length} arrivés
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Arrivée, retard ou sortie">
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Arrivée ou sortie">
           {(
             [
               ['arrivee', 'Arrivée'],
@@ -954,8 +1366,6 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
               onClick={() => {
                 setMode(id);
                 setError('');
-                setResult(null);
-                setPending(null);
               }}
               className={`py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
                 mode === id ? (id === 'arrivee' ? 'bg-emerald-600 text-white border-emerald-600' : id === 'motif' ? 'bg-rose-600 text-white border-rose-600' : 'bg-indigo-600 text-white border-indigo-600') : 'bg-white text-slate-600 border-slate-200'
@@ -968,13 +1378,13 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
 
         <div className="relative rounded-2xl overflow-hidden bg-slate-900 aspect-[4/3] flex items-center justify-center">
           <video ref={videoRef} muted playsInline className={`w-full h-full object-cover ${active ? '' : 'hidden'}`} />
-          {!active && <p className="text-xs text-slate-300 px-6 text-center">Appuyez sur « Démarrer la caméra » puis présentez le QR de la carte de l’élève.</p>}
+          {!active && <p className="text-xs text-slate-300 px-6 text-center">Appuyez sur « Démarrer la caméra » puis présentez le QR de la carte de l’élève ou du badge de l’enseignant.</p>}
           {active && <div className="absolute inset-[18%] border-2 border-amber-400 rounded-2xl pointer-events-none" />}
         </div>
 
         <div className="flex gap-2">
           {!active ? (
-            <button type="button" onClick={start} className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
+            <button type="button" onClick={() => void start()} className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
               <Camera className="w-4 h-4" /> Démarrer la caméra
             </button>
           ) : (
@@ -987,237 +1397,91 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
         {error && <p className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">{error}</p>}
 
         <div className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sans caméra : chercher l’élève</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Sans caméra : chercher l’élève ou l’enseignant</p>
           <input
             value={manual}
             onChange={(e) => setManual(e.target.value)}
             placeholder="Nom, numéro (ID-014) ou matricule…"
             className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
           />
-          {manualMatches.map((s) => (
+          {manualMatches.map((m) => (
             <button
-              key={s.id}
+              key={m.kind + (m.s?.id || m.t?.id)}
               type="button"
               onClick={() => {
                 setManual('');
-                setPending(s);
-                setResult(null);
+                if (m.s) openStudent(m.s);
+                else if (m.t) openTeacher(m.t);
               }}
               className="w-full text-left px-3 py-2 rounded-xl border border-slate-200 hover:bg-emerald-50 text-xs cursor-pointer"
             >
-              <span className="font-bold text-slate-900">{s.fullName}</span> <span className="text-slate-500">• {s.grade}</span>
+              <span className="font-bold text-slate-900">{m.s?.fullName || m.t?.fullName}</span>{' '}
+              <span className="text-slate-500">• {m.s ? m.s.grade : 'Enseignant'}</span>
             </button>
           ))}
         </div>
       </div>
 
       <div className="space-y-5">
-        {pending && (
-          // Fenêtre CENTRÉE : fiche de l'élève scanné, petite et lisible sur téléphone.
-          <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/60 p-4">
-            <div className="w-full max-w-md max-h-[94vh] overflow-y-auto bg-white rounded-3xl shadow-2xl p-5 space-y-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-24 h-32 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 text-3xl font-extrabold shrink-0">
-                    {pending.avatar ? <img src={pending.avatar} alt="" className="w-full h-full object-cover" /> : (pending.firstName || '?')[0]}
-                  </div>
-                  <div className="min-w-0 text-sm space-y-1">
-                    <p className="text-lg font-extrabold text-slate-900 break-words leading-tight">{pending.fullName}</p>
-                    <p className="text-slate-700">Classe : <b>{pending.grade}</b></p>
-                    <p className="text-slate-700">N° <b>{pending.studentNumber || '—'}</b> • Mat. <b>{pending.matricule || '—'}</b></p>
-                    <p className="text-slate-700">Parent : <b>{pending.guardianName || '—'}</b></p>
-                    <p className="text-slate-700 font-mono">{parentPhone(pending) || 'aucun numéro'}</p>
-                  </div>
-                </div>
-                <button type="button" onClick={() => setPending(null)} className="p-2 rounded-xl text-slate-500 bg-slate-100 hover:bg-slate-200 cursor-pointer" aria-label="Fermer">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              {(() => {
-                const d = docsOf(pending);
-                const paid = Number((pending as any).paidAmount) || 0;
-                const left = Number((pending as any).balanceRemaining ?? Math.max(0, (Number((pending as any).tuitionAmount) || 0) - paid)) || 0;
-                const chip = (ok: boolean, label: string) => (
-                  <span key={label} className={`px-2 py-1 rounded-lg text-[11px] font-bold border ${ok ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
-                    {ok ? '✔' : '✘'} {label}
-                  </span>
-                );
-                return (
-                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Dossier de l’élève</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {chip(left <= 0, left <= 0 ? 'Scolarité soldée' : `Scolarité : reste ${left.toLocaleString('fr-FR')} F`)}
-                      {d && chip(d.hasBirthCertificate, 'Extrait de naissance')}
-                      {d && chip(d.hasReportCard, 'Bulletin précédent')}
-                      {d && chip(d.hasRegistrationForm, 'Fiche d’inscription')}
-                      {d && d.otherDocs.map((o) => chip(true, o.title))}
-                    </div>
-                    {paid > 0 && <p className="text-[11px] text-slate-500">Déjà versé : {paid.toLocaleString('fr-FR')} F</p>}
-                  </div>
-                );
-              })()}
-              {mine(pending.id) && mode === 'arrivee' && <p className="text-[11px] font-bold text-amber-800">Déjà pointé à {hhmm(mine(pending.id)!.at)} aujourd’hui.</p>}
-              {mode === 'motif' ? (
-                <>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Motif de la sortie</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {MOTIF_REASONS.map((r) => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => setExitReason(r.id)}
-                        className={`py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${exitReason === r.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200'}`}
-                      >
-                        {r.label}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      registerExit(pending, exitReason);
-                      setPending(null);
-                    }}
-                    className="w-full py-3 rounded-xl text-sm font-extrabold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer"
-                  >
-                    Valider la sortie puis prévenir le parent
-                  </button>
-                </>
-              ) : mode === 'sortie' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    registerExit(pending, 'fin_classes');
-                    setPending(null);
-                  }}
-                  className="w-full py-3 rounded-xl text-sm font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
-                >
-                  Valider la sortie (fin des cours) puis prévenir le parent
-                </button>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      register(pending, false);
-                      setPending(null);
-                    }}
-                    className="py-3.5 rounded-xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-                  >
-                    Présent
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      register(pending, true);
-                      setPending(null);
-                    }}
-                    className="py-3.5 rounded-xl text-sm font-extrabold text-white bg-amber-500 hover:bg-amber-600 cursor-pointer"
-                  >
-                    En retard
-                  </button>
-                </div>
-              )}
-              <p className="text-[10px] text-slate-400">Carte perdue ? Cherchez l’élève par nom ou matricule, vérifiez sa fiche, puis validez.</p>
-            </div>
-          </div>
-        )}
-        {result && (
-          // Fenêtre CENTRÉE : résultat du scan, avec le choix du mode d'envoi au parent.
-          <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/60 p-4">
-            <div className={`w-full max-w-md max-h-[94vh] overflow-y-auto rounded-3xl shadow-2xl p-5 space-y-3.5 ${result.already ? 'bg-amber-50' : 'bg-emerald-50'}`}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-16 h-20 rounded-xl overflow-hidden bg-white border border-emerald-200 flex items-center justify-center text-xl text-emerald-700 font-extrabold shrink-0">
-                    {result.student.avatar ? <img src={result.student.avatar} alt="" className="w-full h-full object-cover" /> : (result.student.firstName || '?')[0]}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-extrabold text-slate-900 break-words leading-tight">{result.student.fullName}</p>
-                    <p className="text-xs text-slate-600">{result.student.grade} • {result.student.studentNumber}</p>
-                    <p className={`text-xs font-bold mt-1 flex items-center gap-1 ${result.already ? 'text-amber-800' : 'text-emerald-700'}`}>
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      {result.kind === 'sortie'
-                        ? result.already
-                          ? `Sortie déjà enregistrée à ${hhmm(result.at)}`
-                          : `Sorti(e) à ${hhmm(result.at)} • ${(EXIT_REASONS.find((x) => x.id === result.reason) || EXIT_REASONS[EXIT_REASONS.length - 1]).label}`
-                        : result.already
-                        ? `Déjà scanné à ${hhmm(result.at)}`
-                        : result.late
-                        ? `Présent(e) en retard à ${hhmm(result.at)}`
-                        : `Présent(e) à ${hhmm(result.at)}`}
-                    </p>
-                  </div>
-                </div>
-                <button type="button" onClick={() => setResult(null)} className="p-1.5 rounded-lg text-slate-500 bg-white/80 hover:bg-white cursor-pointer" aria-label="Fermer">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs space-y-0.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Parent / tuteur</p>
-                <p className="font-bold text-slate-900">{result.student.guardianName || '—'}</p>
-                <p className="font-mono text-slate-700">{parentPhone(result.student) || 'Aucun numéro enregistré'}</p>
-              </div>
-              {waResult ? (
-                <div className="space-y-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Prévenir le parent par</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <a
-                      href={waResult}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => {
-                        if (result.kind !== 'sortie') markNotified(result.student);
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-white bg-[#25D366] hover:bg-[#1ebe5b] cursor-pointer"
-                    >
-                      <MessageCircle className="w-4 h-4" /> WhatsApp
-                    </a>
-                    <a
-                      href={smsResult}
-                      onClick={() => {
-                        if (result.kind !== 'sortie') markNotified(result.student);
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-700 hover:bg-slate-800 cursor-pointer"
-                    >
-                      SMS
-                    </a>
-                  </div>
-                </div>
-              ) : (
-                <p className="p-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-600">Aucun numéro pour ce parent : renseignez-le dans la fiche de l’élève.</p>
-              )}
-              {mine(result.student.id)?.notifiedAt && (
-                <p className="text-[11px] text-emerald-800">Parent averti à {hhmm(mine(result.student.id)!.notifiedAt!)}.</p>
-              )}
-            </div>
-          </div>
-        )}
-
         <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
-          <h2 className="text-sm font-extrabold text-slate-900 font-heading flex items-center gap-2">
-            <Users className="w-4 h-4 text-amber-600" /> Pas encore arrivés ({absentees.length})
-          </h2>
-          <p className="text-[11px] text-slate-500">Après le contrôle du matin, prévenez les parents des élèves non scannés.</p>
-          <div className="max-h-[360px] overflow-y-auto divide-y divide-slate-100">
-            {absentees.length === 0 && <p className="py-4 text-xs text-slate-500 text-center">Tous les élèves ont été scannés.</p>}
-            {absentees.map((s) => {
-              const url = waAbsent(s);
-              return (
-                <div key={s.id} className="py-2 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-900 break-words">{s.fullName}</p>
-                    <p className="text-[11px] text-slate-500">{s.grade}</p>
-                  </div>
-                  {url ? (
-                    <a href={url} target="_blank" rel="noopener noreferrer" className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-white bg-[#25D366] hover:bg-[#1ebe5b]">
-                      <MessageCircle className="w-3.5 h-3.5" /> Absent
-                    </a>
-                  ) : (
-                    <span className="text-[11px] text-slate-400 shrink-0">Pas de numéro</span>
-                  )}
-                </div>
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-extrabold text-slate-900 font-heading flex items-center gap-2">
+              <Users className="w-4 h-4 text-amber-600" /> Résumé du jour
+            </h2>
+            <input type="date" value={viewDay} max={todayIso()} onChange={(e) => e.target.value && setViewDay(e.target.value)} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-bold" aria-label="Date du résumé" />
+          </div>
+          <div className="grid grid-cols-4 gap-1.5" role="tablist">
+            {(
+              [
+                ['absents', 'Absents', absentees.length, 'bg-rose-600 border-rose-600'],
+                ['retards', 'Retards', lateList.length, 'bg-amber-500 border-amber-500'],
+                ['sorties', 'Sorties', exitList.length, 'bg-indigo-600 border-indigo-600'],
+                ['presents', 'Présents', presentList.length, 'bg-emerald-600 border-emerald-600'],
+              ] as const
+            ).map(([id, label, n, c]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setSection(id)}
+                className={`py-2 rounded-xl text-[11px] font-extrabold border-2 cursor-pointer leading-tight ${section === id ? `${c} text-white` : 'bg-white text-slate-600 border-slate-200'}`}
+              >
+                {label}
+                <span className="block text-sm font-black">{n}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500">
+            {section === 'absents' && (presentList.length === 0 ? 'Aucun élève scanné à cette date : la liste ci-dessous n’est pas fiable.' : 'Élèves non scannés ce jour : prévenez les parents par appel, WhatsApp, SMS ou Gmail.')}
+            {section === 'retards' && 'Élèves arrivés en retard, avec l’heure enregistrée.'}
+            {section === 'sorties' && 'Élèves sortis avec l’heure et le motif.'}
+            {section === 'presents' && 'Élèves présents et leur heure d’arrivée.'}
+          </p>
+          <div className="max-h-[420px] overflow-y-auto divide-y divide-slate-100">
+            {sectionList.length === 0 && <p className="py-4 text-xs text-slate-500 text-center">Aucun élève dans cette liste.</p>}
+            {sectionList.map((s) =>
+              section === 'absents' ? (
+                <Row key={s.id} s={s} text={absentText(s)} subject={`Absence de ${s.fullName}`} />
+              ) : section === 'retards' ? (
+                <Row key={s.id} s={s} info={`arrivé(e) à ${hhmm(rec(s.id)!.at)}`} text={lateText(s)} subject={`Retard de ${s.fullName}`} />
+              ) : section === 'sorties' ? (
+                <Row key={s.id} s={s} info={`sorti(e) à ${hhmm(rec(s.id)!.exitAt!)}`} text={exitText(s)} subject={`Sortie de ${s.fullName}`} />
+              ) : (
+                <Row key={s.id} s={s} info={`${rec(s.id)!.late ? 'en retard' : 'à l’heure'} • ${hhmm(rec(s.id)!.at)}`} text={`${greet(s)}Votre enfant ${s.fullName} (${s.grade}) est bien arrivé(e) à l'école ce ${dayLabel} à ${hhmm(rec(s.id)!.at)}.\n\n${sign()}`} subject={`Arrivée de ${s.fullName}`} />
+              )
+            )}
+          </div>
+        </div>
+
+        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-2">
+          <h2 className="text-sm font-extrabold text-slate-900 font-heading">Enseignants arrivés ({teachersIn.length} / {teachersAll.length})</h2>
+          {teachersIn.length === 0 && <p className="text-xs text-slate-500">Aucun enseignant scanné ce jour.</p>}
+          <div className="divide-y divide-slate-100">
+            {teachersIn.map((t) => (
+              <div key={t.id} className="py-1.5 grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-center text-xs">
+                <span className="font-bold text-slate-900 truncate">{t.fullName}</span>
+                <span className="font-mono font-bold text-indigo-700">{hhmm(tScans[`${viewDay}_${t.id}`].at)}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

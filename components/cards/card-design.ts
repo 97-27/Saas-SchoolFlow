@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Carte scolaire : dessin (HTML + CSS) partagé par l'aperçu à l'écran et la feuille imprimée.
  * Format carte bancaire (85,6 × 54 mm). Recto : identité de l'élève ; verso : QR code + contacts.
  * Couleurs de SchoolFlow : vert (#047857), jaune (#f59e0b), noir (#0f172a) et blanc.
@@ -189,7 +189,106 @@ export function pagesHtml(list: Student[], school: School, qrs: Record<string, s
   return pages;
 }
 
+/* ═════════ BADGE ENSEIGNANT : mêmes en-têtes que la carte élève, couleur indigo, QR centré au verso ═════════ */
+export const TEACHER_QR_PREFIX = 'SFT1';
+export const teacherQrPayload = (slug: string, staffId: string) => `${TEACHER_QR_PREFIX}|${slug}|${staffId}`;
+export function parseTeacherQr(text: string): { slug: string; staffId: string } | null {
+  const parts = String(text || '').trim().split('|');
+  if (parts.length !== 3 || parts[0] !== TEACHER_QR_PREFIX || !parts[1] || !parts[2]) return null;
+  return { slug: parts[1], staffId: parts[2] };
+}
+
+export type TeacherBadgeInfo = { id: string; fullName: string; subject?: string; classes?: string; address?: string; phone?: string; avatar?: string; matricule?: string };
+
+export const TEACHER_CSS = `
+.sfc.t{border-color:#312e81}
+.sfc.t .sfc-head,.sfc.t .sfc-vhead{background:#4338ca}
+.sfc.t .sfc-stripe{background:#f59e0b}
+.sfc.t .sfc-title,.sfc.t .sfc-photo{color:#4338ca}
+.sfc.t .sfc-photo{border-color:#4338ca;background:#eef2ff}
+.sfc.t .sfc-foot{background:#1e1b4b}
+.sfc.t .sfc-band{background:#eef2ff;color:#4338ca}
+.sfc.t .sfc-vbody{flex-direction:column;align-items:center;gap:1.2mm;padding-top:1.6mm}
+.sfc.t .sfc-qr{width:30mm;height:30mm;border-color:#312e81}
+.sfc.t .sfc-tphones{font-size:2.6mm;font-weight:800;text-align:center;color:#312e81;line-height:1.3;white-space:nowrap}
+.sfc.t .sfc-tphones i{font-style:normal;color:#475569;font-weight:700}
+.sfc.t .sfc-lost{background:#f59e0b}
+`;
+
+function schoolHeadHtml(school: School): string {
+  const baseName = (school.receiptHeaderFullName || school.name || '').toUpperCase();
+  const sigle = school.shortName && school.shortName.toUpperCase() !== baseName ? school.shortName.toUpperCase() : '';
+  const fullName = sigle && baseName.length + sigle.length + 3 <= 44 ? `${baseName} (${sigle})` : baseName;
+  const slogan = (school.receiptHeaderSlogan || school.slogan || '').trim();
+  const approval = (school.approvalNumber || '').trim();
+  const devise = (school.receiptHeaderMotto || school.motto || '').trim();
+  const cycles = schoolCycles(school).join(' • ');
+  const logo = school.logoUrl ? `<img class="sfc-logo" src="${esc(school.logoUrl)}" alt="">` : '<div class="sfc-logo-empty"></div>';
+  const emblem = school.countryEmblemUrl ? `<img class="sfc-logo" src="${esc(school.countryEmblemUrl)}" alt="">` : '<div class="sfc-logo-empty"></div>';
+  const lines = [
+    slogan ? `<span class="y">${esc(slogan)}</span>` : '',
+    approval ? `<span>Agrément : ${esc(approval)}</span>` : '',
+    devise ? `<span class="i">${esc(devise)}</span>` : '',
+    cycles ? `<span class="y">${esc(cycles)}</span>` : '',
+  ].join('');
+  return `<div class="sfc-head">${logo}<div class="sfc-school"><b style="font-size:${nameFontMm(fullName).toFixed(2)}mm">${esc(fullName)}</b>${lines}</div>${emblem}</div>`;
+}
+
+export function teacherRectoHtml(t: TeacherBadgeInfo, school: School): string {
+  const dots = '.......';
+  const initialsOf = (t.fullName || '?').split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase();
+  const photo = t.avatar ? `<img src="${esc(t.avatar)}" alt="">` : esc(initialsOf);
+  const year = school.academicYear || '';
+  return `<div class="sfc t">
+  ${schoolHeadHtml(school)}
+  <div class="sfc-stripe"></div>
+  <div class="sfc-body">
+    <div class="sfc-photo">${photo}</div>
+    <div class="sfc-info">
+      <div class="sfc-title">CARTE PROFESSIONNELLE${year ? ` : ${esc(year)}` : ''}</div>
+      <div class="sfc-line"><i>Nom :</i> <b>${esc((t.fullName || '').toUpperCase())}</b></div>
+      <div class="sfc-line"><i>Matière :</i> <b>${esc(t.subject || dots)}</b></div>
+      <div class="sfc-line"><i>Classes :</i> <b>${esc(t.classes || dots)}</b></div>
+      <div class="sfc-line"><i>Domicile :</i> <b>${esc(t.address || dots)}</b></div>
+      <div class="sfc-line"><i>Contact :</i> <b>${esc(t.phone || dots)}</b></div>
+    </div>
+  </div>
+  <div class="sfc-foot"><span>${esc(school.directorName ? `Directeur : ${school.directorName}` : '')}</span><span>${esc(schoolContact(school))}</span></div>
+</div>`;
+}
+
+export function teacherVersoHtml(t: TeacherBadgeInfo, school: School, qrDataUrl: string): string {
+  const qr = qrDataUrl ? `<img src="${esc(qrDataUrl)}" alt="QR">` : '';
+  const phones = schoolContacts(school);
+  const title = `${(school.shortName || school.name).toUpperCase()} • PERSONNEL ENSEIGNANT`;
+  return `<div class="sfc t">
+  <div class="sfc-vhead" style="font-size:${Math.max(1.6, Math.min(2.5, 78 / (Math.max(title.length, 1) * 0.66))).toFixed(2)}mm">${esc(title)}</div>
+  <div class="sfc-conf">${esc(confessionLabel(school))}</div>
+  <div class="sfc-vbody">
+    <div class="sfc-qr">${qr}</div>
+    <div class="sfc-tphones"><i>Appeler l’école :</i> ${phones.length ? esc(phones.join(' / ')) : '—'}</div>
+  </div>
+  <div class="sfc-lost">En cas de perte, merci de rapporter ce badge à l’établissement.</div>
+</div>`;
+}
+
+export function teacherRowHtml(t: TeacherBadgeInfo, school: School, qr: string): string {
+  return `<div class="sfc-row">${teacherRectoHtml(t, school)}${teacherVersoHtml(t, school, qr)}</div>`;
+}
+export function teacherPagesHtml(list: TeacherBadgeInfo[], school: School, qrs: Record<string, string>): string[] {
+  const pages: string[] = [];
+  for (let i = 0; i < list.length; i += CARDS_PER_PAGE) {
+    pages.push(`<div class="sfc-page">${list.slice(i, i + CARDS_PER_PAGE).map((t) => teacherRowHtml(t, school, qrs[t.id] || '')).join('')}</div>`);
+  }
+  return pages;
+}
+
+/** Une rangée (carte + verso) d'un élève : utilisée par l'aperçu avec cases à cocher. */
+export function studentRowHtml(s: Student, school: School, qr: string): string {
+  return `<div class="sfc-row">${cardRectoHtml(s, school)}${cardVersoHtml(s, school, qr)}</div>`;
+}
+
 export function printDocumentHtml(body: string, title: string): string {
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>@page{size:A4;margin:6mm}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}${CARD_CSS}</style></head><body>${body}</body></html>`;
+<style>@page{size:A4;margin:6mm}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}${CARD_CSS}${TEACHER_CSS}</style></head><body>${body}</body></html>`;
 }
