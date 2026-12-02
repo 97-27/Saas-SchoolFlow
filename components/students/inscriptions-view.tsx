@@ -607,10 +607,14 @@ export function InscriptionsView({
     const isClasseValid = Boolean(grade && grade.trim());
     const isStatutValid = Boolean(enrollmentType);
     const isParentValid = Boolean(guardianName.trim());
+    // Les trois contacts (appel, WhatsApp, Gmail) sont obligatoires pour une NOUVELLE inscription.
+    // Un élève déjà inscrit (versement ajouté, fiche modifiée) n'est jamais bloqué par eux : sa fiche
+    // garde son ancien contact et l'e-mail se complète quand le parent le donne.
+    const isExisting = Boolean(selectedStudentId);
     const digitsOk = (v: string) => v.replace(/\D/g, '').length >= 8;
-    const isWhatsappValid = digitsOk(whatsappPhone);
-    const isCallValid = digitsOk(callPhone);
-    const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(guardianEmail.trim());
+    const isWhatsappValid = isExisting ? Boolean(whatsappPhone.trim()) : digitsOk(whatsappPhone);
+    const isCallValid = isExisting ? true : digitsOk(callPhone);
+    const isEmailValid = isExisting ? true : /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(guardianEmail.trim());
     const isAdresseValid = Boolean(address.trim());
 
     const isAllComplete =
@@ -664,6 +668,7 @@ export function InscriptionsView({
     callPhone,
     guardianEmail,
     address,
+    selectedStudentId,
   ]);
 
   const isSubmitAllowed = formValidation.isAllComplete;
@@ -3052,7 +3057,11 @@ export function InscriptionsView({
                 <input
                   type="tel"
                   value={whatsappPhone}
-                  onChange={(e) => setWhatsappPhone(e.target.value)}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (!callPhone || callPhone === whatsappPhone) setCallPhone(v);
+                    setWhatsappPhone(v);
+                  }}
                   placeholder="+225 07 00 00 00 00"
                   className={`w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 border focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono font-semibold transition-all ${whatsappPhone && !formValidation.isWhatsappValid ? 'border-rose-400' : 'border-slate-200'}`}
                 />
