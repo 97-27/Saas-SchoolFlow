@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { OtpInput } from '@/components/auth/otp-input';
 import { PrivacyPolicyModal } from '@/components/legal/privacy-policy';
 import { PRIVACY_VERSION } from '@/lib/legal/privacy';
+import { SUPPORT_PHONE_DISPLAY, supportWhatsAppUrl } from '@/lib/data/support-contact';
 import { NoticeModal } from '@/components/ui/notice-modal';
 import { useRouter } from 'next/navigation';
 import {
@@ -2265,7 +2266,7 @@ export function LoginView({
                           className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-mono font-bold text-slate-900 tracking-widest placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400"
                         />
                       </div>
-                      <p className="text-[10px] text-amber-900/80">Avec une carte dorée, l’accès s’ouvre sans paiement. Contact : +225 01 70 36 36 56</p>
+                      <p className="text-[10px] text-amber-900/80">Avec une carte dorée, l’accès s’ouvre sans paiement. Contact :{' '}<a href={supportWhatsAppUrl('Bonjour SchoolFlow Africa, je souhaite obtenir une carte d’accès dorée.')} target="_blank" rel="noopener noreferrer" className="font-extrabold underline">WhatsApp {SUPPORT_PHONE_DISPLAY}</a></p>
                     </div>
                   </div>
                 </div>

@@ -3,9 +3,10 @@
  * publique /confidentialite et enregistré avec la version acceptée par chaque école.
  * À faire relire par un juriste avant diffusion commerciale ; changer PRIVACY_VERSION à chaque modification.
  */
+import { SUPPORT_PHONE_DISPLAY } from '@/lib/data/support-contact';
 export const PRIVACY_VERSION = '2026-12-01';
 export const PRIVACY_UPDATED = '1er décembre 2026';
-export const SUPPORT_PHONE = '+225 01 70 36 36 56';
+export const SUPPORT_PHONE = SUPPORT_PHONE_DISPLAY;
 
 export type PrivacySection = { title: string; paragraphs?: string[]; bullets?: string[] };
 

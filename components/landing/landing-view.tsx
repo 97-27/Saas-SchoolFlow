@@ -1,5 +1,6 @@
 'use client';
 
+import { SUPPORT_PHONE_DISPLAY, SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_TEL_URL, supportWhatsAppUrl } from '@/lib/data/support-contact';
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -1287,13 +1288,24 @@ export function LandingView() {
           <div>
             <h4 className="font-bold text-white uppercase tracking-wider text-xs mb-3">Assistance & Contact</h4>
             <ul className="space-y-2">
-              <li className="flex items-center gap-2 text-white">
-                <Phone className="w-4 h-4 text-emerald-400" /> +225 07 48 92 11 00
+              <li>
+                <a href={supportWhatsAppUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-white hover:text-emerald-300 transition-colors">
+                  <Phone className="w-4 h-4 text-emerald-400" /> WhatsApp {SUPPORT_PHONE_DISPLAY}
+                </a>
               </li>
-              <li className="flex items-center gap-2 text-white">
-                <Mail className="w-4 h-4 text-emerald-400" /> contact@schoolflow.ci
+              <li>
+                <a href={SUPPORT_TEL_URL} className="flex items-center gap-2 text-white hover:text-emerald-300 transition-colors">
+                  <Phone className="w-4 h-4 text-emerald-400" /> Appeler {SUPPORT_PHONE_DISPLAY}
+                </a>
               </li>
-              <li className="text-slate-400">Abidjan, Côte d'Ivoire & Dakar, Sénégal</li>
+              {SUPPORT_EMAIL && (
+                <li>
+                  <a href={SUPPORT_MAIL_URL} className="flex items-center gap-2 text-white hover:text-emerald-300 transition-colors">
+                    <Mail className="w-4 h-4 text-emerald-400" /> {SUPPORT_EMAIL}
+                  </a>
+                </li>
+              )}
+              <li className="text-slate-400">Abidjan, Côte d'Ivoire</li>
             </ul>
           </div>
         </div>
@@ -1303,6 +1315,17 @@ export function LandingView() {
           <p className="text-emerald-400 font-medium">Fait avec 💚 pour l'excellence de l'éducation en Afrique</p>
         </div>
       </footer>
+
+      {/* Bouton WhatsApp flottant : ouvre directement la conversation avec SchoolFlow Africa */}
+      <a
+        href={supportWhatsAppUrl()}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Écrire à SchoolFlow Africa sur WhatsApp"
+        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-[#25D366] hover:bg-[#1ebe5b] text-white text-xs font-extrabold shadow-xl shadow-emerald-900/30 transition-all hover:-translate-y-0.5 print:hidden"
+      >
+        <Phone className="w-4 h-4" /> WhatsApp
+      </a>
 
       {/* ═══════════════ MODALE APERÇU DÉMO (Reste sur la Landing Page) ═══════════════ */}
       {isDemoModalOpen && (

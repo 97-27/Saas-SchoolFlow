@@ -3,8 +3,8 @@
 import React from 'react';
 import { AlertTriangle, MessageCircle, X } from 'lucide-react';
 
-export const SUPPORT_PHONE_DISPLAY = '+225 01 70 36 36 56';
-export const SUPPORT_WHATSAPP_URL = 'https://wa.me/2250170363656';
+import { SUPPORT_PHONE_DISPLAY, SUPPORT_WHATSAPP_URL } from '@/lib/data/support-contact';
+export { SUPPORT_PHONE_DISPLAY, SUPPORT_WHATSAPP_URL };
 
 /**
  * Grande fenêtre rouge au milieu de l'écran : suspension, échéance proche, suppression programmée.
