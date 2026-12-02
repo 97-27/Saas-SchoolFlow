@@ -1022,7 +1022,20 @@ function isUserTyping(): boolean {
  * mise à jour avait eu lieu). Il reste affiché jusqu'au rechargement ; la personne termine sa
  * saisie puis clique. Couleurs de l'application : fond noir, bouton vert, pastille jaune.
  */
-function showAppUpdateBanner(): void {
+const ACK_BUILD_KEY = 'sf_ack_build_v1';
+const ackBuild = (v?: string) => {
+  try {
+    if (v) localStorage.setItem(ACK_BUILD_KEY, v);
+  } catch (e) {}
+};
+
+/**
+ * mode « stale »     : ce navigateur tourne sur une ANCIENNE version → il faut cliquer pour mettre à jour (rechargement
+ *                      seulement après le clic, jamais tout seul) ;
+ * mode « installed » : cet appareil vient de recevoir une NOUVELLE version (rafraîchie par ailleurs) → le message
+ *                      s'affiche quand même, une fois, et la personne confirme qu'elle l'a vu.
+ */
+function showAppUpdateBanner(mode: 'stale' | 'installed' = 'stale', ackVersion?: string): void {
   if (appUpdateBannerShown || typeof document === 'undefined') return;
   appUpdateBannerShown = true;
 
@@ -1068,7 +1081,21 @@ function showAppUpdateBanner(): void {
     'font:800 13.5px/1.2 inherit;cursor:pointer;box-shadow:0 6px 16px rgba(220,38,38,.35)';
   btn.onmouseenter = () => (btn.style.background = '#b91c1c');
   btn.onmouseleave = () => (btn.style.background = '#dc2626');
+  let lockKey: ((ev: KeyboardEvent) => void) | null = null;
+  let lockFocus: ((ev: FocusEvent) => void) | null = null;
+  let guard: MutationObserver | null = null;
   btn.onclick = () => {
+    if (mode === 'installed') {
+      // Version déjà active sur cet appareil : on enregistre qu'elle a été vue et on libère l'écran.
+      ackBuild(ackVersion);
+      if (lockKey) document.removeEventListener('keydown', lockKey, true);
+      if (lockFocus) document.removeEventListener('focusin', lockFocus);
+      guard?.disconnect();
+      veil.remove();
+      appUpdateBannerShown = false;
+      return;
+    }
+    ackBuild(ackVersion);
     if (btn.disabled) return;
     btn.disabled = true;
     btn.style.cursor = 'progress';
@@ -1109,23 +1136,35 @@ function showAppUpdateBanner(): void {
   btn.focus();
 
   // Verrouillage : le focus reste sur le bouton, Échap / Tab / clavier sont neutralisés hors bouton.
-  document.addEventListener(
-    'keydown',
-    (ev) => {
-      if (ev.target === btn && (ev.key === 'Enter' || ev.key === ' ')) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      btn.focus();
-    },
-    true,
-  );
-  document.addEventListener('focusin', (ev) => {
+  lockKey = (ev: KeyboardEvent) => {
+    if (ev.target === btn && (ev.key === 'Enter' || ev.key === ' ')) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    btn.focus();
+  };
+  lockFocus = (ev: FocusEvent) => {
     if (!veil.contains(ev.target as Node)) btn.focus();
-  });
+  };
+  document.addEventListener('keydown', lockKey, true);
+  document.addEventListener('focusin', lockFocus);
   // La fenêtre ne peut pas être retirée (outils du navigateur) : elle est remise aussitôt.
-  new MutationObserver(() => {
+  guard = new MutationObserver(() => {
     if (!document.body.contains(veil)) document.body.appendChild(veil);
-  }).observe(document.body, { childList: true });
+  });
+  guard.observe(document.body, { childList: true });
+
+  if (mode === 'installed') {
+    head.style.background = 'linear-gradient(135deg,#047857,#059669)';
+    card.style.border = '2px solid #059669';
+    icon.textContent = '✓';
+    title.textContent = 'Application mise à jour';
+    msg.textContent = 'SchoolFlow vient d’être mis à jour : les nouveautés sont déjà actives sur votre appareil. Appuyez sur Continuer pour reprendre votre travail.';
+    btn.textContent = 'Continuer';
+    btn.style.background = '#059669';
+    btn.style.boxShadow = '0 6px 16px rgba(5,150,105,.35)';
+    btn.onmouseenter = () => (btn.style.background = '#047857');
+    btn.onmouseleave = () => (btn.style.background = '#059669');
+  }
 }
 function checkAppVersion(): void {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
@@ -1138,7 +1177,18 @@ function checkAppVersion(): void {
       // (même après déconnexion / reconnexion), la mise à jour est exigée.
       const bundled = process.env.NEXT_PUBLIC_BUILD_ID;
       if (bundled && bundled !== 'local') {
-        if (v !== bundled) showAppUpdateBanner();
+        if (v !== bundled) {
+          // Ce navigateur tourne sur une ancienne version : message bloquant, rechargement seulement au clic.
+          showAppUpdateBanner('stale', v);
+          return;
+        }
+        // Version à jour : si cet appareil n'a pas encore « vu » cette mise à jour, le message s'affiche une fois.
+        let ack: string | null = null;
+        try {
+          ack = localStorage.getItem(ACK_BUILD_KEY);
+        } catch (e) {}
+        if (!ack) ackBuild(bundled); // première utilisation de cet appareil : rien à annoncer
+        else if (ack !== bundled) showAppUpdateBanner('installed', bundled);
         return;
       }
       if (loadedAppVersion === null) {
@@ -1146,7 +1196,7 @@ function checkAppVersion(): void {
         return;
       }
       if (v === loadedAppVersion) return;
-      showAppUpdateBanner();
+      showAppUpdateBanner('stale', v);
     })
     .catch(() => {});
 }
@@ -1161,7 +1211,9 @@ export function startVersionWatch(): void {
   versionWatchStarted = true;
   // Aperçu de la fenêtre de mise à jour : ajouter ?apercu-maj=1 à l'adresse de n'importe quelle page.
   try {
-    if (new URLSearchParams(window.location.search).get('apercu-maj') === '1') showAppUpdateBanner();
+    const q = new URLSearchParams(window.location.search).get('apercu-maj');
+    if (q === '1') showAppUpdateBanner('stale');
+    if (q === '2') showAppUpdateBanner('installed');
   } catch (e) {}
   checkAppVersion();
   window.setInterval(() => {

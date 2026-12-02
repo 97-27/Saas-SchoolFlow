@@ -66,6 +66,7 @@ export interface Student {
   guardianPhone: string;
   whatsappPhone: string; // Contact WhatsApp du parent
   secondaryPhones?: string[]; // Autres numéros de contact enregistrés (jusqu'à 3)
+  guardianEmail?: string; // Adresse e-mail (Gmail) du parent : obligatoire à l'inscription
   registrationFee?: number; // Droit d'inscription en FCFA
   tuitionAmount: number; // Somme initiale de la scolarité en FCFA
   discountAmount?: number; // Réduction accordée (ex: 5 000 FCFA, 10 000 FCFA)

@@ -1330,7 +1330,7 @@ export function BulletinsView({
                         <span className="text-[11px] font-semibold text-slate-700 block truncate max-w-[160px]">
                           {stu.guardianName}
                         </span>
-                        <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} name={stu.guardianName} size="xs" />
+                        <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} email={stu.guardianEmail} name={stu.guardianName} size="xs" />
                       </div>
                     </td>
 

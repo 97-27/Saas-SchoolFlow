@@ -1,4 +1,5 @@
 'use client';
+import { ParentContact } from '@/components/ui/parent-contact';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 
@@ -456,6 +457,14 @@ export function HealthView({ initialStudents, school, schoolSlug }: HealthViewPr
                       </p>
                     )}
                     <p className="text-[10.5px] text-slate-400 mt-1">Enregistré par {inc.recordedBy}</p>
+                    {(() => {
+                      const stu = students.find((x) => x.id === inc.studentId);
+                      return stu ? (
+                        <div className="mt-2">
+                          <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} email={stu.guardianEmail} name={stu.guardianName} size="xs" />
+                        </div>
+                      ) : null;
+                    })()}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button

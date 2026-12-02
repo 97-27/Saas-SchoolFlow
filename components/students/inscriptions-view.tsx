@@ -299,6 +299,9 @@ export function InscriptionsView({
   const [address, setAddress] = useState('');
   const [guardianName, setGuardianName] = useState('');
   const [whatsappPhone, setWhatsappPhone] = useState('');
+  // Les trois moyens obligatoires pour joindre le parent : numéro d'appel, numéro WhatsApp, adresse e-mail (Gmail).
+  const [callPhone, setCallPhone] = useState('');
+  const [guardianEmail, setGuardianEmail] = useState('');
   const [customMatricule, setCustomMatricule] = useState('');
   const [secondaryPhones, setSecondaryPhones] = useState<string[]>([]);
   const [showSecondaryPhonesOnReceipt, setShowSecondaryPhonesOnReceipt] = useState<boolean>(false);
@@ -604,7 +607,10 @@ export function InscriptionsView({
     const isClasseValid = Boolean(grade && grade.trim());
     const isStatutValid = Boolean(enrollmentType);
     const isParentValid = Boolean(guardianName.trim());
-    const isWhatsappValid = Boolean(whatsappPhone.trim());
+    const digitsOk = (v: string) => v.replace(/\D/g, '').length >= 8;
+    const isWhatsappValid = digitsOk(whatsappPhone);
+    const isCallValid = digitsOk(callPhone);
+    const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(guardianEmail.trim());
     const isAdresseValid = Boolean(address.trim());
 
     const isAllComplete =
@@ -615,6 +621,8 @@ export function InscriptionsView({
       isStatutValid &&
       isParentValid &&
       isWhatsappValid &&
+      isCallValid &&
+      isEmailValid &&
       isAdresseValid;
 
     const missingFields: string[] = [];
@@ -624,7 +632,9 @@ export function InscriptionsView({
     if (!isClasseValid) missingFields.push('Classe demandée');
     if (!isStatutValid) missingFields.push('Statut de l’élève (Nouveau ou Ancien)');
     if (!isParentValid) missingFields.push('Nom du Parent / Tuteur');
-    if (!isWhatsappValid) missingFields.push('Contact WhatsApp Parent');
+    if (!isCallValid) missingFields.push('Numéro d’appel du parent');
+    if (!isWhatsappValid) missingFields.push('Numéro WhatsApp du parent');
+    if (!isEmailValid) missingFields.push('Adresse e-mail (Gmail) du parent');
     if (!isAdresseValid) missingFields.push('Adresse de résidence');
 
     return {
@@ -636,6 +646,8 @@ export function InscriptionsView({
       isStatutValid,
       isParentValid,
       isWhatsappValid,
+      isCallValid,
+      isEmailValid,
       isAdresseValid,
       missingFields,
     };
@@ -649,6 +661,8 @@ export function InscriptionsView({
     enrollmentType,
     guardianName,
     whatsappPhone,
+    callPhone,
+    guardianEmail,
     address,
   ]);
 
@@ -674,6 +688,8 @@ export function InscriptionsView({
         if (draft.address) setAddress(draft.address);
         if (draft.guardianName) setGuardianName(draft.guardianName);
         if (draft.whatsappPhone) setWhatsappPhone(draft.whatsappPhone);
+        if (draft.callPhone) setCallPhone(draft.callPhone);
+        if (draft.guardianEmail) setGuardianEmail(draft.guardianEmail);
         if (draft.secondaryPhones) setSecondaryPhones(draft.secondaryPhones);
         if (draft.isBoarding !== undefined) setIsBoarding(draft.isBoarding);
         if (draft.isCanteen !== undefined) setIsCanteen(draft.isCanteen);
@@ -739,6 +755,8 @@ export function InscriptionsView({
       address,
       guardianName,
       whatsappPhone,
+      callPhone,
+      guardianEmail,
       secondaryPhones,
       isBoarding,
       isCanteen,
@@ -787,6 +805,8 @@ export function InscriptionsView({
     address,
     guardianName,
     whatsappPhone,
+    callPhone,
+    guardianEmail,
     secondaryPhones,
     isBoarding,
     isCanteen,
@@ -841,6 +861,8 @@ export function InscriptionsView({
       setAddress(cleanDisplayAddress(stu.address) || `${schoolState.city || 'Abidjan'}`);
       setGuardianName(stu.guardianName || '');
       setWhatsappPhone(stu.whatsappPhone || stu.guardianPhone || '');
+      setCallPhone(stu.guardianPhone || stu.whatsappPhone || '');
+      setGuardianEmail(stu.guardianEmail || '');
       setSecondaryPhones(stu.secondaryPhones || []);
       setRegistrationFee(stu.registrationFee !== undefined ? stu.registrationFee : (schoolState.defaultRegistrationFee || 0));
       setTuitionAmount(stu.tuitionAmount || 0);
@@ -951,6 +973,8 @@ export function InscriptionsView({
     setAddress('');
     setGuardianName('');
     setWhatsappPhone('');
+    setCallPhone('');
+    setGuardianEmail('');
     setCustomMatricule('');
     setSecondaryPhones([]);
     setIsBoarding(false);
@@ -1185,8 +1209,9 @@ export function InscriptionsView({
       // Lieu de naissance : sans cette ligne, chaque enregistrement depuis Inscriptions l'effaçait.
       placeOfBirth: currentSelectedStudent?.placeOfBirth || '',
       guardianName: guardianName.trim() || 'Parent',
-      guardianPhone: whatsappPhone.trim(),
+      guardianPhone: callPhone.trim() || whatsappPhone.trim(),
       whatsappPhone: whatsappPhone.trim(),
+      guardianEmail: guardianEmail.trim().toLowerCase(),
       secondaryPhones: secondaryPhones.map((p) => p.trim()).filter(Boolean),
       address: cleanDisplayAddress(address) || `${schoolState.city || 'Abidjan'}`,
       enrollmentDate: finalPaymentDate,
@@ -3007,7 +3032,21 @@ export function InscriptionsView({
 
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                  <span>Contact WhatsApp Parent *</span>
+                  <span>Numéro d’appel du Parent *</span>
+                  <span className="text-[10px] text-sky-600 font-semibold">Pour l’appeler directement</span>
+                </label>
+                <input
+                  type="tel"
+                  value={callPhone}
+                  onChange={(e) => setCallPhone(e.target.value)}
+                  placeholder="+225 07 00 00 00 00"
+                  className={`w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 border focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-mono font-semibold transition-all ${callPhone && !formValidation.isCallValid ? 'border-rose-400' : 'border-slate-200'}`}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
+                  <span>Numéro WhatsApp du Parent *</span>
                   <span className="text-[10px] text-emerald-600 font-semibold">Pour envoi du reçu</span>
                 </label>
                 <input
@@ -3015,8 +3054,25 @@ export function InscriptionsView({
                   value={whatsappPhone}
                   onChange={(e) => setWhatsappPhone(e.target.value)}
                   placeholder="+225 07 00 00 00 00"
-                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono font-semibold transition-all"
+                  className={`w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 border focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono font-semibold transition-all ${whatsappPhone && !formValidation.isWhatsappValid ? 'border-rose-400' : 'border-slate-200'}`}
                 />
+              </div>
+
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
+                  <span>Adresse Gmail du Parent *</span>
+                  <span className="text-[10px] text-rose-600 font-semibold">Pour lui écrire directement</span>
+                </label>
+                <input
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  value={guardianEmail}
+                  onChange={(e) => setGuardianEmail(e.target.value)}
+                  placeholder="parent@gmail.com"
+                  className={`w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 border focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-semibold transition-all ${guardianEmail && !formValidation.isEmailValid ? 'border-rose-400' : 'border-slate-200'}`}
+                />
+                {guardianEmail && !formValidation.isEmailValid && <p className="text-[10px] font-semibold text-rose-600">Adresse e-mail incomplète (exemple : parent@gmail.com).</p>}
               </div>
             </div>
 

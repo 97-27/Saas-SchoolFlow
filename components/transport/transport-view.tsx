@@ -1197,7 +1197,7 @@ export function TransportView({
                     </td>
 
                     <td className="py-3.5 px-3 whitespace-nowrap">
-                      <ParentContact phone={sub.guardianPhone} whatsapp={sub.whatsappPhone} size="xs" />
+                      <ParentContact phone={sub.guardianPhone} whatsapp={sub.whatsappPhone} email={sub.guardianEmail} size="xs" />
                     </td>
 
                     {/* Suivi des Mois */}

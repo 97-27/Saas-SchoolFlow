@@ -587,6 +587,7 @@ export async function getStudentsFromSupabase(schoolSlug: string): Promise<Stude
         guardianPhone: d.guardian_phone,
         whatsappPhone: d.whatsapp_phone || '',
         secondaryPhones: meta.secondaryPhones || [],
+        guardianEmail: meta.guardianEmail || '',
         // Pas de photo : vide (l'écran affiche les initiales). Avant, la photo d'une inconnue
         // (banque d'images) s'affichait à la place, puis était parfois enregistrée sur la fiche.
         avatar: d.avatar_url && !d.avatar_url.includes('images.unsplash.com') ? d.avatar_url : '',
@@ -647,6 +648,7 @@ export async function saveStudentToSupabase(
       updatedAt: student.updatedAt || new Date().toISOString(),
       secondaryPhones: student.secondaryPhones || [],
       placeOfBirth: student.placeOfBirth || '',
+      guardianEmail: student.guardianEmail || '',
       notes: student.notes || '',
       isBoarding: Boolean(student.isBoarding || (student.notes && student.notes.toLowerCase().includes('internat (oui)'))),
     };
@@ -752,11 +754,15 @@ export async function saveStudentToSupabase(
         updatePayload = { ...identity, address: `${cleanAddress} [SF_META:${JSON.stringify(mergedMeta)}]` };
       }
       // Lieu et date de naissance déjà en base : jamais remplacés par du vide (ou par la date par défaut).
-      if (!student.placeOfBirth && dbMeta.placeOfBirth) {
+      if ((!student.placeOfBirth && dbMeta.placeOfBirth) || (!student.guardianEmail && dbMeta.guardianEmail)) {
         const mm = String(updatePayload.address || '').match(/^([\s\S]*?) \[SF_META:([\s\S]*)\]\s*$/);
         if (mm) {
           try {
-            const meta = { ...JSON.parse(mm[2]), placeOfBirth: dbMeta.placeOfBirth };
+            const meta = {
+              ...JSON.parse(mm[2]),
+              ...(!student.placeOfBirth && dbMeta.placeOfBirth ? { placeOfBirth: dbMeta.placeOfBirth } : {}),
+              ...(!student.guardianEmail && dbMeta.guardianEmail ? { guardianEmail: dbMeta.guardianEmail } : {}),
+            };
             updatePayload = { ...updatePayload, address: `${mm[1]} [SF_META:${JSON.stringify(meta)}]` };
           } catch (e) {}
         }
@@ -865,6 +871,7 @@ export async function batchUpsertStudents(students: Student[], schoolSlug: strin
         updatedAt: student.updatedAt || new Date().toISOString(),
         secondaryPhones: student.secondaryPhones || [],
         placeOfBirth: student.placeOfBirth || '',
+        guardianEmail: student.guardianEmail || '',
         notes: student.notes || '',
         isBoarding: Boolean(student.isBoarding || (student.notes && student.notes.toLowerCase().includes('internat (oui)'))),
       };
@@ -928,8 +935,12 @@ export async function batchUpsertStudents(students: Student[], schoolSlug: strin
             try {
               const dbM = JSON.parse(mDb[1]);
               const inM = JSON.parse(mIn[2]);
-              if (!inM.placeOfBirth && dbM.placeOfBirth) {
-                p.address = `${mIn[1]} [SF_META:${JSON.stringify({ ...inM, placeOfBirth: dbM.placeOfBirth })}]`;
+              if ((!inM.placeOfBirth && dbM.placeOfBirth) || (!inM.guardianEmail && dbM.guardianEmail)) {
+                p.address = `${mIn[1]} [SF_META:${JSON.stringify({
+                  ...inM,
+                  ...(!inM.placeOfBirth && dbM.placeOfBirth ? { placeOfBirth: dbM.placeOfBirth } : {}),
+                  ...(!inM.guardianEmail && dbM.guardianEmail ? { guardianEmail: dbM.guardianEmail } : {}),
+                })}]`;
               }
             } catch (e) {}
           }

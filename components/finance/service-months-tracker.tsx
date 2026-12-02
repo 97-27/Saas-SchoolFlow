@@ -1,5 +1,6 @@
 'use client';
 
+import { ParentContact } from '@/components/ui/parent-contact';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, MessageCircle, Printer, Search } from 'lucide-react';
 import { formatFCFA } from '@/lib/utils/formatters';
@@ -42,9 +43,14 @@ export function ServiceMonthsTracker({ service, schoolSlug, schoolName }: { serv
   const [selected, setSelected] = useState<string[]>([currentSchoolMonth()]);
   const [grade, setGrade] = useState('all');
   const [search, setSearch] = useState('');
+  const [emails, setEmails] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const load = () => setSubs(loadServiceSubscribers(service, getLiveStudents([], schoolSlug), schoolSlug));
+    const load = () => {
+      const live = getLiveStudents([], schoolSlug);
+      setEmails(Object.fromEntries(live.map((st) => [st.id, st.guardianEmail || ''])));
+      setSubs(loadServiceSubscribers(service, live, schoolSlug));
+    };
     load();
     window.addEventListener(DATA_UPDATED_EVENT, load);
     return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
@@ -220,7 +226,7 @@ export function ServiceMonthsTracker({ service, schoolSlug, schoolName }: { serv
                       <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{r.grade}</td>
                       <td className="px-3 py-2 text-slate-600">
                         <div>{r.guardian}</div>
-                        <div className="text-xs text-slate-400">{r.phone}</div>
+                        <div className="mt-1"><ParentContact phone={r.phone} email={emails[r.id]} name={r.guardian} message={message} subject={`Rappel ${label}`} size="xs" /></div>
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap gap-1">

@@ -345,7 +345,7 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
                     <td className="py-2 px-3">
                       <div className="min-w-[170px] space-y-1">
                         <p className="font-semibold text-slate-800 truncate">{s.guardianName || '—'}</p>
-                        <ParentContact phone={s.guardianPhone} whatsapp={s.whatsappPhone} name={s.guardianName} size="xs" />
+                        <ParentContact phone={s.guardianPhone} whatsapp={s.whatsappPhone} email={s.guardianEmail} name={s.guardianName} size="xs" />
                       </div>
                     </td>
                     <td className="py-2 px-3">

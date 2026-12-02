@@ -1,4 +1,5 @@
 'use client';
+import { ParentContact } from '@/components/ui/parent-contact';
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
@@ -1581,7 +1582,10 @@ export function CommunicationView({
                     </span>
                   </div>
 
-                  {/* Bouton WhatsApp direct avec le parent */}
+                  {/* Les quatre moyens de joindre le parent : Appeler, WhatsApp, SMS, Gmail */}
+                  <div className="pt-1">
+                    <ParentContact phone={parent.phone} whatsapp={parent.whatsapp} email={parent.children.find((c) => c.guardianEmail)?.guardianEmail} name={parent.guardianName} showNumber={false} size="xs" />
+                  </div>
                   <div className="pt-1">
                     <a
                       href={`https://wa.me/${parent.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Bonjour ${parent.guardianName}, la Direction de ${currentSchool.name} vous transmet les informations scolaires de votre enfant.`)}`}

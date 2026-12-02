@@ -618,7 +618,7 @@ export function StudentTable({
 
                       {/* Contact WhatsApp Parent (10 chiffres) */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <ParentContact phone={student.guardianPhone} whatsapp={student.whatsappPhone} name={student.guardianName} size="xs" />
+                        <ParentContact phone={student.guardianPhone} whatsapp={student.whatsappPhone} email={student.guardianEmail} name={student.guardianName} size="xs" />
                       </td>
 
                       {/* Date d'inscription */}
@@ -750,7 +750,7 @@ export function StudentTable({
               </a>
               <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-1.5">
                 <p className="text-[11px] font-bold text-slate-600">Joindre le parent</p>
-                <ParentContact phone={actionMenuStudent.guardianPhone} whatsapp={actionMenuStudent.whatsappPhone} name={actionMenuStudent.guardianName} />
+                <ParentContact phone={actionMenuStudent.guardianPhone} whatsapp={actionMenuStudent.whatsappPhone} email={actionMenuStudent.guardianEmail} name={actionMenuStudent.guardianName} />
               </div>
 
               <button

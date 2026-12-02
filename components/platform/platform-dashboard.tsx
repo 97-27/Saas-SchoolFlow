@@ -95,21 +95,7 @@ export function PlatformDashboard() {
       if (json?.success) {
         setData({ schools: json.schools, serviceRevenue: json.serviceRevenue || {}, codes: json.codes || { cards: [], promos: [] }, generatedAt: json.generatedAt });
         setPhase('ready');
-        // Nouvelle version déployée (après un « push ») : la page se recharge toute seule.
-        // On compare la version de CE navigateur (figée à la compilation) à celle du serveur.
-        // Un seul rechargement par version : jamais de boucle infinie si le navigateur garde l'ancien fichier.
-        const mine = process.env.NEXT_PUBLIC_BUILD_ID || 'local';
-        if (json.version && json.version !== 'local' && mine !== json.version) {
-          let already = false;
-          try {
-            already = sessionStorage.getItem('sf_platform_reloaded') === json.version;
-            if (!already) sessionStorage.setItem('sf_platform_reloaded', json.version);
-          } catch (e) {}
-          if (!already) {
-            window.location.reload();
-            return;
-          }
-        }
+        // Pas de rechargement automatique : le message de mise à jour (commun à toutes les pages) l’annonce.
       }
     } catch (e) {
       showToast({ type: 'err', text: 'Impossible de charger les données.' });

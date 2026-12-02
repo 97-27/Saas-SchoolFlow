@@ -1,5 +1,6 @@
 'use client';
 
+import { ParentContact } from '@/components/ui/parent-contact';
 import { schoolPhonesText } from '@/lib/data/school-phones';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import { getSubjectsForClass } from '@/components/grades/grades-view';
@@ -1204,6 +1205,11 @@ export function AttendanceView({
                             <span>Notifier Retard (WhatsApp)</span>
                           </a>
                         ) : null}
+                        {(isAbsent || isLate) && canAlertParents && !boarderIds.has(stu.id) && (
+                          <div className="mt-1.5 flex justify-center">
+                            <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} email={stu.guardianEmail} name={stu.guardianName} showNumber={false} size="xs" />
+                          </div>
+                        )}
                         {(isAbsent || isLate) && notifiedLabel(record) && (
                           <span className="mt-1.5 flex items-center justify-center gap-1 text-[10px] font-semibold text-emerald-700">
                             <CheckCheck className="w-3 h-3 shrink-0" />

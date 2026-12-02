@@ -667,7 +667,7 @@ export function ClassesView({
                           <span className="text-[11px] text-slate-500 block truncate max-w-[160px]">
                             {stu.guardianName}
                           </span>
-                          <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} name={stu.guardianName} size="xs" />
+                          <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} email={stu.guardianEmail} name={stu.guardianName} size="xs" />
                         </div>
                       </td>
 
@@ -754,9 +754,7 @@ export function ClassesView({
                 <div className="col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Parent / Tuteur & Contact</span>
                   <span className="font-bold text-slate-900 block">{selectedStudentDoc.guardianName}</span>
-                  <span className="font-mono text-emerald-800 text-[11px] font-bold">
-                    {selectedStudentDoc.whatsappPhone || selectedStudentDoc.guardianPhone}
-                  </span>
+                  <div className="mt-1"><ParentContact phone={selectedStudentDoc.guardianPhone} whatsapp={selectedStudentDoc.whatsappPhone} email={selectedStudentDoc.guardianEmail} name={selectedStudentDoc.guardianName} /></div>
                 </div>
 
                 {/* PIÈCES JUSTIFICATIVES DU DOSSIER SYNCHRONISÉES EN TEMPS RÉEL */}

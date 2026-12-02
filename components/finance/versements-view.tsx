@@ -35,6 +35,7 @@ type StudentInfo = {
   grade: string;
   guardian: string;
   phone: string;
+  email?: string;
   paid: number;
   /** Versements dont la case est encore vide dans la fiche. */
   empty: number[];
@@ -76,6 +77,7 @@ function toInfo(s: Student): StudentInfo | null {
     grade: s.grade || '',
     guardian: s.guardianName || '',
     phone: s.whatsappPhone || s.guardianPhone || '',
+    email: s.guardianEmail || '',
     paid,
     empty: paidOff ? [] : VERSEMENTS.filter((v) => amounts[v - 1] <= 0),
   };
@@ -489,7 +491,7 @@ export function VersementsView({ school, schoolSlug }: VersementsViewProps) {
                       <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{r.grade}</td>
                       <td className="px-3 py-2 text-slate-600">
                         <div>{r.guardian}</div>
-                        <div className="mt-1"><ParentContact phone={r.phone} name={r.guardian} size="xs" /></div>
+                        <div className="mt-1"><ParentContact phone={r.phone} email={r.email} name={r.guardian} message={complete ? message : undefined} subject="Rappel de versement" size="xs" /></div>
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap gap-1">

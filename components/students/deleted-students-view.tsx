@@ -1,5 +1,6 @@
 'use client';
 
+import { ParentContact } from '@/components/ui/parent-contact';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   UserX,
@@ -685,6 +686,7 @@ export function DeletedStudentsView({ schoolSlug }: { schoolSlug: string }) {
                   <InfoRow label="Téléphone" value={open.student.guardianPhone} />
                   <InfoRow label="WhatsApp" value={open.student.whatsappPhone} />
                 </div>
+                <ParentContact phone={open.student.guardianPhone} whatsapp={open.student.whatsappPhone} name={open.student.guardianName} />
               </section>
 
               {/* Situation financière détaillée */}
