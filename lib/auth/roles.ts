@@ -74,6 +74,7 @@ export const ALL_PAGES = [
   'corbeille',
   'eleves-supprimes',
   'archives',
+  'coffre',
   'parametres',
   'acces',
 ];
@@ -100,7 +101,7 @@ export function isStaffRole(roleId: string | undefined | null): boolean {
   return ALL_STAFF_ROLES.includes(String(roleId || '')) || isCustomRole(roleId);
 }
 /** Pages qu'un poste créé peut recevoir (jamais les pages réservées ni les Archives). */
-export const CUSTOM_ROLE_PAGES = ALL_PAGES.filter((p) => !['administration', 'parametres', 'corbeille', 'acces', 'archives'].includes(p));
+export const CUSTOM_ROLE_PAGES = ALL_PAGES.filter((p) => !['administration', 'parametres', 'corbeille', 'acces', 'archives', 'coffre'].includes(p));
 
 /** Postes créés par la Direction : [{ id, label }]. */
 export function customRoles(overrides?: PageOverrides | null): { id: string; label: string }[] {
@@ -134,9 +135,9 @@ const FINANCE = ['versements', 'depenses', 'rapports'];
 const ROLE_PAGES: Record<string, string[]> = {
   fondateur: ALL_PAGES,
   fondateur_adjoint: ALL_PAGES,
-  informaticien: ALL_PAGES.filter((p) => !['administration', 'parametres', 'corbeille', 'archives', 'acces'].includes(p)),
+  informaticien: ALL_PAGES.filter((p) => !['administration', 'parametres', 'corbeille', 'archives', 'acces', 'coffre'].includes(p)),
   // « pointage » : chaque membre du personnel pointe son arrivée / son départ (page commune).
-  directeur: ['eleves', 'documents', 'eleves-supprimes', ...PEDAGOGY, 'communication', 'bulletins-parents', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses'],
+  directeur: ['eleves', 'documents', 'eleves-supprimes', ...PEDAGOGY, 'communication', 'bulletins-parents', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses', 'coffre'],
   // « archives » : le Comptable n'y entre qu'avec le code des chiffres (vérifié par /api/archives).
   comptable: ['dashboard', 'inscriptions', 'eleves', 'eleves-supprimes', ...SERVICES, ...FINANCE, 'reductions', 'salaires', 'personnel', 'cartes', 'pointage', 'sante', 'notes-diverses', 'archives', 'communication'],
   // « communication » : messagerie avec les parents (Secrétaire, Comptable, Directeur, Fondateurs, Informaticien).

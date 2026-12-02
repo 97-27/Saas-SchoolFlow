@@ -4,6 +4,8 @@ import { currentAcademicYear } from '@/lib/data/school-calendar';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { OtpInput } from '@/components/auth/otp-input';
+import { PrivacyPolicyModal } from '@/components/legal/privacy-policy';
+import { PRIVACY_VERSION } from '@/lib/legal/privacy';
 import { NoticeModal } from '@/components/ui/notice-modal';
 import { useRouter } from 'next/navigation';
 import {
@@ -964,9 +966,18 @@ export function LoginView({
   // ═══════════════════════════════════════════════════════════════
   // 2. GESTION DU NOUVEAU COMPTE & PRISE D'ABONNEMENT ÉTABLISSEMENT
   // ═══════════════════════════════════════════════════════════════
+  // Acceptation de la politique de confidentialité : obligatoire AVANT tout code e-mail et tout paiement.
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [showPrivacy, setShowPrivacy] = useState(false);
+
   const handleSignupSubmit = async (e: React.FormEvent | null, confirm?: { challenge: string; code: string }) => {
     e?.preventDefault();
     setErrorMessage('');
+
+    if (!confirm && !privacyAccepted) {
+      setErrorMessage('Pour créer votre espace, vous devez lire et accepter la politique de confidentialité (case à cocher au-dessus du bouton).');
+      return;
+    }
 
     // 1. Validation des champs d'identité — le nom du Fondateur n'est PAS exigé séparément : dans
     // une petite école, le Directeur et le Fondateur sont souvent la même personne, et forcer la
@@ -1026,6 +1037,8 @@ export function LoginView({
           paymentPhone: selectedPaymentMethod === 'card' ? '' : paymentPhone,
           goldenCode: activationCode.replace(/\D/g, ''),
           promoCode: promoCodeInput.trim().toUpperCase(),
+          privacyAccepted: true,
+          privacyVersion: PRIVACY_VERSION,
         }),
       });
       result = await res.json().catch(() => null);
@@ -1140,6 +1153,15 @@ export function LoginView({
       suppressHydrationWarning
       className="min-h-screen w-full bg-gradient-to-br from-[#064e3b] via-[#0f172a] to-[#062c1d] flex flex-col justify-start items-center p-2.5 sm:p-5 md:p-6 lg:p-8 py-5 sm:py-8 lg:py-10 overflow-x-hidden overflow-y-auto font-sans"
     >
+      {showPrivacy && (
+        <PrivacyPolicyModal
+          onClose={() => setShowPrivacy(false)}
+          onAccept={() => {
+            setPrivacyAccepted(true);
+            setShowPrivacy(false);
+          }}
+        />
+      )}
       {blockModal && <NoticeModal title={blockModal.title} message={blockModal.message} onClose={() => setBlockModal(null)} closeLabel="Fermer" />}
       {emailChallenge && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
@@ -2248,10 +2270,27 @@ export function LoginView({
                   </div>
                 </div>
 
+                {/* Politique de confidentialité : à accepter avant la validation */}
+                <label className={`flex items-start gap-2.5 p-3 rounded-2xl border cursor-pointer transition-colors ${privacyAccepted ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'}`}>
+                  <input
+                    type="checkbox"
+                    checked={privacyAccepted}
+                    onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-emerald-600 shrink-0"
+                  />
+                  <span className="text-[11px] leading-snug text-slate-700">
+                    J’ai lu et j’accepte la{' '}
+                    <button type="button" onClick={(e) => { e.preventDefault(); setShowPrivacy(true); }} className="font-extrabold text-emerald-700 underline cursor-pointer">
+                      politique de confidentialité
+                    </button>{' '}
+                    de SchoolFlow Africa et j’informe les parents et le personnel de mon établissement que leurs données y sont traitées. *
+                  </span>
+                </label>
+
                 {/* Bouton Soumission Abonnement */}
                 <button
                   type="submit"
-                  disabled={isLoading}
+                  disabled={isLoading || !privacyAccepted}
                   className="w-full py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-extrabold text-white bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-lg shadow-emerald-600/30 transition-all transform hover:-translate-y-0.5 cursor-pointer flex items-center justify-center gap-2 mt-2 disabled:opacity-50"
                 >
                   {isLoading ? (

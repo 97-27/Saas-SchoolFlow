@@ -2783,6 +2783,10 @@ export interface SignupInfo {
   paymentPhone?: string;
   activationCodeGiven?: boolean;
   signedUpAt?: string;
+  /** Politique de confidentialité acceptée à l'inscription (version, date, adresse IP). */
+  privacyVersion?: string;
+  privacyAcceptedAt?: string;
+  privacyAcceptedFrom?: string;
   promoCode?: string;
   promoPercent?: number;
   goldenCard?: boolean;

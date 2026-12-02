@@ -1,4 +1,5 @@
 import { currentAcademicYear } from '@/lib/data/school-calendar';
+import { PRIVACY_VERSION } from '@/lib/legal/privacy';
 import { NextRequest, NextResponse } from 'next/server';
 import { createNewSchoolInSupabase, saveStaffUserToSupabase, getSchoolSubscriptionInfo, getAllSchoolsFromSupabase, saveSignupInfo, recordSchoolPayment, findUnusedGoldenCard, consumeGoldenCard, findPromoCode, recordPromoUse, setAccessControl } from '@/lib/supabase/services';
 import { isStudentTierId } from '@/lib/data/subscription-tiers';
@@ -80,6 +81,10 @@ export async function POST(request: NextRequest) {
   const paymentPhone = String(body?.paymentPhone || '').trim().slice(0, 30);
   const goldenDigits = String(body?.goldenCode || '').replace(/\D/g, '');
   const promoInput = String(body?.promoCode || '').trim();
+  // Politique de confidentialité : acceptation obligatoire (vérifiée ici, impossible à contourner depuis le navigateur).
+  if (body?.privacyAccepted !== true || String(body?.privacyVersion || '') !== PRIVACY_VERSION) {
+    return jsonError('Vous devez lire et accepter la politique de confidentialité pour créer votre espace.', 400);
+  }
 
   // Carte dorée et code promo sont vérifiés AVANT toute création : un mauvais code ne crée rien.
   const goldenCard = goldenDigits ? await findUnusedGoldenCard(goldenDigits) : null;
@@ -140,7 +145,7 @@ export async function POST(request: NextRequest) {
       );
     }
     const challenge = await createChallenge(
-      { schoolName, shortName, address, email, phone, responsableName, founderName, plan, studentTier, paymentMethod, paymentPhone, goldenCode: goldenDigits, promoCode: promoInput },
+      { schoolName, shortName, address, email, phone, responsableName, founderName, plan, studentTier, paymentMethod, paymentPhone, goldenCode: goldenDigits, promoCode: promoInput, privacyAccepted: true, privacyVersion: PRIVACY_VERSION },
       code
     );
     return NextResponse.json(
@@ -231,6 +236,9 @@ export async function POST(request: NextRequest) {
     paymentPhone,
     activationCodeGiven,
     signedUpAt: nowIso,
+    privacyVersion: PRIVACY_VERSION,
+    privacyAcceptedAt: nowIso,
+    privacyAcceptedFrom: clientIp(request),
     ...(promo ? { promoCode: promo.code, promoPercent: promo.percent } : {}),
     ...(goldenCard ? { goldenCard: true } : {}),
   });

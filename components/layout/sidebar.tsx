@@ -31,6 +31,7 @@ import {
   Trash2,
   Clock,
   Archive,
+  Lock,
   CreditCard,
 } from 'lucide-react';
 
@@ -232,6 +233,7 @@ export function Sidebar({
     { key: 'sante', page: 'sante', title: 'Santé & Suivi Médical', href: `${baseUrl}/sante`, icon: HeartPulse, active: pathname.includes('/sante') },
     { key: 'notes_diverses', page: 'notes-diverses', title: 'Notes Diverses', href: `${baseUrl}/notes-diverses`, icon: NotebookPen, active: pathname.includes('/notes-diverses') },
     { key: 'corbeille', page: 'corbeille', title: 'Corbeille & Journal', href: `${baseUrl}/corbeille`, icon: Trash2, active: pathname.includes('/corbeille') },
+    { key: 'coffre', page: 'coffre', title: 'Coffre-fort (documents)', href: `${baseUrl}/coffre`, icon: Lock, active: pathname.includes('/coffre') },
     { key: 'archives', page: 'archives', title: 'Archives des années', href: `${baseUrl}/archives`, icon: Archive, active: pathname.includes('/archives') },
     { key: 'acces', page: 'acces', title: 'Accès par poste', href: `${baseUrl}/acces`, icon: KeyRound, active: pathname.includes('/acces') },
     { key: 'parametres', page: 'parametres', title: 'Paramètres', href: `${baseUrl}/parametres`, icon: Settings, active: pathname.includes('/parametres') },

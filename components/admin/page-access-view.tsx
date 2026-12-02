@@ -27,6 +27,7 @@ const PAGE_LABELS: Record<string, string> = {
   bulletins: 'Bulletins scolaires',
   distinctions: 'Tableaux d’honneur',
   primaire: 'Notes & bulletins du primaire',
+  coffre: 'Coffre-fort (documents de l’établissement)',
   communication: 'Messagerie & Diffusions',
   'bulletins-parents': 'Notes & Bulletins Parents',
   personnel: 'Enseignants & Personnel',
