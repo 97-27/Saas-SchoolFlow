@@ -34,7 +34,7 @@ export const maxDuration = 60;
  * sont gardées (les clôtures et sauvegardes manuelles ne sont JAMAIS supprimées).
  */
 const AUTO_KEEP = 36;
-const monthKey = (d: Date) => `-`;
+const monthKey = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -108,6 +108,32 @@ export async function GET(request: NextRequest) {
   const list = async () =>
     supabase.from('school_archives').select(LIST_COLUMNS).eq('school_id', schoolId).order('created_at', { ascending: false }).limit(500);
   let { data, error } = await list();
+
+  // FUSION : plusieurs sauvegardes (auto / manuelles) d'un même mois et d'une même année = une seule, la plus récente
+  // (chaque sauvegarde contient déjà tout ce qui précède). Les clôtures d'année ne sont jamais touchées.
+  if (!error && founder) {
+    const seen = new Map<string, any>();
+    const drop: string[] = [];
+    const upgrade: string[] = [];
+    for (const a of (data || []) as any[]) {
+      if (a.kind === 'cloture') continue;
+      const key = `${a.academic_year}|${monthKey(new Date(a.created_at))}`;
+      const kept = seen.get(key);
+      if (!kept) seen.set(key, a);
+      else {
+        drop.push(a.id);
+        if (a.kind === 'manuel' && kept.kind !== 'manuel') {
+          kept.kind = 'manuel';
+          upgrade.push(kept.id);
+        }
+      }
+    }
+    if (drop.length) {
+      if (upgrade.length) await supabase.from('school_archives').update({ kind: 'manuel' }).eq('school_id', schoolId).in('id', upgrade);
+      await supabase.from('school_archives').delete().eq('school_id', schoolId).in('id', drop);
+      ({ data, error } = await list());
+    }
+  }
   if (error) {
     const missing = /(does not exist|not find|schema cache)/i.test(error.message || '');
     return jsonError(
@@ -125,7 +151,7 @@ export async function GET(request: NextRequest) {
     const thisMonth = monthKey(now);
     const hasThisMonth = (data || []).some((a: any) => a.created_at && monthKey(new Date(a.created_at)) === thisMonth);
     if (!hasThisMonth) {
-      const res = await createArchive(slug, schoolId, 'auto', `Sauvegarde de ${MONTHS_FR[now.getMonth()]} ${now.getFullYear()}`, 'SchoolFlow (automatique)');
+      const res = await createArchive(slug, schoolId, 'auto', `Sauvegarde de ${MONTHS_FR[now.getUTCMonth()]} ${now.getUTCFullYear()}`, 'SchoolFlow (automatique)');
       if ('row' in res) {
         autoCreated = true;
         const autos = [res.row, ...(data || [])].filter((a: any) => a.kind === 'auto');
@@ -163,7 +189,7 @@ export async function POST(request: NextRequest) {
   } catch {}
   const kind = body?.kind === 'cloture' ? 'cloture' : 'manuel';
   const label =
-    String(body?.label || '').trim() || (kind === 'cloture' ? 'Clôture de l’année scolaire' : 'Sauvegarde manuelle');
+    String(body?.label || '').trim() || (kind === 'cloture' ? 'Clôture de l’année scolaire' : `Sauvegarde de ${MONTHS_FR[new Date().getUTCMonth()]} ${new Date().getUTCFullYear()}`);
   const res = await createArchive(slug, schoolId, kind, label, await actorName(slug, session));
   if ('error' in res) return jsonError(res.error as string, 503);
   return NextResponse.json({ success: true, archive: res.row }, { headers: NO_STORE });

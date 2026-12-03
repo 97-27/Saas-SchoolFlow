@@ -164,6 +164,43 @@ export async function createArchive(
   const data = JSON.stringify(snap);
   const summary = computeSummary(snap);
   const academicYear = String(snap.school?.academicYear || '').trim() || `${new Date().getFullYear()}`;
+
+  // UNE SEULE sauvegarde par mois et par année : elle est remise à jour pendant tout le mois (manuelle ou
+  // automatique), au lieu d'empiler des lignes séparées. Les clôtures d'année restent des archives à part.
+  if (kind !== 'cloture') {
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
+    const { data: existing } = await supabase
+      .from('school_archives')
+      .select('id, kind')
+      .eq('school_id', schoolId)
+      .eq('academic_year', academicYear)
+      .in('kind', ['auto', 'manuel'])
+      .gte('created_at', monthStart)
+      .lt('created_at', monthEnd)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    const current = (existing || [])[0] as any;
+    if (current) {
+      const { data: upd, error: updErr } = await supabase
+        .from('school_archives')
+        .update({
+          kind: kind === 'manuel' || current.kind === 'manuel' ? 'manuel' : 'auto',
+          label: label.slice(0, 120),
+          created_by: createdBy.slice(0, 160),
+          created_at: now.toISOString(),
+          summary,
+          data,
+          size_bytes: data.length,
+        })
+        .eq('id', current.id)
+        .select(ARCHIVE_LIST_COLUMNS)
+        .single();
+      if (!updErr && upd) return { row: upd };
+    }
+  }
+
   const { data: row, error } = await supabase
     .from('school_archives')
     .insert({

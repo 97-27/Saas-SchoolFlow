@@ -80,8 +80,8 @@ const SECTIONS: { id: Section; label: string; icon: React.ComponentType<{ classN
 
 const KIND_BADGE: Record<ArchiveRow['kind'], { label: string; cls: string }> = {
   cloture: { label: 'Clôture d’année', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  manuel: { label: 'Sauvegarde manuelle', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
-  auto: { label: 'Automatique', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  manuel: { label: 'Sauvegarde du mois', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
+  auto: { label: 'Sauvegarde du mois (auto)', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
 };
 
 const frDateTime = (iso: string) => {
