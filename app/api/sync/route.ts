@@ -32,7 +32,8 @@ import {
 } from '@/lib/server/auth';
 import { SessionPayload } from '@/lib/server/session';
 import { setRequestActor } from '@/lib/server/actor';
-import { canAccessPage } from '@/lib/auth/roles';
+import { canAccessPage, roleCanWrite } from '@/lib/auth/roles';
+import { getPageOverrides } from '@/lib/server/page-access';
 import { kvListPrefix, kvSchoolId } from '@/lib/supabase/kv';
 import { TEACHER_TEACHING_PREFIX } from '@/lib/data/pointage';
 import { getYearEpoch } from '@/lib/server/year-epoch';
@@ -220,7 +221,23 @@ export async function GET(request: NextRequest) {
           // il peut alors écarter les copies locales d'élèves supprimés entre-temps.
           schoolData.studentsFromDatabase = true;
         } else {
-          schoolData.studentsFromDatabase = false;
+          // Lecture vide ou en échec : une seconde tentative (la première peut avoir buté sur un
+          // incident passager) avant de renoncer à la liste de la base.
+          let retry: any = null;
+          if (sbStudents !== null) {
+            try {
+              retry = await Promise.race([getStudentsFromSupabase(slug), new Promise((r) => setTimeout(() => r(null), 4000))]);
+            } catch {}
+          }
+          if (Array.isArray(retry) && retry.length > 0) {
+            schoolData.students = retry;
+            schoolData.studentsFromDatabase = true;
+          } else {
+            schoolData.studentsFromDatabase = false;
+            // La liste gardée en mémoire par CE serveur peut être partielle (2 élèves vus lors d'un
+            // enregistrement) : elle n'est jamais envoyée comme si c'était la liste de l'école.
+            if (Array.isArray(schoolData.students) && schoolData.students.length > 0) delete schoolData.students;
+          }
         }
         if (sbInvoices !== null && Array.isArray(sbInvoices) && sbInvoices.length > 0) {
           schoolData.invoices = sbInvoices;
@@ -433,7 +450,9 @@ export async function POST(request: NextRequest) {
     setRequestActor(session); // auteur des écritures (journal, migration 007)
 
     const admin = isAdmin(session);
-    const canWriteStudents = hasRole(session, STUDENT_WRITE_ROLES);
+    const canWriteInvoices = hasRole(session, STUDENT_WRITE_ROLES);
+    // Fiches élèves : aussi le Secrétaire (réglable dans « Accès par poste » → « Peut modifier »).
+    const canWriteStudents = canWriteInvoices || roleCanWrite(session.roleId, await getPageOverrides(slug));
     const canDelete = hasRole(session, DELETE_ROLES);
     const canWriteServices = hasRole(session, SERVICES_WRITE_ROLES);
     // Une demande de modification de la place limite faite par un poste sans ce droit était
@@ -454,7 +473,7 @@ export async function POST(request: NextRequest) {
         ? body.students.filter((s: any) => !isLegacyDemoStudent(s))
         : undefined;
     const invoices =
-      canWriteStudents && Array.isArray(body.invoices)
+      canWriteInvoices && Array.isArray(body.invoices)
         ? body.invoices.filter((inv: any) => !isLegacyDemoInvoice(inv))
         : undefined;
     const deletedStudentIds = canDelete ? body.deletedStudentIds : undefined;

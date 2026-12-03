@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { reportClientError } from '@/lib/client/error-report';
 
+let adminAutoRetried = 0;
+
 export default function AdminError({
   error,
   reset,
@@ -19,7 +21,17 @@ export default function AdminError({
   useEffect(() => {
     console.error('Admin Module Error Boundary:', error);
     reportClientError(error, 'Page en erreur');
-  }, [error]);
+    // Reprise automatique : une seule fois, discrètement, avant d'afficher le message.
+    if (adminAutoRetried < 1) {
+      adminAutoRetried++;
+      const t = window.setTimeout(() => {
+        try {
+          reset();
+        } catch {}
+      }, 1200);
+      return () => window.clearTimeout(t);
+    }
+  }, [error, reset]);
 
   return (
     <div className="min-h-[65vh] flex items-center justify-center p-4">

@@ -216,6 +216,9 @@ export async function pullCloudKv(full = false): Promise<void> {
   pulling = true;
   const slug = activeSlug;
   const role = currentRole();
+  // Versions des modifications locales AU DÉPART de la lecture : une modification faite pendant que la
+  // réponse voyage rend cette réponse périmée pour la clé concernée (sinon l'ancienne valeur revenait).
+  const versionsAtStart = new Map(editVersion);
   try {
     const migrated = window.localStorage.getItem(migratedStoreKey(slug, role)) === 'true';
     const cursor = full || !migrated ? '' : window.localStorage.getItem(cursorStoreKey(slug, role)) || '';
@@ -252,6 +255,7 @@ export async function pullCloudKv(full = false): Promise<void> {
     for (const e of entries) {
       if (e.updatedAt && (!maxUpdated || e.updatedAt > maxUpdated)) maxUpdated = e.updatedAt;
       if (dirty.has(e.key)) continue; // une modification locale est en route : la fusion se fera au serveur
+      if ((editVersion.get(e.key) || 0) !== (versionsAtStart.get(e.key) || 0)) continue; // modifiée pendant la lecture
       if (typeof e.value === 'string' && applyServerValue(e.key, e.value)) updated.push(e.key);
     }
     if (maxUpdated) {

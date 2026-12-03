@@ -38,7 +38,10 @@ import {
 } from '@/lib/server/auth';
 import { isLegacyDemoStudent, isLegacyDemoInvoice } from '@/lib/data/legacy-ids';
 import { setRequestActor, actorLabel } from '@/lib/server/actor';
-import { isFounderRole, isStaffRole } from '@/lib/auth/roles';
+import { isFounderRole, isStaffRole, roleCanWrite } from '@/lib/auth/roles';
+import { getPageOverrides } from '@/lib/server/page-access';
+import { kvPut, kvSchoolId } from '@/lib/supabase/kv';
+import { TEACHER_TEACHING_PREFIX } from '@/lib/data/pointage';
 import { notifyPaymentIfIncreased, paidAmountBefore } from '@/lib/server/push-events';
 
 export const dynamic = 'force-dynamic';
@@ -142,7 +145,7 @@ export async function POST(request: NextRequest) {
       return ok(await getInvoicesFromSupabase(slug));
 
     case 'saveStudent':
-      if (!hasRole(session, STUDENT_WRITE_ROLES)) return deny();
+      if (!roleCanWrite(session.roleId, await getPageOverrides(slug))) return deny();
       if (isLegacyDemoStudent(args[0])) return ok(false);
       return ok(
         await saveStudentToSupabase(args[0], slug, {
@@ -153,13 +156,14 @@ export async function POST(request: NextRequest) {
 
     case 'saveStudentPhoto': {
       // args : [identifiant de l'élève, adresse https de la photo, slug]
-      if (!hasRole(session, STUDENT_WRITE_ROLES)) return deny();
+      if (!roleCanWrite(session.roleId, await getPageOverrides(slug))) return deny();
       const photoUrl = String(args[1] || '');
       if (!/^https:\/\//i.test(photoUrl) || photoUrl.length > 2000) return ok(false);
       return ok(await saveStudentPhotoToSupabase(slug, String(args[0] || ''), photoUrl));
     }
 
     case 'saveInvoice': {
+      // Les encaissements restent réservés à la Direction et au Comptable (pas au Secrétaire).
       if (!hasRole(session, STUDENT_WRITE_ROLES)) return deny();
       if (isLegacyDemoInvoice(args[0])) return ok(false);
       // Montant payé avant / après : un versement encaissé prévient la Direction et le Comptable
@@ -231,7 +235,28 @@ export async function POST(request: NextRequest) {
             return jsonError('Le compte du Fondateur ne peut être modifié que par le Fondateur lui-même.', 403);
           }
         }
-        return ok(await saveStaffUserToSupabase({ ...staff, authCode: rawCode }, slug, args[2] === true));
+        const saved = await saveStaffUserToSupabase({ ...staff, authCode: rawCode }, slug, args[2] === true);
+        // La matière / les classes cochées par l'enseignant à sa connexion sont gardées à part et
+        // PRIMENT à la lecture : sans cette mise à jour, une modification faite ici revenait à
+        // l'ancienne valeur quelques secondes plus tard.
+        if (saved && staff.roleId === 'enseignant' && staff.id) {
+          try {
+            const kvSchool = await kvSchoolId(slug);
+            if (kvSchool) {
+              await kvPut(
+                kvSchool,
+                `${TEACHER_TEACHING_PREFIX}${staff.id}`,
+                JSON.stringify({
+                  subjects: String(staff.subjectOrGrade || '').slice(0, 400),
+                  classes: String(staff.assignedClasses || '').slice(0, 400),
+                  at: new Date().toISOString(),
+                }),
+                `enseignant|${staff.id}`
+              );
+            }
+          } catch {}
+        }
+        return ok(saved);
       }
       // Un membre non administrateur ne peut modifier que SES coordonnées, jamais son rôle,
       // son code ou son statut (sinon il pourrait se promouvoir Directeur).

@@ -3,7 +3,7 @@ import { askConfirm } from '@/components/ui/confirm-dialog';
 
 import React, { useEffect, useState } from 'react';
 import { KeyRound, Lock, RotateCcw } from 'lucide-react';
-import { ALL_PAGES, ASSIGNABLE_ROLES, CUSTOM_ROLE_PAGES, CUSTOM_ROLE_PREFIX, FOUNDER_ONLY_PAGES, ROLE_LABELS, allowedPages, customRoles, effectivePages, isCustomRole, isFounderRole, type PageOverrides } from '@/lib/auth/roles';
+import { ALL_PAGES, ASSIGNABLE_ROLES, CUSTOM_ROLE_PAGES, CUSTOM_ROLE_PREFIX, FOUNDER_ONLY_PAGES, ROLE_LABELS, allowedPages, customRoles, effectivePages, isCustomRole, isFounderRole, roleCanWrite, type PageOverrides } from '@/lib/auth/roles';
 import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
 import { DATA_UPDATED_EVENT, getLiveStaffUsers, updateFullStaffUser } from '@/lib/data/live-store';
 
@@ -158,11 +158,22 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
       if (base.includes(page)) remove.add(page);
     }
     const next: PageOverrides = { ...overrides };
-    if (add.size === 0 && remove.size === 0) delete next[role];
-    else next[role] = { add: Array.from(add), remove: Array.from(remove) };
+    if (add.size === 0 && remove.size === 0 && typeof cur.write !== 'boolean') delete next[role];
+    else next[role] = { ...cur, add: Array.from(add), remove: Array.from(remove) };
     setOverrides(next);
     savePageOverrides(slug, next);
     setSaved('Enregistré — le poste voit le changement dans la minute.');
+    window.setTimeout(() => setSaved(''), 3500);
+  };
+
+  // « Peut modifier » : élèves, photos et fiches (jamais les encaissements, réservés à la Direction et au Comptable).
+  const toggleWrite = (role: string, checked: boolean) => {
+    if (!canEdit || isCustomRole(role) || !ASSIGNABLE_ROLES.includes(role)) return;
+    const cur = overrides[role] || {};
+    const next: PageOverrides = { ...overrides, [role]: { ...cur, write: checked } };
+    setOverrides(next);
+    savePageOverrides(slug, next);
+    setSaved(checked ? 'Enregistré — ce poste peut désormais modifier.' : 'Enregistré — ce poste est en consultation seule.');
     window.setTimeout(() => setSaved(''), 3500);
   };
 
@@ -275,6 +286,28 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
+            <tr className="bg-emerald-50/50">
+              <td className="py-2 px-4 font-extrabold text-emerald-900 sticky left-0 bg-emerald-50 z-10 whitespace-nowrap">
+                ✏️ Peut modifier
+                <span className="block text-[10px] font-semibold text-emerald-700">élèves, photos, fiches (pas les encaissements)</span>
+              </td>
+              {columns.map((r) => (
+                <td key={r} className="py-2 px-2 text-center">
+                  {isCustomRole(r) ? (
+                    <span className="text-slate-300" title="Un poste créé reste en consultation seule">—</span>
+                  ) : (
+                    <input
+                      type="checkbox"
+                      checked={roleCanWrite(r, overrides)}
+                      disabled={!canEdit || ['directeur', 'comptable'].includes(r)}
+                      onChange={(e) => toggleWrite(r, e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600 cursor-pointer disabled:cursor-not-allowed"
+                      aria-label={`Peut modifier — ${labelOf(r)}`}
+                    />
+                  )}
+                </td>
+              ))}
+            </tr>
             {pages.map((p) => {
               const locked = FOUNDER_ONLY_PAGES.includes(p);
               return (

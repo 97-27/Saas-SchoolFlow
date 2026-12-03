@@ -89,7 +89,7 @@ export const ASSIGNABLE_ROLES = ['directeur', 'informaticien', 'assistant_direct
  * Un POSTE CRÉÉ PAR LA DIRECTION (identifiant « poste_… ») est une entrée `custom: true` avec son
  * libellé et ses pages (`add`) ; il est toujours en CONSULTATION SEULE (aucune écriture).
  */
-export type PageOverrides = Record<string, { add?: string[]; remove?: string[]; custom?: boolean; label?: string }>;
+export type PageOverrides = Record<string, { add?: string[]; remove?: string[]; custom?: boolean; label?: string; write?: boolean }>;
 export const PAGE_ACCESS_KEY = 'schoolflow_page_access_v1';
 
 export const CUSTOM_ROLE_PREFIX = 'poste_';
@@ -186,6 +186,19 @@ export function homePage(roleId: string | undefined | null): string {
 // ─── Écritures (vérifiées par le serveur) ───────────────────────────────────────────────
 /** Créer / modifier élèves et encaissements. */
 export const STUDENT_WRITE_ROLES = ['fondateur', 'fondateur_adjoint', 'directeur', 'comptable'];
+/**
+ * Le poste peut-il MODIFIER (créer / corriger élèves, photos, fiches) ? Droit par défaut, ou réglage
+ * de l'école (« Accès par poste » : interrupteur « Peut modifier »). Le Secrétaire modifie par défaut.
+ * Les postes créés par la Direction restent en consultation seule.
+ */
+export function roleCanWrite(roleId: string | undefined | null, overrides?: PageOverrides | null): boolean {
+  const role = String(roleId || '');
+  if (STUDENT_WRITE_ROLES.includes(role)) return true;
+  if (isCustomRole(role) || !ASSIGNABLE_ROLES.includes(role)) return false;
+  const flag = overrides?.[role]?.write;
+  if (typeof flag === 'boolean') return flag;
+  return role === 'secretaire';
+}
 /** Supprimer élèves ou encaissements. */
 export const DELETE_ROLES = ['fondateur', 'fondateur_adjoint', 'directeur', 'comptable'];
 /** Internat, cantine, transport, échéanciers et versements : le Comptable (et les Fondateurs). */

@@ -4,7 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { ShieldAlert, Lock, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { READ_ONLY_ROLES, ROLE_LABELS } from '@/lib/auth/roles';
+import { READ_ONLY_ROLES, ROLE_LABELS, roleCanWrite } from '@/lib/auth/roles';
+import { readPageOverrides } from '@/lib/data/page-access';
 
 interface ReadOnlyGuardProps {
   children: React.ReactNode;
@@ -38,8 +39,11 @@ export function ReadOnlyGuard({ children }: ReadOnlyGuardProps) {
           // de présence (lib/auth/roles.ts). Enseignant : notes et appel restent modifiables.
           const role = String(parsed.roleId || '');
           // Le pointage (arrivée, départ, motif d'absence) reste ouvert à tous : chacun pointe pour soi.
+          // Le poste peut avoir reçu le droit « Peut modifier » (Accès par poste) : le Secrétaire l'a par défaut.
+          const canWriteHere = roleCanWrite(role, readPageOverrides(pathname.split('/')[1] || ''));
           const readOnlyRole =
             READ_ONLY_ROLES.includes(role) &&
+            !canWriteHere &&
             !(role === 'educateur' && pathname.includes('/presences')) &&
             // Secrétaire : modifie la partie pédagogique (appel, absences envoyées aux parents, classes, notes…).
             !(role === 'secretaire' && /\/(classes|presences|notes|primaire|bulletins|distinctions|communication|bulletins-parents)(\/|$)/.test(pathname)) &&

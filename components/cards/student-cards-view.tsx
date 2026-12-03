@@ -16,7 +16,9 @@ import {
   saveStudentPhoto,
   updateRegisteredStudent,
 } from '@/lib/data/live-store';
-import { STUDENT_WRITE_ROLES } from '@/lib/auth/roles';
+import { roleCanWrite } from '@/lib/auth/roles';
+import { pullCloudKv } from '@/lib/data/cloud-kv';
+import { readPageOverrides } from '@/lib/data/page-access';
 import {
   CARD_CSS,
   CARDS_PER_PAGE,
@@ -128,11 +130,11 @@ export function StudentCardsView({ initialStudents, school, schoolSlug }: { init
       </div>
 
       {tab === 'cartes' ? (
-        <CardsTab students={sorted} school={currentSchool} slug={slug} canEdit={STUDENT_WRITE_ROLES.includes(roleId)} />
+        <CardsTab students={sorted} school={currentSchool} slug={slug} canEdit={roleCanWrite(roleId, readPageOverrides(slug))} />
       ) : tab === 'enseignants' ? (
         <TeachersTab school={currentSchool} slug={slug} />
       ) : tab === 'photos' ? (
-        <PhotosTab students={sorted} slug={slug} canEdit={STUDENT_WRITE_ROLES.includes(roleId)} />
+        <PhotosTab students={sorted} slug={slug} canEdit={roleCanWrite(roleId, readPageOverrides(slug))} />
       ) : (
         <ScanTab students={sorted} school={currentSchool} slug={slug} />
       )}
@@ -940,7 +942,15 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
     };
     reload();
     window.addEventListener(DATA_UPDATED_EVENT, reload);
-    return () => window.removeEventListener(DATA_UPDATED_EVENT, reload);
+    // EN DIRECT : tant que cet écran est ouvert, on relit la base toutes les 4 s (au lieu de 15 s) pour
+    // que les scans faits sur les autres téléphones fassent monter le nombre de présents ici aussi.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void pullCloudKv();
+    }, 4000);
+    return () => {
+      window.removeEventListener(DATA_UPDATED_EVENT, reload);
+      window.clearInterval(timer);
+    };
   }, [readScans, readTeacherScans]);
 
   const day = todayIso();
