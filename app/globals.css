@@ -542,3 +542,13 @@ html.sf-select-open *::after {
 /* Listes et tableaux : contenu de chaque cellule centré verticalement, boutons d'action jamais écrasés ni décalés par la longueur d'un nom. */
 table td, table th { vertical-align: middle; }
 table td > button, table td > a, table td > .flex > button, table td > .flex > a { flex-shrink: 0; }
+
+
+/* Téléphones : les textes longs passent à la ligne au lieu de déborder, les images et tableaux ne dépassent jamais l'écran. */
+@media (max-width: 640px) {
+  h1, h2, h3, h4, p, label, td, th { overflow-wrap: anywhere; }
+  img, video, canvas, svg { max-width: 100%; }
+  main { overflow-x: clip; }
+  button, a[role="button"], select { min-height: 2.25rem; }
+  input, select, textarea { font-size: 16px; }
+}

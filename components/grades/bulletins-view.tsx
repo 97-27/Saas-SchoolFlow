@@ -13,7 +13,7 @@ import { isBulletinPublished, setBulletinPublished, addBulletinEvent, currentAct
 import { SecondarySubjectsPanel } from '@/components/grades/subjects-config';
 import { ClassTeamPanel } from '@/components/grades/class-team-panel';
 import { getSubjectsForClass } from '@/components/grades/grades-view';
-import { teacherNamesFor, getTeacherScope, classAllowed } from '@/lib/data/teacher-scope';
+import { teacherNamesFor, getTeacherScope, classAllowed, teachesSecondary } from '@/lib/data/teacher-scope';
 import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
 import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
 import { getLiveStaffUsers,type StaffUser, getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassRankings, getValidatedClassRankings, getGradesPortalStatus, saveGradesPortalStatus, isAveragesOpen, isBulletinValidationOpen, type GradesPortalStatus } from '@/lib/data/live-store';
@@ -966,6 +966,23 @@ export function BulletinsView({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isImageModalOpen, selectedStudentForBulletin]);
+
+  // Enseignant du primaire seulement : cette page (secondaire) ne lui est pas destinée, même par l'adresse directe.
+  const sessionRole = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null')?.roleId || '';
+    } catch {
+      return '';
+    }
+  })();
+  if (sessionRole === 'enseignant' && !teachesSecondary(getTeacherScope(schoolSlug))) {
+    return (
+      <div className="max-w-lg mx-auto bg-white rounded-3xl border border-slate-200 p-6 text-center space-y-2">
+        <p className="text-base font-extrabold text-slate-900">Page réservée aux enseignants du secondaire</p>
+        <p className="text-xs text-slate-600">Vos classes sont au primaire : utilisez « Notes & Bulletins Primaire » dans le menu.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-12">

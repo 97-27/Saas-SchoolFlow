@@ -86,6 +86,15 @@ export function teachesPrimary(scope: TeacherScope | null): boolean {
   });
 }
 
+/** Un enseignant qui n'a AUCUNE classe du secondaire (collège / lycée) ne voit pas « Bulletins Secondaires ». */
+export function teachesSecondary(scope: TeacherScope | null): boolean {
+  if (!scope || scope.classes.length === 0) return true;
+  return scope.classes.some((c) => {
+    const cy = cycleOfGrade(c);
+    return cy !== 'primaire' && cy !== 'maternelle';
+  });
+}
+
 // ─── Équipe pédagogique : professeur principal par classe ───
 const mapSlug = (slug: string) => (slug === 'college-excellence' ? 'epc-manoi' : slug);
 export const classTeamKey = (slug: string) => `schoolflow_class_team_v1_${mapSlug(slug)}`;

@@ -16,7 +16,16 @@ export function YearSwitcher({ year, schoolSlug, roleId }: { year: string; schoo
   const [years, setYears] = useState<string[] | null>(null);
   const [msg, setMsg] = useState('');
   const ref = useRef<HTMLDivElement | null>(null);
-  const founder = roleId === 'fondateur' || roleId === 'fondateur_adjoint';
+  // Seuls le Fondateur, le DGA et le Directeur peuvent changer d'année : pour tous les autres, l'année est seulement affichée.
+  const founder = roleId === 'fondateur' || roleId === 'fondateur_adjoint' || roleId === 'directeur';
+  if (!founder) {
+    return (
+      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-800 text-xs font-bold shadow-2xs">
+        <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+        <span>{year}</span>
+      </div>
+    );
+  }
 
   useEffect(() => {
     if (!open) return;

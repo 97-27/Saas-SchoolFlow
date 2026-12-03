@@ -45,12 +45,14 @@ async function checkAccess(request: NextRequest): Promise<Access> {
   if ('error' in auth) return { ok: false, res: auth.error };
   const { session, slug } = auth;
   const founder = FOUNDER_ROLES.includes(session.roleId);
-  if (!founder && session.roleId !== 'comptable') {
-    return { ok: false, res: jsonError('Archives réservées au Fondateur et au Fondateur adjoint (DGA).', 403) };
+  const director = session.roleId === 'directeur';
+  if (!founder && !director && session.roleId !== 'comptable') {
+    return { ok: false, res: jsonError('Archives réservées au Fondateur, au Fondateur adjoint (DGA) et au Directeur.', 403) };
   }
   const schoolId = await kvSchoolId(slug);
   if (!schoolId) return { ok: false, res: jsonError('Archives indisponibles pour le moment. Réessayez.', 503) };
-  if (!founder) {
+  // Le Directeur consulte les années passées en lecture seule (sans code) ; le Comptable doit donner le code des chiffres.
+  if (!founder && !director) {
     const check = await verifyFiguresCode(slug, schoolId, session, request.headers.get('x-figures-code') || '', 'archives');
     if (!check.ok) {
       return {

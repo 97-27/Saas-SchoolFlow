@@ -1321,11 +1321,33 @@ export function syncSchoolDataWithServer(slug: string, force: boolean = false): 
       }
       markFirstSyncDone();
       retryPendingStudentSaves(slug).catch(() => {});
+      scheduleDegradedRetry(slug, result);
     })
     .catch(() => {
       isSyncingServer = false;
       markFirstSyncDone();
+      scheduleDegradedRetry(slug, null);
     });
+}
+
+/**
+ * Réponse « de secours » (la base n'a pas répondu à temps, la liste d'élèves vient du cache d'un serveur) ou
+ * panne réseau : l'appareil n'attend plus 5 minutes, il réessaie tout de suite (jusqu'à 5 fois, de plus en plus
+ * espacées). C'est ce qui laissait un téléphone avec seulement 2 élèves au lieu de toute la liste.
+ */
+let degradedRetries = 0;
+function scheduleDegradedRetry(slug: string, result: any) {
+  const ok = result && result.success && result.data && result.data.studentsFromDatabase === true;
+  if (ok) {
+    degradedRetries = 0;
+    return;
+  }
+  if (degradedRetries >= 5 || typeof window === 'undefined') return;
+  degradedRetries++;
+  window.setTimeout(() => {
+    lastSyncTimestamp = 0;
+    syncSchoolDataWithServer(slug, true);
+  }, 4000 * degradedRetries);
 }
 
 function applyServerData(slug: string, result: any, startedAt: number = Infinity): void {
