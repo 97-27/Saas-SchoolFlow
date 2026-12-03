@@ -17,7 +17,6 @@ import {
   updateRegisteredStudent,
 } from '@/lib/data/live-store';
 import { STUDENT_WRITE_ROLES } from '@/lib/auth/roles';
-import { ReceiptVerifier } from '@/components/finance/receipt-verifier';
 import {
   CARD_CSS,
   CARDS_PER_PAGE,
@@ -127,9 +126,6 @@ export function StudentCardsView({ initialStudents, school, schoolSlug }: { init
           ))}
         </div>
       </div>
-
-      {/* Vérification des reçus (Direction, Secrétaire, Comptable, Informaticien) */}
-      <ReceiptVerifier />
 
       {tab === 'cartes' ? (
         <CardsTab students={sorted} school={currentSchool} slug={slug} canEdit={STUDENT_WRITE_ROLES.includes(roleId)} />
@@ -493,7 +489,7 @@ function teacherInfos(slug: string): TeacherBadgeInfo[] {
         classes: u.assignedClasses,
         address: u.address,
         phone: u.phone,
-        avatar: u.avatarUrl,
+        avatar: undefined, // la photo de l'espace de connexion n'est PAS utilisée
         matricule: u.matricule,
       }))
       .sort((a, b) => a.fullName.localeCompare(b.fullName, 'fr'));

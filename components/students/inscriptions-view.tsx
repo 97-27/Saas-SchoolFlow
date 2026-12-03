@@ -40,6 +40,7 @@ import {
   Lock,
 } from 'lucide-react';
 import Link from 'next/link';
+import { ParentContact } from '@/components/ui/parent-contact';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
 import {
   getLiveStudents,
@@ -2810,8 +2811,8 @@ export function InscriptionsView({
                     filteredStudentsForPicker.map((stu) => {
                       const isCurrent = (selectedStudentId === stu.id) || (selectedStudentId === stu.studentNumber);
                       return (
+                        <div key={stu.id}>
                         <button
-                          key={stu.id}
                           type="button"
                           onClick={() => handleSelectStudent(stu)}
                           className={`w-full p-2 rounded-xl text-left text-xs transition-all flex items-center justify-between cursor-pointer ${
@@ -2842,6 +2843,10 @@ export function InscriptionsView({
                             </span>
                           </div>
                         </button>
+                        <div className="px-2 pb-2 pt-0.5">
+                          <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} email={stu.guardianEmail} name={stu.guardianName} size="xs" showNumber={false} />
+                        </div>
+                        </div>
                       );
                     })
                   )}

@@ -148,8 +148,8 @@ export function SalaryPlan({
                           </span>
                         </div>
                       ) : (
-                        <div className="flex items-start gap-1.5">
-                          <div className="min-w-0">
+                        <div className="flex items-start justify-between gap-2 w-full">
+                          <div className="min-w-0 flex-1">
                             <span className="font-bold text-slate-900 block leading-tight">{r.staff.fullName}</span>
                             <span className="text-[10px] text-slate-400">{r.staff.role}</span>
                             {r.matched.length > 0 && (
@@ -163,7 +163,7 @@ export function SalaryPlan({
                             )}
                           </div>
                           {canEdit && (
-                            <span className="flex gap-0.5 shrink-0">
+                            <span className="flex gap-0.5 shrink-0 w-[3.4rem] justify-end ml-auto">
                               {extraIds.includes(r.staff.id) && (
                                 <button type="button" title="Modifier" onClick={() => { setEditId(r.staff.id); setEditName(r.staff.fullName); setEditRole(r.staff.role || ''); }} className="p-1 rounded hover:bg-slate-100 text-slate-500"><Pencil className="w-3 h-3" /></button>
                               )}

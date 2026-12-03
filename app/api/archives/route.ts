@@ -29,12 +29,13 @@ export const maxDuration = 60;
  * POST { kind, label? }     → nouvelle archive (Fondateur / DGA)
  *   kind = 'cloture' (clôture d'année, gardée pour toujours) | 'manuel' (sauvegarde ponctuelle)
  *
- * Sauvegarde automatique : à l'ouverture de la page par le Fondateur ou le DGA, si la dernière
- * date de plus de 7 jours, une archive « auto » est prise ; seules les 8 plus récentes « auto »
+ * Sauvegarde automatique MENSUELLE : à l'ouverture de la page par le Fondateur ou le DGA, si aucune archive
+ * n'a encore été prise ce mois-ci, une archive « auto » du mois est créée ; seules les 36 plus récentes « auto »
  * sont gardées (les clôtures et sauvegardes manuelles ne sont JAMAIS supprimées).
  */
-const AUTO_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
-const AUTO_KEEP = 8;
+const AUTO_KEEP = 36;
+const monthKey = (d: Date) => `-`;
+const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 type Access = { ok: true; session: any; slug: string; schoolId: string; founder: boolean } | { ok: false; res: NextResponse };
@@ -117,13 +118,14 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Sauvegarde automatique hebdomadaire (Fondateur / DGA uniquement).
+  // Sauvegarde automatique mensuelle (Fondateur / DGA uniquement) : une par mois civil.
   let autoCreated = false;
   if (founder) {
-    const latest = (data || [])[0];
-    const age = latest ? Date.now() - Date.parse(latest.created_at) : Infinity;
-    if (age > AUTO_EVERY_MS) {
-      const res = await createArchive(slug, schoolId, 'auto', 'Sauvegarde automatique hebdomadaire', 'SchoolFlow (automatique)');
+    const now = new Date();
+    const thisMonth = monthKey(now);
+    const hasThisMonth = (data || []).some((a: any) => a.created_at && monthKey(new Date(a.created_at)) === thisMonth);
+    if (!hasThisMonth) {
+      const res = await createArchive(slug, schoolId, 'auto', `Sauvegarde de ${MONTHS_FR[now.getMonth()]} ${now.getFullYear()}`, 'SchoolFlow (automatique)');
       if ('row' in res) {
         autoCreated = true;
         const autos = [res.row, ...(data || [])].filter((a: any) => a.kind === 'auto');

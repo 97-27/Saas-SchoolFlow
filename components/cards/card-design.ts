@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Carte scolaire : dessin (HTML + CSS) partagé par l'aperçu à l'écran et la feuille imprimée.
  * Format carte bancaire (85,6 × 54 mm). Recto : identité de l'élève ; verso : QR code + contacts.
  * Couleurs de SchoolFlow : vert (#047857), jaune (#f59e0b), noir (#0f172a) et blanc.
@@ -205,12 +205,15 @@ export const TEACHER_CSS = `
 .sfc.t .sfc-head,.sfc.t .sfc-vhead{background:#4338ca}
 .sfc.t .sfc-stripe{background:#f59e0b}
 .sfc.t .sfc-title,.sfc.t .sfc-photo{color:#4338ca}
+.sfc.t .sfc-title{font-size:2.05mm;letter-spacing:0;overflow:hidden}
+.sfc.t .sfc-photo span{font-size:2mm;font-weight:700;text-align:center;line-height:1.2;color:#6366f1}
 .sfc.t .sfc-photo{border-color:#4338ca;background:#eef2ff}
 .sfc.t .sfc-foot{background:#1e1b4b}
 .sfc.t .sfc-band{background:#eef2ff;color:#4338ca}
 .sfc.t .sfc-vbody{flex-direction:column;align-items:center;gap:1.2mm;padding-top:1.6mm}
-.sfc.t .sfc-qr{width:30mm;height:30mm;border-color:#312e81}
-.sfc.t .sfc-tphones{font-size:2.6mm;font-weight:800;text-align:center;color:#312e81;line-height:1.3;white-space:nowrap}
+.sfc.t .sfc-qr{width:27mm;height:27mm;border-color:#312e81}
+.sfc.t .sfc-tphones{font-size:2.5mm;font-weight:800;text-align:center;color:#312e81;line-height:1.35;white-space:normal;width:100%}
+.sfc.t .sfc-tphones div{white-space:nowrap}
 .sfc.t .sfc-tphones i{font-style:normal;color:#475569;font-weight:700}
 .sfc.t .sfc-lost{background:#f59e0b}
 `;
@@ -236,8 +239,8 @@ function schoolHeadHtml(school: School): string {
 
 export function teacherRectoHtml(t: TeacherBadgeInfo, school: School): string {
   const dots = '.......';
-  const initialsOf = (t.fullName || '?').split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase();
-  const photo = t.avatar ? `<img src="${esc(t.avatar)}" alt="">` : esc(initialsOf);
+  // Pas de photo reprise de l'espace de connexion : cadre vide pour la photo d'identité collée ensuite.
+  const photo = '<span>PHOTO<br>D’IDENTITÉ</span>';
   const year = school.academicYear || '';
   return `<div class="sfc t">
   ${schoolHeadHtml(school)}
@@ -259,14 +262,16 @@ export function teacherRectoHtml(t: TeacherBadgeInfo, school: School): string {
 
 export function teacherVersoHtml(t: TeacherBadgeInfo, school: School, qrDataUrl: string): string {
   const qr = qrDataUrl ? `<img src="${esc(qrDataUrl)}" alt="QR">` : '';
-  const phones = schoolContacts(school);
+  const all = schoolContacts(school);
+  // Seulement 2 numéros : le secrétariat (n° principal) et le Fondateur (2e numéro).
+  const phones = [all[0] ? `<div><i>Secrétariat :</i> ${esc(all[0])}</div>` : '', all[1] ? `<div><i>Fondateur :</i> ${esc(all[1])}</div>` : ''].join('');
   const title = `${(school.shortName || school.name).toUpperCase()} • PERSONNEL ENSEIGNANT`;
   return `<div class="sfc t">
   <div class="sfc-vhead" style="font-size:${Math.max(1.6, Math.min(2.5, 78 / (Math.max(title.length, 1) * 0.66))).toFixed(2)}mm">${esc(title)}</div>
   <div class="sfc-conf">${esc(confessionLabel(school))}</div>
   <div class="sfc-vbody">
     <div class="sfc-qr">${qr}</div>
-    <div class="sfc-tphones"><i>Appeler l’école :</i> ${phones.length ? esc(phones.join(' / ')) : '—'}</div>
+    <div class="sfc-tphones">${phones || '<div>—</div>'}</div>
   </div>
   <div class="sfc-lost">En cas de perte, merci de rapporter ce badge à l’établissement.</div>
 </div>`;

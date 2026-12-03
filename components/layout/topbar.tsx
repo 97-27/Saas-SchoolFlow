@@ -15,6 +15,7 @@ import {
 } from '@/lib/data/live-store';
 import { uploadAvatarToSupabase } from '@/lib/supabase/remote';
 import { NotificationCenter } from '@/components/layout/notification-center';
+import { YearSwitcher } from '@/components/layout/year-switcher';
 import {
   Menu,
   Bell,
@@ -717,10 +718,7 @@ export function Topbar({
         {/* Right side: Academic Year + Notifications + User */}
         <div className="flex items-center gap-2.5 sm:gap-4 relative" ref={dropdownRef}>
           {/* Academic Year Dropdown Pill Dynamique */}
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-800 text-xs font-bold shadow-2xs">
-            <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{currentSchool.academicYear}</span>
-          </div>
+          <YearSwitcher year={currentSchool.academicYear} schoolSlug={schoolSlug} roleId={activeSession.roleId} />
 
           {/* Personnel : cloche de notifications complète (voir notification-center.tsx) */}
           {activeSession.roleId !== 'parent' && activeSession.roleId !== 'eleve' && <NotificationCenter schoolSlug={schoolSlug} />}

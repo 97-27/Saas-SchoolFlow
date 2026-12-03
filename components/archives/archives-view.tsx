@@ -97,6 +97,10 @@ const frDay = (v: string) => {
   }
   return v;
 };
+const monthLabel = (iso: string) => {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+};
 const sizeLabel = (n: number | null) => (!n ? '' : n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1000))} Ko`);
 
 export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
@@ -114,6 +118,13 @@ export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
   const [open, setOpen] = useState<ArchiveRow | null>(null);
   const [academicYear, setAcademicYear] = useState('');
   const [showNewYear, setShowNewYear] = useState(false);
+  const [showClosed, setShowClosed] = useState<string>('');
+  const wantedYear = React.useRef<string>('');
+  useEffect(() => {
+    try {
+      wantedYear.current = new URLSearchParams(window.location.search).get('annee') || '';
+    } catch {}
+  }, []);
 
   const headers = useCallback(
     (extra: Record<string, string> = {}) => ({ ...(code ? { 'x-figures-code': code } : {}), ...extra }),
@@ -146,7 +157,14 @@ export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
         setArchives(json.archives || []);
         setCanCreate(!!json.canCreate);
         setAcademicYear(String(json.academicYear || ''));
-        if (json.autoCreated) setNotice({ type: 'ok', text: 'Sauvegarde automatique de la semaine enregistrée dans Supabase.' });
+        if (json.autoCreated) setNotice({ type: 'ok', text: 'Sauvegarde automatique du mois enregistrée dans Supabase.' });
+        if (wantedYear.current) {
+          const y = wantedYear.current;
+          wantedYear.current = '';
+          const list: ArchiveRow[] = json.archives || [];
+          const target = list.find((a) => a.academic_year === y && a.kind === 'cloture') || list.find((a) => a.academic_year === y);
+          if (target) setOpen(target);
+        }
       } catch (e) {
         setError('Connexion impossible. Vérifiez Internet puis réessayez.');
       } finally {
@@ -177,19 +195,14 @@ export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
       const res = await fetch('/api/archives', {
         method: 'POST',
         headers: headers({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ kind }),
+        body: JSON.stringify({ kind, ...(kind === 'cloture' ? { label: `Clôture avant passage à ${nextYearOf(currentYear)}` } : {}) }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) {
         setNotice({ type: 'err', text: json?.error || 'Archive non créée. Réessayez.' });
       } else {
-        setNotice({
-          type: 'ok',
-          text:
-            kind === 'cloture'
-              ? `✅ Année ${json.archive?.academic_year || ''} clôturée et archivée dans Supabase. Elle restera consultable à tout moment.`
-              : '✅ Sauvegarde complète enregistrée dans Supabase.',
-        });
+        if (kind === 'cloture') setShowClosed(String(json.archive?.academic_year || currentYear));
+        else setNotice({ type: 'ok', text: '✅ Sauvegarde complète de l’année enregistrée dans Supabase : vous pouvez maintenant clôturer l’année.' });
         await load();
       }
     } catch {
@@ -211,6 +224,9 @@ export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
   }, [archives]);
 
   const currentYear = academicYear || archives[0]?.academic_year || '';
+  // « Clôturer » n'est possible qu'après une sauvegarde complète de l'année en cours ; « Passer à l'année suivante » qu'après la clôture.
+  const savedCurrent = archives.some((a) => a.academic_year === currentYear && (a.kind === 'manuel' || a.kind === 'cloture'));
+  const closedCurrent = archives.some((a) => a.academic_year === currentYear && a.kind === 'cloture');
 
   if (open) {
     return <ArchiveViewer archive={open} headers={headers} onBack={() => setOpen(null)} onCodeLost={() => { setOpen(null); setCode(''); setNeedCode(true); }} />;
@@ -312,7 +328,7 @@ export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
                   <p className="text-xs text-slate-500 mt-0.5">
                     Une archive est une copie complète et figée : élèves, paiements, salaires, dépenses, appel, absences signalées aux
                     parents, pointage, notes, bulletins, réductions, santé, services et messages. Elle n’est plus jamais modifiée.
-                    Une sauvegarde automatique est aussi prise chaque semaine.
+                    Une sauvegarde automatique est aussi prise chaque mois (ouvrez une sauvegarde pour voir tout ce qui s’est passé dans ce mois).
                   </p>
                 </div>
               </div>
@@ -327,13 +343,20 @@ export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
                 </button>
                 <button
                   onClick={() => setConfirmCloture(true)}
-                  disabled={!!creating}
+                  disabled={!!creating || !savedCurrent}
+                  title={savedCurrent ? '' : 'Sauvegardez d’abord l’année entière (bouton « Sauvegarder maintenant »).'}
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-sm shadow-emerald-600/30 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <CalendarCheck className="w-4 h-4" />
                   Clôturer l’année scolaire
                 </button>
               </div>
+              {!savedCurrent && (
+                <p className="text-[11px] font-semibold text-amber-700">Le bouton « Clôturer l’année scolaire » reste grisé tant que l’année entière n’a pas été sauvegardée : cliquez d’abord sur « Sauvegarder maintenant ».</p>
+              )}
+              {savedCurrent && !closedCurrent && (
+                <p className="text-[11px] font-semibold text-emerald-700">✔ Année sauvegardée : vous pouvez maintenant clôturer l’année scolaire.</p>
+              )}
             </div>
           )}
 
@@ -354,12 +377,14 @@ export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
               </div>
               <button
                 onClick={() => setShowNewYear(true)}
-                disabled={!!creating}
+                disabled={!!creating || !closedCurrent}
+                title={closedCurrent ? '' : 'Clôturez d’abord l’année scolaire.'}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm shadow-rose-600/30 disabled:opacity-50 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 Passer à l’année suivante
               </button>
+              {!closedCurrent && <p className="text-[11px] font-semibold text-amber-700">Disponible après la sauvegarde puis la clôture de l’année en cours.</p>}
             </div>
           )}
 
@@ -380,12 +405,20 @@ export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
                   {list.some((a) => a.kind === 'cloture') ? (
                     <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-emerald-600 text-white">Clôturée</span>
                   ) : year === currentYear ? (
-                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">En cours</span>
+                    savedCurrent ? (
+                      <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-300">✔ Sauvegardé</span>
+                    ) : (
+                      <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">En cours</span>
+                    )
                   ) : null}
                 </div>
                 <div className="space-y-2.5">
-                  {list.map((a) => (
-                    <div key={a.id} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 flex flex-col lg:flex-row lg:items-center gap-3">
+                  {list.map((a, idx) => (
+                    <React.Fragment key={a.id}>
+                    {(idx === 0 || monthLabel(list[idx - 1].created_at) !== monthLabel(a.created_at)) && (
+                      <p className="pt-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 border-b border-emerald-100 pb-1">{monthLabel(a.created_at)}</p>
+                    )}
+                    <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 flex flex-col lg:flex-row lg:items-center gap-3">
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${KIND_BADGE[a.kind]?.cls || KIND_BADGE.manuel.cls}`}>
@@ -414,12 +447,38 @@ export function ArchivesView({ schoolSlug }: { schoolSlug: string }) {
                         <FolderOpen className="w-3.5 h-3.5" /> Ouvrir
                       </button>
                     </div>
+                    </React.Fragment>
                   ))}
                 </div>
               </div>
             ))
           )}
         </>
+      )}
+
+      {showClosed && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-3xl shadow-xl p-6 text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-7 h-7" />
+            </div>
+            <h3 className="text-lg font-extrabold text-slate-900 font-heading">Année {showClosed} clôturée avec succès 🎉</h3>
+            <p className="text-sm text-slate-600">
+              Toutes les données de l’année {showClosed} sont sauvegardées pour toujours dans Supabase et restent consultables dans cette page.
+              Merci pour votre confiance et bravo pour cette année accomplie avec SchoolFlow Africa !
+            </p>
+            <p className="text-xs text-slate-500">Quand vous êtes prêt, passez à l’année suivante : toutes les pages repartiront de zéro.</p>
+            <div className="flex flex-col-reverse sm:flex-row gap-2.5">
+              <button onClick={() => setShowClosed('')} className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer">Plus tard</button>
+              <button
+                onClick={() => { setShowClosed(''); setShowNewYear(true); }}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" /> Passer à l’année suivante
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {showNewYear && (
@@ -655,6 +714,8 @@ function ArchiveViewer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  // Sauvegarde mensuelle : on voit d'abord ce qui s'est passé dans CE mois (« Toute l'année » pour tout voir).
+  const [month, setMonth] = useState<string>(archive.kind === 'cloture' ? 'all' : String(archive.created_at || '').slice(0, 7) || 'all');
   const cache = React.useRef<Record<string, any>>({});
 
   useEffect(() => {
@@ -694,12 +755,28 @@ function ArchiveViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, archive.id]);
 
+  const dateOf = (r: any): string => String((section === 'salaires' ? r.paymentDate : section === 'depenses' ? r.expenseDate : r.date) || '').slice(0, 7);
+  const datedSection = section === 'salaires' || section === 'depenses' || section === 'presences' || section === 'pointage' || section === 'messages';
+  const monthOptions = useMemo(() => {
+    if (!Array.isArray(rows) || !datedSection) return [] as string[];
+    const set = new Set<string>(rows.map((r: any) => dateOf(r)).filter((m: string) => /^\d{4}-\d{2}$/.test(m)));
+    if (/^\d{4}-\d{2}$/.test(month)) set.add(month);
+    return Array.from(set).sort().reverse();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, section, month]);
+  const monthName = (m: string) => {
+    const [y, mm] = m.split('-').map(Number);
+    return new Date(y, (mm || 1) - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  };
   const filtered = useMemo(() => {
     if (!Array.isArray(rows)) return rows;
+    let base = rows;
+    if (datedSection && month !== 'all') base = base.filter((r: any) => dateOf(r) === month);
     const q = query.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r: any) => Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q)));
-  }, [rows, query]);
+    if (!q) return base;
+    return base.filter((r: any) => Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, query, month, section]);
 
   return (
     <div className="space-y-5">
@@ -746,6 +823,18 @@ function ArchiveViewer({
             );
           })}
         </div>
+
+        {datedSection && Array.isArray(rows) && (
+          <label className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700 print:hidden">
+            Mois à afficher :
+            <select value={month} onChange={(e) => setMonth(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 cursor-pointer">
+              <option value="all">Toute l’année</option>
+              {monthOptions.map((m) => (
+                <option key={m} value={m}>{monthName(m)}</option>
+              ))}
+            </select>
+          </label>
+        )}
 
         {section !== 'resume' && Array.isArray(rows) && (
           <div className="relative print:hidden">
