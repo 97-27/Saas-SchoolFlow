@@ -420,7 +420,7 @@ export function StudentTable({
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          <PrintListsButton students={students} selectedClass={selectedClass} schoolName={effectiveSchoolName} year={effectiveAcademicYear} />
+          <PrintListsButton students={students} selectedClass={selectedClass} school={currentSchool} year={effectiveAcademicYear} />
 
           {/* Filtre Statut Élève (Nouveau vs Ancien) */}
           <div className="relative flex-1 sm:flex-none min-w-[130px]">

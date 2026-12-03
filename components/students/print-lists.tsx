@@ -1,8 +1,8 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Printer, ChevronDown } from 'lucide-react';
-import type { Student } from '@/lib/data/types';
+import type { School, Student } from '@/lib/data/types';
 import { compareStudentsAlpha } from '@/lib/utils/alpha';
 import { availableClasses } from '@/lib/data/mock-data';
 
@@ -15,46 +15,92 @@ const nameOf = (s: Student) => {
   return last || first ? `${last.toUpperCase()} ${first}`.trim() : String(s.fullName || '').trim();
 };
 
-function classSection(title: string, list: Student[], schoolName: string, year: string, withClassCol: boolean): string {
+const frDate = (v?: string) => {
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+};
+const statusOf = (s: Student) =>
+  s.status === 'transferred' ? 'Transféré' : s.status === 'on_leave' ? 'En congé' : s.enrollmentType === 'ancien' ? 'Ancien' : 'Nouveau';
+
+function schoolHead(school: School, year: string): string {
+  const logo = (u?: string) => (u ? `<img src="${esc(u)}" alt="" />` : '<span></span>');
+  const line = (label: string, v?: string) => (v && String(v).trim() ? `<div>${label}${esc(v)}</div>` : '');
+  const phones = [school.phone, school.phone2, school.phone3].filter(Boolean).join(' / ');
+  const place = [school.address, school.district, school.city, school.country].filter((x) => x && String(x).trim()).join(', ');
+  return `<div class="head">
+    <div class="lg">${logo(school.logoUrl)}</div>
+    <div class="info">
+      <div class="nm">${esc(school.name)}</div>
+      ${school.motto ? `<div class="mt">${esc(school.motto)}</div>` : ''}
+      ${school.slogan ? `<div class="mt">${esc(school.slogan)}</div>` : ''}
+      ${line('', place)}${line('Tél : ', phones)}${line('WhatsApp : ', school.whatsappPhone)}${line('E-mail : ', school.email)}${line('Site : ', school.website)}${
+    school.postalBox ? line('BP : ', school.postalBox) : ''
+  }${line('Code : ', school.menaCode || school.ministryCode)}${line('Agrément : ', school.approvalNumber)}
+      <div class="yr">Année scolaire ${esc(year)}</div>
+    </div>
+    <div class="lg">${logo(school.countryEmblemUrl)}</div>
+  </div>`;
+}
+
+function classSection(title: string, list: Student[], school: School, year: string, withClassCol: boolean): string {
   const sorted = [...list].sort(compareStudentsAlpha);
   const boys = sorted.filter((s) => s.gender === 'male').length;
   const girls = sorted.filter((s) => s.gender === 'female').length;
+  const news = sorted.filter((s) => s.status !== 'transferred' && s.enrollmentType !== 'ancien').length;
+  const olds = sorted.filter((s) => s.enrollmentType === 'ancien').length;
   const sex = (s: Student) => (s.gender === 'male' ? 'M' : s.gender === 'female' ? 'F' : '');
+  const phonesOf = (s: Student) =>
+    Array.from(new Set([s.guardianPhone, s.whatsappPhone, ...(s.secondaryPhones || [])].map((p) => String(p || '').trim()).filter(Boolean))).join('<br>');
   const rows = sorted
     .map(
       (s, i) =>
-        `<tr><td class="c">${i + 1}</td><td>${esc(nameOf(s))}</td><td class="c">${sex(s)}</td>${
-          withClassCol ? `<td class="c">${esc(s.grade || '')}</td>` : ''
-        }<td class="c">${esc(s.studentNumber || '')}</td><td></td></tr>`
+        `<tr><td class="c">${i + 1}</td><td><b>${esc(nameOf(s))}</b></td><td class="c">${sex(s)}</td><td class="c">${esc(frDate(s.dateOfBirth))}${
+          s.placeOfBirth ? `<br><small>${esc(s.placeOfBirth)}</small>` : ''
+        }</td>${withClassCol ? `<td class="c">${esc(s.grade || '')}</td>` : ''}<td class="c">${statusOf(s)}</td><td class="c">${esc(
+          frDate(s.enrollmentDate || s.paymentDate)
+        )}</td><td>${esc(s.guardianName || '')}</td><td>${phonesOf(s)}</td><td class="c">${esc(s.studentNumber || '')}${
+          s.matricule ? `<br><small>${esc(s.matricule)}</small>` : ''
+        }</td></tr>`
     )
     .join('');
+  const cols = withClassCol ? 10 : 9;
   return `<section>
-    <h1>${esc(schoolName)}</h1>
-    <p class="sub">Année scolaire ${esc(year)}</p>
+    ${schoolHead(school, year)}
     <h2>Liste des élèves — ${esc(title)}</h2>
-    <p class="eff">Effectif : <b>${sorted.length}</b> &nbsp;·&nbsp; Garçons : <b>${boys}</b> &nbsp;·&nbsp; Filles : <b>${girls}</b></p>
-    <table><thead><tr><th style="width:36px">N°</th><th>Nom et prénoms</th><th style="width:44px">Sexe</th>${
-      withClassCol ? '<th style="width:90px">Classe</th>' : ''
-    }<th style="width:80px">Matricule</th><th style="width:130px">Observations</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="c">Aucun élève</td></tr>'}</tbody></table>
+    <p class="eff">Effectif : <b>${sorted.length}</b> &nbsp;·&nbsp; Garçons : <b>${boys}</b> &nbsp;·&nbsp; Filles : <b>${girls}</b> &nbsp;·&nbsp; Nouveaux : <b>${news}</b> &nbsp;·&nbsp; Anciens : <b>${olds}</b></p>
+    <table><thead><tr><th style="width:28px">N°</th><th>Nom et prénoms</th><th style="width:34px">Sexe</th><th style="width:90px">Né(e) le</th>${
+      withClassCol ? '<th style="width:70px">Classe</th>' : ''
+    }<th style="width:60px">Statut</th><th style="width:78px">Inscrit le</th><th style="width:130px">Parent / Tuteur</th><th style="width:105px">Téléphones</th><th style="width:80px">N° / Matricule</th></tr></thead><tbody>${
+    rows || `<tr><td colspan="${cols}" class="c">Aucun élève</td></tr>`
+  }</tbody></table>
   </section>`;
 }
 
 function openPrint(sections: string[]) {
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste des élèves</title><style>
-    @page{size:A4;margin:14mm}
+    @page{size:A4 landscape;margin:10mm}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:0}
     section{page-break-after:always}
     section:last-child{page-break-after:auto}
-    h1{font-size:16px;margin:0;text-align:center;color:#047857;text-transform:uppercase}
-    .sub{text-align:center;font-size:11px;margin:2px 0 10px;color:#475569}
-    h2{font-size:14px;margin:6px 0 2px;text-align:center}
-    .eff{text-align:center;font-size:11px;margin:0 0 10px}
-    table{width:100%;border-collapse:collapse;font-size:11px}
-    th,td{border:1px solid #94a3b8;padding:4px 6px;text-align:left}
+    .head{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #047857;padding-bottom:6px;margin-bottom:6px}
+    .lg{width:74px;height:74px;display:flex;align-items:center;justify-content:center}
+    .lg img{max-width:74px;max-height:74px;object-fit:contain}
+    .info{flex:1;text-align:center;font-size:10px;line-height:1.35;color:#334155}
+    .nm{font-size:16px;font-weight:800;color:#047857;text-transform:uppercase}
+    .mt{font-style:italic}
+    .yr{font-weight:700;color:#0f172a;margin-top:2px}
+    h2{font-size:13px;margin:4px 0 1px;text-align:center}
+    .eff{text-align:center;font-size:10.5px;margin:0 0 6px}
+    table{width:100%;border-collapse:collapse;font-size:10px}
+    th,td{border:1px solid #94a3b8;padding:3px 5px;text-align:left;vertical-align:middle}
     th{background:#ecfdf5;color:#065f46}
     td.c{text-align:center}
+    small{color:#64748b;font-size:8.5px}
     tr{page-break-inside:avoid}
-  </style></head><body>${sections.join('')}<script>window.onload=function(){setTimeout(function(){window.print()},300)}</script></body></html>`;
+    thead{display:table-header-group}
+  </style></head><body>${sections.join('')}<script>window.onload=function(){setTimeout(function(){window.print()},500)}</script></body></html>`;
   const w = window.open('', '_blank');
   if (!w) {
     alert('Autorisez les fenêtres pop-up pour imprimer la liste.');
@@ -64,17 +110,16 @@ function openPrint(sections: string[]) {
   w.document.write(html);
   w.document.close();
 }
-
 /** Bouton « Imprimer les listes » : classe choisie, une page par classe, ou tout l'établissement. */
 export function PrintListsButton({
   students,
   selectedClass,
-  schoolName,
+  school,
   year,
 }: {
   students: Student[];
   selectedClass: string;
-  schoolName: string;
+  school: School;
   year: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -95,19 +140,19 @@ export function PrintListsButton({
 
   const printOne = (c: string) => {
     setOpen(false);
-    openPrint([classSection(c, inClass(c), schoolName, year, false)]);
+    openPrint([classSection(c, inClass(c), school, year, false)]);
   };
   const printEachClass = () => {
     setOpen(false);
     const known = new Set(classes.map((c) => c.toLowerCase()));
-    const sections = classes.filter((c) => inClass(c).length > 0).map((c) => classSection(c, inClass(c), schoolName, year, false));
+    const sections = classes.filter((c) => inClass(c).length > 0).map((c) => classSection(c, inClass(c), school, year, false));
     const others = students.filter((s) => !known.has(String(s.grade || '').toLowerCase()));
-    if (others.length) sections.push(classSection('Autres classes', others, schoolName, year, true));
-    openPrint(sections.length ? sections : [classSection('Établissement', [], schoolName, year, false)]);
+    if (others.length) sections.push(classSection('Autres classes', others, school, year, true));
+    openPrint(sections.length ? sections : [classSection('Établissement', [], school, year, false)]);
   };
   const printAll = () => {
     setOpen(false);
-    openPrint([classSection('Tout l’établissement', students, schoolName, year, true)]);
+    openPrint([classSection('Tout l’établissement', students, school, year, true)]);
   };
 
   const item = 'w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 cursor-pointer';
@@ -146,3 +191,4 @@ export function PrintListsButton({
     </div>
   );
 }
+
