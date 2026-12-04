@@ -1,4 +1,4 @@
-import { currentAcademicYear } from '@/lib/data/school-calendar';
+﻿import { currentAcademicYear } from '@/lib/data/school-calendar';
 import { PRIVACY_VERSION } from '@/lib/legal/privacy';
 import { NextRequest, NextResponse } from 'next/server';
 import { createNewSchoolInSupabase, saveStaffUserToSupabase, getSchoolSubscriptionInfo, getAllSchoolsFromSupabase, saveSignupInfo, recordSchoolPayment, findUnusedGoldenCard, consumeGoldenCard, findPromoCode, recordPromoUse, setAccessControl } from '@/lib/supabase/services';
@@ -75,7 +75,9 @@ export async function POST(request: NextRequest) {
   const phone = String(body?.phone || '').trim();
   const responsableName = String(body?.responsableName || '').trim();
   const founderName = String(body?.founderName || '').trim() || responsableName;
-  const plan = PLAN_PRICES[body?.plan] ? String(body.plan) : 'annuel';
+  // « essai » : 1 mois gratuit pour tester, sans paiement ni code (l'espace est un plan mensuel offert).
+  const isTrial = body?.plan === 'essai';
+  const plan = isTrial ? 'mensuel' : PLAN_PRICES[body?.plan] ? String(body.plan) : 'annuel';
   const studentTier = isStudentTierId(body?.studentTier) ? String(body.studentTier) : '';
   const paymentMethod = ['wave', 'orange', 'card'].includes(body?.paymentMethod) ? String(body.paymentMethod) : 'autre';
   const paymentPhone = String(body?.paymentPhone || '').trim().slice(0, 30);
@@ -91,15 +93,15 @@ export async function POST(request: NextRequest) {
   if (goldenDigits && !goldenCard) {
     return jsonError('❌ Carte d’accès dorée invalide ou déjà utilisée. Vérifiez les 12 chiffres ou contactez SchoolFlow Africa.', 400);
   }
-  const promo = promoInput && !goldenCard ? await findPromoCode(promoInput) : null;
-  if (promoInput && !goldenCard && !promo) {
+  const promo = promoInput && !goldenCard && !isTrial ? await findPromoCode(promoInput) : null;
+  if (promoInput && !goldenCard && !promo && !isTrial) {
     return jsonError('❌ Ce code promo est invalide ou expiré. Corrigez-le ou laissez le champ vide.', 400);
   }
   const activationCodeGiven = !!goldenCard;
 
   // Paiement en ligne pas encore relié à un prestataire : AUCUN espace ne se crée sans carte dorée valide
   // ou code promo valide (verrou côté serveur, impossible à contourner depuis le navigateur).
-  if (!goldenCard && !promo) {
+  if (!goldenCard && !promo && !isTrial) {
     return jsonError('Le service de paiement n’est pas disponible pour le moment. Pour créer un espace, saisissez une carte d’accès dorée (12 chiffres) ou un code promo valide.', 503);
   }
 
@@ -191,7 +193,7 @@ export async function POST(request: NextRequest) {
     countryEmblemUrl: '',
     status: 'active',
     subscriptionPlan: plan,
-    subscriptionPrice: PLAN_PRICES[plan],
+    subscriptionPrice: isTrial ? 0 : PLAN_PRICES[plan],
     createdAt: new Date().toISOString(),
   };
 
@@ -241,6 +243,7 @@ export async function POST(request: NextRequest) {
     privacyAcceptedFrom: clientIp(request),
     ...(promo ? { promoCode: promo.code, promoPercent: promo.percent } : {}),
     ...(goldenCard ? { goldenCard: true } : {}),
+    ...(isTrial && !goldenCard ? { trial: true } : {}),
   });
   if (goldenCard) {
     // Carte dorée : accès sans paiement, pour la durée de la carte (ou sans limite).
@@ -258,6 +261,16 @@ export async function POST(request: NextRequest) {
         note: `Carte dorée ${goldenCard.months ? goldenCard.months + ' mois' : 'illimitée'}`,
       });
     }
+  } else if (isTrial) {
+    await recordSchoolPayment(newSchool.slug, {
+      at: nowIso,
+      amount: 0,
+      plan,
+      method: 'essai',
+      kind: 'inscription',
+      status: 'confirme',
+      note: 'Essai gratuit de 1 mois',
+    });
   } else {
     await recordSchoolPayment(newSchool.slug, {
       at: nowIso,
@@ -298,3 +311,4 @@ export async function POST(request: NextRequest) {
   res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions());
   return res;
 }
+

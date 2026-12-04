@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { canonicalSlug, clientIp, isRateLimited, jsonError } from '@/lib/server/auth';
 import { isStaffRole } from '@/lib/auth/roles';
 import { kvGet, kvSchoolId } from '@/lib/supabase/kv';
+import { getPageOverrides } from '@/lib/server/page-access';
 import { getSchoolLoginInfo as getSchoolFromSupabase, getStaffAuthRecords as getStaffUsersFromSupabase } from '@/lib/supabase/services';
 
 /**
@@ -55,9 +56,19 @@ export async function GET(request: NextRequest) {
     }
   } catch {}
 
+  // Postes créés par la Direction (« Accès par poste ») : leur nom exact est proposé à la connexion.
+  const postes: { id: string; label: string; pages: number }[] = [];
+  try {
+    const overrides = await getPageOverrides(slug);
+    for (const [id, o] of Object.entries(overrides || {})) {
+      if (id.startsWith('poste_') && (o as any)?.custom) postes.push({ id, label: String((o as any).label || id.slice(6)).slice(0, 60), pages: ((o as any).add || []).length });
+    }
+  } catch {}
+
   return NextResponse.json(
     {
       success: true,
+      postes,
       teaching,
       school: {
         id: school.id,
@@ -72,3 +83,4 @@ export async function GET(request: NextRequest) {
     { headers: { 'Cache-Control': 'no-store, max-age=0' } }
   );
 }
+

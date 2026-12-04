@@ -280,6 +280,7 @@ const RotatingLoginText = React.memo(function RotatingLoginText() {
   return <>{ROTATING_LOGIN_TEXTS[index]}</>;
 });
 const PLAN_DETAILS_MAP: Record<string, { name: string; price: number; period: string }> = {
+  essai: { name: 'Essai gratuit', price: 0, period: '1 mois offert' },
   mensuel: { name: 'Plan Mensuel', price: 30000, period: '/ mois' },
   annuel: { name: 'Plan 1 An Scolaire', price: 250000, period: '/ an' },
   triennal: { name: 'Plan 3 Ans VIP', price: 750000, period: '/ 3 ans' },
@@ -312,6 +313,9 @@ export function LoginView({
 
   // Formulaire de Connexion (Comptes Existants)
   const [selectedRole, setSelectedRole] = useState<UserRole>('directeur');
+  // Postes créés par la Direction : leur nom exact figure dans la liste des postes.
+  const [postes, setPostes] = useState<{ id: string; label: string; pages: number }[]>([]);
+  const [selectedPoste, setSelectedPoste] = useState('');
   const [civility, setCivility] = useState<'Mr' | 'Mme' | 'Mlle'>('Mr');
   const [userName, setUserName] = useState('');
   const [schoolSigle, setSchoolSigle] = useState(initialSchool.shortName || initialSchool.name || '');
@@ -380,6 +384,7 @@ export function LoginView({
       .then((json) => {
         if (cancelled || !json?.success) return;
         setDirectoryStaff(Array.isArray(json.staff) ? json.staff : []);
+        setPostes(Array.isArray(json.postes) ? json.postes : []);
         // Matières et classes ajoutées par la Direction : elles apparaissent dans l'espace de l'enseignant.
         const t = json.teaching;
         if (t) {
@@ -506,7 +511,7 @@ export function LoginView({
   const [signupSchoolAddress, setSignupSchoolAddress] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPhone, setSignupPhone] = useState('');
-  const [selectedPlan, setSelectedPlan] = useState<'mensuel' | 'annuel' | 'triennal'>('annuel');
+  const [selectedPlan, setSelectedPlan] = useState<'essai' | 'mensuel' | 'annuel' | 'triennal'>('annuel');
   const [isSelectingPlan, setIsSelectingPlan] = useState(false);
   const [studentTier, setStudentTier] = useState<string>('');
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'wave' | 'orange' | 'card'>('wave');
@@ -544,7 +549,7 @@ export function LoginView({
       }
 
       const planParam = params.get('plan');
-      if (planParam === 'mensuel' || planParam === 'annuel' || planParam === 'triennal') {
+      if (planParam === 'essai' || planParam === 'mensuel' || planParam === 'annuel' || planParam === 'triennal') {
         setSelectedPlan(planParam);
         setAuthMode('signup');
       }
@@ -994,7 +999,7 @@ export function LoginView({
 
     // Paiement en ligne pas encore relié à un prestataire : seule une carte dorée (12 chiffres) ou
     // un code promo permet de créer l'espace (le serveur applique aussi ce verrou).
-    if (activationCode.replace(/\D/g, '').length !== 12 && !promoCodeInput.trim()) {
+    if (selectedPlan !== 'essai' && activationCode.replace(/\D/g, '').length !== 12 && !promoCodeInput.trim()) {
       setErrorMessage('Le service de paiement n’est pas disponible pour le moment. Saisissez une carte d’accès dorée (12 chiffres) ou un code promo pour créer votre espace.');
       return;
     }
@@ -1124,8 +1129,10 @@ export function LoginView({
     }, cloudWarning ? 6000 : 3500);
   };
 
-  const getPlanDetails = (planId: 'mensuel' | 'annuel' | 'triennal') => {
+  const getPlanDetails = (planId: 'essai' | 'mensuel' | 'annuel' | 'triennal') => {
     switch (planId) {
+      case 'essai':
+        return { name: 'Essai gratuit — 1 mois', price: 0, period: 'aucun paiement demandé' };
       case 'mensuel':
         return { name: 'Plan Mensuel', price: 30000, period: 'par mois scolaire (9 mois)' };
       case 'annuel':
@@ -1420,9 +1427,11 @@ export function LoginView({
                   <div className="relative">
                     <Briefcase className="w-4 h-4 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <select
-                      value={selectedRole}
+                      value={selectedRole === 'autre' && selectedPoste ? `autre|${selectedPoste}` : selectedRole}
                       onChange={(e) => {
-                        const newRole = e.target.value as UserRole;
+                        const raw = e.target.value;
+                        const newRole = (raw.startsWith('autre|') ? 'autre' : raw) as UserRole;
+                        setSelectedPoste(raw.startsWith('autre|') ? raw.slice(6) : '');
                         setSelectedRole(newRole);
                         setErrorMessage('');
                         // Changer de poste efface ce qui était saisi : jamais de nom ni de photo
@@ -1441,7 +1450,10 @@ export function LoginView({
                       <option value="comptable">💼 Comptable / Gestionnaire Financier</option>
                       <option value="secretaire">📝 Secrétaire de Direction</option>
                       <option value="informaticien">💻 Informaticien</option>
-                      <option value="autre">🧩 Autre poste (créé par la Direction)</option>
+                      {postes.map((po) => (
+                        <option key={po.id} value={`autre|${po.id}`}>🧩 {po.label}</option>
+                      ))}
+                      {postes.length === 0 && <option value="autre">🧩 Autre poste (créé par la Direction)</option>}
                       <option value="enseignant">👨‍🏫 Enseignant / Professeur</option>
                       <option value="parent">👨‍👩‍👧 Parent d'Élève (Espace Famille)</option>
                       <option value="eleve">🎒 Élève</option>
@@ -2084,8 +2096,9 @@ export function LoginView({
                           ✕ Fermer
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {[
+                          { id: 'essai' as const, name: '1 mois gratuit', price: '0 FCFA', period: '/ 1 mois', note: 'Testez sans payer, sans carte', badge: '🎁 Gratuit' },
                           { id: 'mensuel' as const, name: 'Formule Mensuelle', price: '30 000 FCFA', period: '/ mois scolaire', note: 'Sans engagement', badge: 'Flexible' },
                           { id: 'annuel' as const, name: 'Formule Annuelle (1 An)', price: '250 000 FCFA', period: '/ an complet', note: 'Économisez 20 000 FCFA', badge: '⭐ Populaire' },
                           { id: 'triennal' as const, name: 'Formule 3 Ans Scolaires', price: '750 000 FCFA', period: '/ 3 années', note: 'Économisez 60 000 FCFA', badge: '👑 VIP Élite' },
@@ -2123,7 +2136,14 @@ export function LoginView({
                   )}
                 </div>
 
-                {/* 5. Choix Moyen de Paiement */}
+                {/* 5. Choix Moyen de Paiement (masqué pendant l'essai gratuit : rien à payer) */}
+                {selectedPlan === 'essai' && (
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-amber-50 border-2 border-emerald-300 text-center space-y-1">
+                    <p className="text-sm font-black text-emerald-900">🎁 1 mois d’essai 100 % gratuit</p>
+                    <p className="text-[11px] text-slate-700 leading-relaxed">Aucun paiement, aucune carte bancaire. Créez votre espace avec les informations de votre école et testez tout. Si vous êtes satisfait, vous choisirez ensuite votre abonnement.</p>
+                  </div>
+                )}
+                {selectedPlan !== 'essai' && (
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800">
                     <span aria-hidden>⚠️</span>
@@ -2256,6 +2276,7 @@ export function LoginView({
                     </div>
                   </div>
                 </div>
+                )}
 
                 {/* Politique de confidentialité : à accepter avant la validation */}
                 <label className={`flex items-start gap-2.5 p-3 rounded-2xl border cursor-pointer transition-colors ${privacyAccepted ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'}`}>
@@ -2281,11 +2302,11 @@ export function LoginView({
                   className="w-full py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-extrabold text-white bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-lg shadow-emerald-600/30 transition-all transform hover:-translate-y-0.5 cursor-pointer flex items-center justify-center gap-2 mt-2 disabled:opacity-50"
                 >
                   {isLoading ? (
-                    <span>Validation du paiement & création de l'espace...</span>
+                    <span>{selectedPlan === 'essai' ? 'Création de votre espace…' : "Validation du paiement & création de l'espace..."}</span>
                   ) : (
                     <>
                       <Sparkles className="w-4 h-4 text-amber-300" />
-                      <span>Activer l'Abonnement ({formatFCFA(getPlanDetails(selectedPlan).price)}) & Créer l'Espace</span>
+                      <span>{selectedPlan === 'essai' ? 'Créer mon espace gratuitement (1 mois d’essai)' : `Activer l'Abonnement (${formatFCFA(getPlanDetails(selectedPlan).price)}) & Créer l'Espace`}</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -2303,4 +2324,6 @@ export function LoginView({
     </div>
   );
 }
+
+
 

@@ -971,6 +971,25 @@ export function LandingView() {
         </div>
       </section>
 
+      {/* ═══════════════ 1 MOIS GRATUIT (sans paiement) ═══════════════ */}
+      <section id="essai" className="py-12 bg-gradient-to-r from-emerald-600 to-emerald-700">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-4">
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-white/15 text-white border border-white/30">
+            🎁 Offre de lancement
+          </span>
+          <h2 className="text-2xl sm:text-4xl font-extrabold font-heading text-white">1 mois gratuit pour tester SchoolFlow</h2>
+          <p className="text-sm sm:text-base text-emerald-50 max-w-2xl mx-auto">
+            Créez le compte de votre école gratuitement : aucun paiement demandé. Testez toutes les fonctionnalités pendant un mois, puis choisissez l’abonnement qui vous convient.
+          </p>
+          <a
+            href="/login?mode=signup&plan=essai"
+            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-bold text-sm sm:text-base text-emerald-900 bg-white hover:bg-emerald-50 shadow-xl transition-all cursor-pointer"
+          >
+            Créer mon compte gratuitement pour 1 mois <ArrowRight className="w-4 h-4" />
+          </a>
+        </div>
+      </section>
+
       {/* ═══════════════ PRICING SECTION (30 000, 250 000, 750 000 FCFA) ═══════════════ */}
       <section id="pricing" className="py-16 lg:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
