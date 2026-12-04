@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Matières et classes des enseignants : liste UNIQUE partagée par Administration & Codes (fiche
  * de l'enseignant), la page de connexion (cases cochées) et le serveur (/api/auth/login), qui
  * vérifie que ce que l'enseignant coche correspond à sa fiche. Aucun import serveur ici.
@@ -50,6 +50,18 @@ export const TEACHER_CLASSES = [
   'Terminale',
 ];
 
+/**
+ * Choix GROUPÉS réservés à l'enseignement (fiche du personnel) : un enseignant de maternelle coche une seule
+ * case au lieu de Petite, Moyenne et Grande section. Ils ne sont JAMAIS des classes d'élèves.
+ */
+export const TEACHING_GROUP_LABELS: Record<'maternelle' | 'primaire' | 'secondaire', string> = {
+  maternelle: 'Maternelle — toutes les sections',
+  primaire: 'Primaire — toutes les classes',
+  secondaire: 'Secondaire — toutes les classes',
+};
+export const groupCycleOf = (label: string): 'maternelle' | 'primaire' | 'secondaire' | null =>
+  (Object.entries(TEACHING_GROUP_LABELS).find(([, v]) => v.toLowerCase() === String(label || '').trim().toLowerCase())?.[0] as any) || null;
+
 /** Remplace (sur place) la liste des classes proposées aux enseignants selon les cycles activés. */
 export function setTeacherClasses(classes: string[]): void {
   TEACHER_CLASSES.splice(0, TEACHER_CLASSES.length, ...classes);
@@ -86,3 +98,4 @@ export function teachingMismatches(recordRaw: string | undefined | null, chosen:
   const allowed = new Set(splitTeachingList(recordRaw).map(norm));
   return chosen.filter((c) => c.trim() && !allowed.has(norm(c)));
 }
+

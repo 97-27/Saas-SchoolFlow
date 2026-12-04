@@ -46,6 +46,12 @@ export async function GET(request: NextRequest) {
         const p = JSON.parse(ex.value);
         if (Array.isArray(p)) teaching.classes = p.map((x: any) => String(x?.name || '').trim()).filter(Boolean).slice(0, 80);
       }
+      // Classes réservées à l'enseignement (créées depuis une fiche du personnel).
+      const tc = await kvGet(schoolId, `schoolflow_teaching_classes_v1_${keySlug}`);
+      if (tc?.value) {
+        const p = JSON.parse(tc.value);
+        if (Array.isArray(p)) teaching.classes = Array.from(new Set([...teaching.classes, ...p.map((x: any) => String(x?.name || '').trim()).filter(Boolean)])).slice(0, 80);
+      }
     }
   } catch {}
 

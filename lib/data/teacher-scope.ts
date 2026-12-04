@@ -1,10 +1,10 @@
-/**
+﻿/**
  * PÉRIMÈTRE D'UN ENSEIGNANT : les classes et les matières que la Direction lui a attribuées dans
  * « Administration & Codes ». Un enseignant ne voit que cela (notes, bulletins, présences).
  * Équipe pédagogique par classe : professeur principal (qui note la Conduite) + matières sans professeur.
  */
 import { getLiveStaffUsers } from '@/lib/data/live-store';
-import { splitTeachingList } from '@/lib/data/teaching';
+import { splitTeachingList, groupCycleOf } from '@/lib/data/teaching';
 import { cycleOfGrade } from '@/lib/data/school-structure';
 
 const norm = (s: string) =>
@@ -46,9 +46,17 @@ export function getTeacherScope(slug: string): TeacherScope | null {
   }
 }
 
+/** La classe cls fait-elle partie de l'attribution  ? (« Maternelle — toutes les sections » couvre toute la maternelle.) */
+export function assignmentCovers(a: string, cls: string): boolean {
+  const g = groupCycleOf(a);
+  if (g) return cycleOfGrade(cls) === g;
+  return cls === a || cls.startsWith(a + ' ') || cls.startsWith(a);
+}
+const cycleOfAssignment = (a: string) => groupCycleOf(a) || cycleOfGrade(a);
+
 export function classAllowed(scope: TeacherScope | null, cls: string): boolean {
   if (!scope || scope.classes.length === 0) return true;
-  return scope.classes.some((a) => cls === a || cls.startsWith(a + ' ') || cls.startsWith(a));
+  return scope.classes.some((a) => assignmentCovers(a, cls));
 }
 
 const ALIASES: string[][] = [
@@ -81,7 +89,7 @@ export function subjectAllowed(scope: TeacherScope | null, subjectName: string):
 export function teachesPrimary(scope: TeacherScope | null): boolean {
   if (!scope || scope.classes.length === 0) return true;
   return scope.classes.some((c) => {
-    const cy = cycleOfGrade(c);
+    const cy = cycleOfAssignment(c);
     return cy === 'primaire' || cy === 'maternelle';
   });
 }
@@ -90,7 +98,7 @@ export function teachesPrimary(scope: TeacherScope | null): boolean {
 export function teachesSecondary(scope: TeacherScope | null): boolean {
   if (!scope || scope.classes.length === 0) return true;
   return scope.classes.some((c) => {
-    const cy = cycleOfGrade(c);
+    const cy = cycleOfAssignment(c);
     return cy !== 'primaire' && cy !== 'maternelle';
   });
 }
@@ -128,7 +136,7 @@ export function teachersOfClass(slug: string, cls: string) {
   return getLiveStaffUsers(slug).filter((u) => {
     if (u.roleId !== 'enseignant') return false;
     const classes = splitTeachingList(u.assignedClasses || '').filter((c) => !isAll(c));
-    return classes.length === 0 || classes.some((a) => cls === a || cls.startsWith(a));
+    return classes.length === 0 || classes.some((a) => assignmentCovers(a, cls));
   });
 }
 
@@ -140,3 +148,4 @@ export function teacherNamesFor(slug: string, cls: string, subjectName: string):
     .map((u) => u.fullName);
   return names.join(' / ');
 }
+

@@ -65,7 +65,7 @@ import { homePage } from '@/lib/auth/roles';
 import { markSessionVerified } from '@/lib/client/session-flag';
 import { installCloudKv } from '@/lib/data/cloud-kv';
 import { syncYearEpoch } from '@/lib/client/year-reset';
-import { TEACHER_SUBJECTS, setTeacherSubjects } from '@/lib/data/teaching';
+import { TEACHER_SUBJECTS, setTeacherSubjects, TEACHER_CLASSES, setTeacherClasses as setTeachingClassCatalog, TEACHING_GROUP_LABELS } from '@/lib/data/teaching';
 import { startCrossDeviceSync } from '@/lib/data/live-store';
 
 export type UserRole =
@@ -388,9 +388,11 @@ export function LoginView({
           } else if (Array.isArray(t.subjects) && t.subjects.length) {
             applyCurriculumToTeaching({ primaryScale: 20, primarySubjects: t.subjects.map((name: string) => ({ name, coeff: 1 })), secondary: {}, teacherSubjects: [], teacherCatalog: null });
           }
-          if (Array.isArray(t.classes) && t.classes.length) {
+          {
+            // Choix de l'enseignant : classes de l'école + choix groupés (toute la maternelle…) + classes réservées à l'enseignement.
             const base = availableClasses.filter((c) => c !== 'Toutes les classes');
-            setAvailableClasses(Array.from(new Set([...base, ...t.classes])));
+            const extra: string[] = Array.isArray(t.classes) ? t.classes : [];
+            setTeachingClassCatalog(Array.from(new Set([...Object.values(TEACHING_GROUP_LABELS), ...base, ...extra])));
           }
           setTeachingTick((x) => x + 1);
         }
@@ -1740,7 +1742,7 @@ export function LoginView({
                         <span className="text-[10px] text-slate-500 font-medium">Cochez une ou plusieurs</span>
                       </label>
                       <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 p-2.5 rounded-2xl bg-slate-50 border border-slate-300 shadow-2xs">
-                        {availableClasses.filter((c) => c !== 'Toutes les classes').map((c) => {
+                        {(TEACHER_CLASSES.length ? TEACHER_CLASSES : availableClasses).filter((c) => c !== 'Toutes les classes').map((c) => {
                           const on = teacherClasses.includes(c);
                           return (
                             <button

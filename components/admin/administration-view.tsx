@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { CUSTOM_ROLE_PREFIX, customRoles, isCustomRole, isFounderRole } from '@/lib/auth/roles';
 import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
@@ -42,7 +42,7 @@ import { FiguresPolicyCard } from '@/components/ui/masked-figure';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList } from '@/lib/data/teaching';
 import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
-import { refreshExtraClasses, saveExtraClasses, syncClassCatalog } from '@/lib/data/school-structure';
+import { readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
 
 /** Cases à cocher des matières / classes d'un enseignant (valeur « A, B, C »). */
 function TeachingChips({
@@ -362,10 +362,11 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       return true;
     }
     const cyc = (['maternelle', 'primaire', 'secondaire'].includes(String(cycle)) ? cycle : 'primaire') as 'maternelle' | 'primaire' | 'secondaire';
-    saveExtraClasses(schoolSlug, [...refreshExtraClasses(schoolSlug), { name, cycle: cyc }]);
+    // Classe réservée à l'ENSEIGNEMENT : proposée dans les fiches du personnel, jamais dans les classes des élèves.
+    saveTeachingClasses(schoolSlug, [...readTeachingClasses(schoolSlug), { name, cycle: cyc }]);
     syncClassCatalog(getLiveSchool(schoolSlug));
     setCatalogTick((t) => t + 1);
-    showToast(`✓ Classe « ${name} » créée : elle apparaît dans l’espace des enseignants.`);
+    showToast(`✓ « ${name} » ajoutée pour les enseignants (elle n’apparaît pas dans les classes des élèves).`);
     return true;
   };
   const createPosteHere = () => {
@@ -2090,3 +2091,4 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     </div>
   );
 }
+

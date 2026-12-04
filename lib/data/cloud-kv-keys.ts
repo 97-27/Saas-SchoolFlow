@@ -45,6 +45,7 @@ export const KV_FAMILIES: KvFamily[] = [
   { base: 'schoolflow_arrival_scans_v1', label: 'Arrivées scannées (carte scolaire)', read: ALL_STAFF, write: ['fondateur', 'fondateur_adjoint', 'directeur', 'secretaire', 'assistant_direction', 'educateur', 'comptable', 'informaticien'] },
   { base: 'schoolflow_teacher_scans_v1', label: 'Arrivées des enseignants (badge professionnel)', read: ALL_STAFF, write: ['fondateur', 'fondateur_adjoint', 'directeur', 'secretaire', 'assistant_direction', 'educateur', 'comptable', 'informaticien'] },
   { base: 'schoolflow_teacher_photos_v1', label: 'Photos d’identité des enseignants (badge)', read: ALL_STAFF, write: ['fondateur', 'fondateur_adjoint', 'directeur', 'secretaire', 'assistant_direction', 'comptable', 'informaticien'] },
+  { base: 'schoolflow_teaching_classes_v1', label: 'Classes réservées à l’enseignement (fiches du personnel)', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
   { base: 'schoolflow_attendance_locked', label: 'Verrous d’appel', read: ALL_STAFF, write: [...PEDAGOGIE, 'educateur'] },
   { base: 'schoolflow_school_expenses_v1', label: 'Dépenses', read: [...FINANCE, 'informaticien'], write: FINANCE },
   { base: 'schoolflow_staff_salaries_v1', label: 'Salaires', read: [...FINANCE, 'informaticien'], write: FINANCE },

@@ -1,11 +1,11 @@
-/**
+﻿/**
  * Structure de l'école : cycles accueillis (Maternelle, Primaire, Secondaire), classes de chaque cycle,
  * frais d'inscription par cycle et scolarité par classe. Tout le logiciel se base sur ce module :
  * un cycle non activé dans Paramètres n'apparaît plus dans les listes de classes.
  */
 import type { School } from '@/lib/data/types';
 import { setAvailableClasses } from '@/lib/data/mock-data';
-import { setTeacherClasses } from '@/lib/data/teaching';
+import { setTeacherClasses, TEACHING_GROUP_LABELS } from '@/lib/data/teaching';
 
 export type CycleId = 'maternelle' | 'primaire' | 'secondaire';
 
@@ -45,6 +45,30 @@ export function refreshExtraClasses(slug?: string): ExtraClass[] {
     extraCache = [];
   }
   return extraCache;
+}
+
+// ─── Classes créées DEPUIS UNE FICHE DU PERSONNEL : réservées à l'enseignement, jamais des classes d'élèves ───
+export const teachingClassesKey = (slug: string) => `schoolflow_teaching_classes_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`;
+let teachingCache: ExtraClass[] = [];
+export function readTeachingClasses(slug?: string): ExtraClass[] {
+  const s = slug || pathSlug();
+  if (typeof window === 'undefined' || !s) return teachingCache;
+  try {
+    const p = JSON.parse(localStorage.getItem(teachingClassesKey(s)) || '[]');
+    teachingCache = Array.isArray(p)
+      ? p.filter((x) => x && typeof x.name === 'string' && ['maternelle', 'primaire', 'secondaire'].includes(x.cycle)).map((x) => ({ name: String(x.name).trim(), cycle: x.cycle as CycleId }))
+      : [];
+  } catch {
+    teachingCache = [];
+  }
+  return teachingCache;
+}
+export function saveTeachingClasses(slug: string, list: ExtraClass[]): void {
+  try {
+    localStorage.setItem(teachingClassesKey(slug), JSON.stringify(list));
+  } catch {}
+  teachingCache = list;
+  lastSignature = '';
 }
 
 export function getExtraClasses(): ExtraClass[] {
@@ -100,7 +124,7 @@ export function classesForSchool(school: Partial<School> | null | undefined): st
 export function cycleOfGrade(grade: string): CycleId | null {
   const g = String(grade || '').toLowerCase();
   if (!g) return null;
-  const extra = extraCache.find((c) => c.name.toLowerCase() === g);
+  const extra = extraCache.find((c) => c.name.toLowerCase() === g) || teachingCache.find((c) => c.name.toLowerCase() === g);
   if (extra) return extra.cycle;
   if (g.includes('maternelle') || /\b(p\.?s\.?|m\.?s\.?|g\.?s\.?)\b/.test(g)) return 'maternelle';
   if (/^(cp|ce|cm)\s?\d/.test(g)) return 'primaire';
@@ -139,10 +163,16 @@ let lastSignature = '';
 export function syncClassCatalog(school: Partial<School> | null | undefined): void {
   if (!school) return;
   refreshExtraClasses();
+  readTeachingClasses();
   const list = classesForSchool(school);
-  const sig = list.join('|');
+  // Pour les fiches du personnel seulement : choix groupés (toute la maternelle…) et classes réservées à l'enseignement.
+  const base = list.length ? list : [...MATERNELLE_CLASSES, ...PRIMAIRE_CLASSES];
+  const groups = activeCycles(school).map((c) => TEACHING_GROUP_LABELS[c]);
+  const teacherList = [...groups, ...base, ...teachingCache.map((c) => c.name).filter((n) => !base.includes(n))];
+  const sig = list.join('|') + '||' + teacherList.join('|');
   if (sig === lastSignature) return;
   lastSignature = sig;
-  setAvailableClasses(list.length ? list : [...MATERNELLE_CLASSES, ...PRIMAIRE_CLASSES]);
-  setTeacherClasses(list.length ? list : [...MATERNELLE_CLASSES, ...PRIMAIRE_CLASSES]);
+  setAvailableClasses(base);
+  setTeacherClasses(teacherList);
 }
+
