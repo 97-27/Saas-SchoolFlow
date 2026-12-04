@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import { currentAcademicYear, activeTermFromDates } from '@/lib/data/school-calendar';
 
 import { Student, Invoice, School } from '@/lib/data/types';
@@ -1262,17 +1262,21 @@ export function startCrossDeviceSync(slug: string = 'epc-manoi'): void {
   checkAppVersion();
   activeVersionInterval = setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-    if (++tick % 4 === 0) checkAppVersion();
+    if (++tick % 12 === 0) checkAppVersion();
     getDataVersion(slug)
       .then((version) => {
-        if (version === null) return;
+        if (version === null) {
+          // Compteur indisponible : on relit tout de même les données toutes les ~20 s.
+          if (tick % 4 === 0) syncSchoolDataWithServer(slug, true);
+          return;
+        }
         if (lastKnownVersion !== null && version !== lastKnownVersion) {
           syncSchoolDataWithServer(slug, true);
         }
         lastKnownVersion = version;
       })
       .catch(() => {});
-  }, 15000);
+  }, 5000); // toutes les 5 s : une inscription faite sur un appareil apparaît vite sur tous les autres
 
   // 3. Rafraîchissement complet d'arrière-plan (toutes les 5 minutes)
   if (activeSyncInterval) clearInterval(activeSyncInterval);
@@ -1308,8 +1312,14 @@ export function syncSchoolDataWithServer(slug: string, force: boolean = false): 
   isSyncingServer = true;
   lastSyncTimestamp = now;
 
-  fetch(`/api/sync?slug=${encodeURIComponent(slug)}&t=${Date.now()}`)
-    .then((res) => res.json())
+  // Délai maximum : une requête qui ne répond jamais ne doit pas bloquer toute la synchronisation de l'appareil.
+  const syncAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const syncTimer = syncAbort ? setTimeout(() => syncAbort.abort(), 25000) : null;
+  fetch(`/api/sync?slug=${encodeURIComponent(slug)}&t=${Date.now()}`, syncAbort ? { signal: syncAbort.signal } : undefined)
+    .then((res) => {
+      if (syncTimer) clearTimeout(syncTimer);
+      return res.json();
+    })
     .then((result) => {
       isSyncingServer = false;
       // Une erreur au milieu (mémoire du téléphone pleine…) ne doit plus bloquer la mise à jour de
@@ -1324,6 +1334,7 @@ export function syncSchoolDataWithServer(slug: string, force: boolean = false): 
       scheduleDegradedRetry(slug, result);
     })
     .catch(() => {
+      if (syncTimer) clearTimeout(syncTimer);
       isSyncingServer = false;
       markFirstSyncDone();
       scheduleDegradedRetry(slug, null);
@@ -5211,3 +5222,4 @@ export function saveLiveBoardingData(
     console.error('Erreur saveLiveBoardingData:', e);
   }
 }
+

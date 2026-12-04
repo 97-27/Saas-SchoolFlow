@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 
 import React, { useState, useEffect } from 'react';
@@ -267,34 +267,18 @@ const ROTATING_LOGIN_TEXTS = [
 
 // Effet « machine à écrire » isolé : seul ce petit composant se re-rend à chaque lettre.
 const RotatingLoginText = React.memo(function RotatingLoginText() {
+  // Plus d'effet « machine à écrire » lettre par lettre : il redessinait l'écran 20 fois par seconde et
+  // faisait « trembler » la page sur certains appareils. Le message change simplement toutes les 4 s.
   const [index, setIndex] = useState(0);
-  const [text, setText] = useState('');
-  const [deleting, setDeleting] = useState(false);
-  const [, setWake] = useState(0);
-
   useEffect(() => {
-    const full = ROTATING_LOGIN_TEXTS[index];
-    let timer: ReturnType<typeof setTimeout>;
-    if (typeof document !== 'undefined' && document.documentElement.classList.contains('sf-select-open')) {
-      // Une liste de choix est ouverte : on fige l'animation et on revérifie plus tard.
-      timer = setTimeout(() => setWake((w) => w + 1), 400);
-    } else if (!deleting && text.length === full.length) {
-      timer = setTimeout(() => setDeleting(true), 2500);
-    } else if (deleting && text.length === 0) {
-      setDeleting(false);
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.documentElement.classList.contains('sf-select-open')) return;
       setIndex((i) => (i + 1) % ROTATING_LOGIN_TEXTS.length);
-    } else {
-      timer = setTimeout(
-        () => setText(deleting ? full.slice(0, text.length - 1) : full.slice(0, text.length + 1)),
-        deleting ? 30 : 60
-      );
-    }
-    return () => clearTimeout(timer);
-  }, [text, deleting, index, setWake]);
-
-  return <>{text}</>;
+    }, 4000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{ROTATING_LOGIN_TEXTS[index]}</>;
 });
-
 const PLAN_DETAILS_MAP: Record<string, { name: string; price: number; period: string }> = {
   mensuel: { name: 'Plan Mensuel', price: 30000, period: '/ mois' },
   annuel: { name: 'Plan 1 An Scolaire', price: 250000, period: '/ an' },
@@ -1276,7 +1260,7 @@ export function LoginView({
             <div className="p-3 sm:p-3.5 rounded-2xl bg-black/25 border border-white/15 backdrop-blur-md shadow-inner">
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
+                  <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
                   <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
                     Espace Officiel :
                   </span>
@@ -1291,7 +1275,7 @@ export function LoginView({
                 <span className="bg-gradient-to-r from-amber-300 via-amber-200 to-white bg-clip-text text-transparent">
                   <RotatingLoginText />
                 </span>
-                <span className="inline-block w-0.5 h-4 ml-1 bg-amber-400 animate-blink" />
+                
               </div>
             </div>
 
@@ -2317,3 +2301,4 @@ export function LoginView({
     </div>
   );
 }
+

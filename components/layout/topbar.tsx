@@ -16,6 +16,7 @@ import {
 import { uploadAvatarToSupabase } from '@/lib/supabase/remote';
 import { NotificationCenter } from '@/components/layout/notification-center';
 import { YearSwitcher } from '@/components/layout/year-switcher';
+import { DeviceDiagnostic } from '@/components/layout/device-diagnostic';
 import {
   Menu,
   Bell,
@@ -1191,6 +1192,8 @@ export function Topbar({
                       <span>Landing Page & Tarifs</span>
                     </Link>
                   )}
+
+                  <DeviceDiagnostic schoolSlug={schoolSlug} />
 
                   <button
                     type="button"

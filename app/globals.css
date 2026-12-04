@@ -70,6 +70,9 @@
 }
 
 html {
+  /* Évite que la page « saute » quand la barre de défilement apparaît / disparaît (calendrier, listes ouvertes). */
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
   scroll-behavior: smooth;
   font-family: var(--font-body);
   background-color: var(--bg-app);
