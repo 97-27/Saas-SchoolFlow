@@ -1,5 +1,6 @@
-'use client';
+﻿'use client';
 
+import { AttendanceStats } from '@/components/staff/attendance-stats';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock,
@@ -740,6 +741,7 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
             <div className="flex items-center gap-2">
               <Users className="w-5 h-5 text-emerald-600" />
               <h2 className="text-base font-extrabold text-slate-900 font-heading">Pointage du personnel</h2>
+              {data.canManage && <AttendanceStats />}
             </div>
             <div className="w-full sm:w-[190px]">
               <FrenchDateInput
@@ -1462,3 +1464,4 @@ function MemberSchedulesCard({
     </div>
   );
 }
+

@@ -191,6 +191,74 @@ export async function GET(request: NextRequest) {
   const date = isDate(requested) ? requested : clock.date;
   const canViewAll = POINTAGE_VIEW_ALL_ROLES.includes(session.roleId);
 
+  // ─── Assiduité : absences / présences / départs non pointés sur 7 jours, 30 jours, 90 jours et l'année scolaire ───
+  // Réservé à la Direction (Fondateur, DGA, Directeur).
+  if (request.nextUrl.searchParams.get('stats') === '1') {
+    if (!POINTAGE_MANAGER_ROLES.includes(session.roleId)) return jsonError('Réservé à la Direction.', 403);
+    const addDays = (d: string, n: number) => {
+      const [y, m, dd] = d.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10);
+    };
+    const wd = (d: string) => {
+      const [y, m, dd] = d.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, dd)).getUTCDay();
+    };
+    const [ty, tm] = clock.date.split('-').map(Number);
+    const yearStart = `${tm >= 9 ? ty : ty - 1}-09-01`;
+    const starts = { week: addDays(clock.date, -6), month: addDays(clock.date, -29), quarter: addDays(clock.date, -89), year: yearStart };
+    const earliest = [starts.week, starts.month, starts.quarter, starts.year].sort()[0];
+    // Un lot de lectures par mois (la lecture est limitée à 2000 lignes).
+    const months: string[] = [];
+    for (let d = earliest.slice(0, 7); d <= clock.date.slice(0, 7); ) {
+      months.push(d);
+      const [yy, mm] = d.split('-').map(Number);
+      d = mm === 12 ? `${yy + 1}-01` : `${yy}-${String(mm + 1).padStart(2, '0')}`;
+    }
+    const lists = await Promise.all(months.map((mo) => kvListPrefix(schoolId, `sf_private_pointage_${mo}-`)));
+    if (lists.some((l) => l === null)) return jsonError('Lecture impossible pour le moment. Réessayez.', 503);
+    const byDay: Record<string, Record<string, PointageRecord>> = {};
+    for (const rows of lists) {
+      for (const row of rows || []) {
+        const rest = row.key.slice('sf_private_pointage_'.length); // AAAA-MM-JJ_<id>
+        const date = rest.slice(0, 10);
+        const id = rest.slice(11);
+        if (!isDate(date) || !id) continue;
+        try {
+          (byDay[date] ||= {})[id] = JSON.parse(row.value);
+        } catch {}
+      }
+    }
+    const members = (await staffRoster(slug)).map((m) => {
+      const cfg = effectiveConfig(config, m.id, m.roleId);
+      const zero = () => ({ expected: 0, present: 0, absent: 0, justified: 0, noDeparture: 0 });
+      const out = { week: zero(), month: zero(), quarter: zero(), year: zero() };
+      const from = [starts.year, starts.quarter, starts.month, starts.week].sort()[0];
+      for (let d = from; d <= clock.date; d = addDays(d, 1)) {
+        if (!cfg.enabled || !cfg.workDays.includes(wd(d))) continue;
+        if (config.enabledSince && d < config.enabledSince) continue;
+        const rec = byDay[d]?.[m.id];
+        const isToday = d === clock.date;
+        let kind: 'present' | 'absent' | 'justified' | 'none' = 'none';
+        if (rec?.arrival) kind = 'present';
+        else if (rec?.absence) kind = 'justified';
+        else if (!isToday || clock.time > cfg.arrivalEnd) kind = 'absent';
+        if (kind === 'none') continue;
+        const noDep = kind === 'present' && !rec?.departure && (!isToday || clock.time > cfg.departureEnd);
+        (['week', 'month', 'quarter', 'year'] as const).forEach((w) => {
+          if (d < starts[w]) return;
+          const s = out[w];
+          s.expected++;
+          if (kind === 'present') s.present++;
+          else if (kind === 'justified') s.justified++;
+          else s.absent++;
+          if (noDep) s.noDeparture++;
+        });
+      }
+      return { id: m.id, fullName: m.fullName, roleLabel: m.roleLabel, ...out };
+    });
+    return NextResponse.json({ success: true, today: clock.date, yearStart, members }, { headers: NO_STORE });
+  }
+
   const me = session.staffId ? await readRecord(schoolId, date, session.staffId) : null;
 
   let roster: { id: string; fullName: string; roleId: string; roleLabel: string }[] = [];
