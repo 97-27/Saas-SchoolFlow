@@ -50,8 +50,10 @@ export function ParentContact({
   const label = name ? ` ${name}` : '';
   const text = message ? encodeURIComponent(message) : '';
   return (
-    <div className="flex flex-wrap items-center gap-1.5" data-no-sms onClick={(e) => e.stopPropagation()}>
+    <div className="flex flex-col items-start gap-1" data-no-sms onClick={(e) => e.stopPropagation()}>
       {showNumber && call && <span className="font-mono text-[11px] font-semibold text-slate-700">{phone || whatsapp}</span>}
+      {/* Deux boutons par ligne (2 × 2) : la ligne reste courte et ne grandit plus */}
+      <div className="grid grid-cols-2 gap-1 w-fit">
       {call && (
         <>
           <a href={`tel:+${call}`} title={`Appeler${label}`} className={`${btn} bg-sky-600 hover:bg-sky-700`}>
@@ -80,6 +82,7 @@ export function ParentContact({
           <Mail className="w-3 h-3" /> Gmail ?
         </span>
       )}
+      </div>
     </div>
   );
 }

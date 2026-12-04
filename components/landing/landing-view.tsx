@@ -374,24 +374,24 @@ export function LandingView() {
     window.addEventListener('scroll', handleScroll);
 
     // Animation progressive douce et fluide (3500ms) pour les compteurs
-    const duration = 3500;
-    const steps = 80;
+    const duration = 12000; // montée très lente et régulière
+    const steps = 240;
     const intervalTime = duration / steps;
     let step = 0;
 
     const timer = setInterval(() => {
       step++;
       const progress = step / steps;
-      const ease = 1 - Math.pow(1 - progress, 3);
+      const ease = progress; // progression linéaire : lente de bout en bout
 
-      setCounterEcoles(Math.round(500 * ease));
-      setCounterEleves(Math.round(50000 * ease));
+      setCounterEcoles(Math.round(75 * ease));
+      setCounterEleves(Math.round(25000 * ease));
       setCounterPays(Math.round(9 * ease));
 
       if (step >= steps) {
         clearInterval(timer);
-        setCounterEcoles(500);
-        setCounterEleves(50000);
+        setCounterEcoles(75);
+        setCounterEleves(25000);
         setCounterPays(9);
       }
     }, intervalTime);
@@ -1291,11 +1291,6 @@ export function LandingView() {
               <li>
                 <a href={supportWhatsAppUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-white hover:text-emerald-300 transition-colors">
                   <Phone className="w-4 h-4 text-emerald-400" /> WhatsApp {SUPPORT_PHONE_DISPLAY}
-                </a>
-              </li>
-              <li>
-                <a href={SUPPORT_TEL_URL} className="flex items-center gap-2 text-white hover:text-emerald-300 transition-colors">
-                  <Phone className="w-4 h-4 text-emerald-400" /> Appeler {SUPPORT_PHONE_DISPLAY}
                 </a>
               </li>
               {SUPPORT_EMAIL && (

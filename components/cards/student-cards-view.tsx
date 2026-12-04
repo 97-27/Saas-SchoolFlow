@@ -480,8 +480,18 @@ function CardsTab({ students, school, slug, canEdit }: { students: Student[]; sc
 
 /* ═════════════════════════ ONGLET BADGES ENSEIGNANTS ═════════════════════════ */
 
+const teacherPhotosKey = (slug: string) => `schoolflow_teacher_photos_v1_${slug}`;
+function readTeacherPhotos(slug: string): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(teacherPhotosKey(slug)) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
 function teacherInfos(slug: string): TeacherBadgeInfo[] {
   try {
+    const photos = readTeacherPhotos(slug);
     return getLiveStaffUsers(slug)
       .filter((u) => u.roleId === 'enseignant')
       .map((u) => ({
@@ -491,7 +501,7 @@ function teacherInfos(slug: string): TeacherBadgeInfo[] {
         classes: u.assignedClasses,
         address: u.address,
         phone: u.phone,
-        avatar: undefined, // la photo de l'espace de connexion n'est PAS utilisée
+        avatar: photos[u.id] || undefined, // photo d'identité ajoutée ici (jamais celle de l'espace de connexion)
         matricule: u.matricule,
       }))
       .sort((a, b) => a.fullName.localeCompare(b.fullName, 'fr'));
@@ -570,6 +580,31 @@ function TeachersTab({ school, slug }: { school: School; slug: string }) {
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
+  // Photo d'identité : un clic sur l'icône ouvre la galerie (ou l'appareil photo) ; réduite puis gardée en base.
+  const [photoMsg, setPhotoMsg] = useState('');
+  const setTeacherPhoto = async (t: TeacherBadgeInfo, file?: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPhotoMsg('Choisissez un fichier image (JPG, PNG ou WEBP).');
+      return;
+    }
+    try {
+      const small = await resizePhoto(file);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Lecture impossible'));
+        reader.readAsDataURL(small);
+      });
+      const map = { ...readTeacherPhotos(slug), [t.id]: dataUrl };
+      localStorage.setItem(teacherPhotosKey(slug), JSON.stringify(map));
+      setTeachers(teacherInfos(slug));
+      setPhotoMsg(`Photo de ${t.fullName} enregistrée.`);
+    } catch {
+      setPhotoMsg('Impossible d’enregistrer cette photo. Essayez un autre fichier.');
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
@@ -594,16 +629,33 @@ function TeachersTab({ school, slug }: { school: School; slug: string }) {
           <button type="button" disabled={!picked.length} onClick={() => setPicked([])} className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 cursor-pointer disabled:opacity-40">Tout décocher</button>
           <span className="text-slate-500 font-medium">Badge indigo : en-tête de l’école, photo, matière, classes, domicile ; au verso, QR centré et numéros de l’école. Scanné, il affiche « Enseignant arrivé ».</span>
         </div>
+        {photoMsg && <p className="text-xs font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2">{photoMsg}</p>}
         {teachers.length === 0 && <p className="text-xs text-slate-500 py-6 text-center">Aucun enseignant enregistré : ajoutez-les dans la page Personnel (poste « Enseignant »).</p>}
         {list.length > 0 && (
           <div className="overflow-x-auto bg-slate-100 rounded-2xl p-3">
             <style>{CARD_CSS + TEACHER_CSS}</style>
             <div style={{ minWidth: '190mm' }} className="space-y-1">
               {list.map((t) => (
-                <label key={t.id} className={`flex items-center gap-2 rounded-xl p-1 cursor-pointer ${pickedSet.has(t.id) ? 'bg-indigo-100 ring-2 ring-indigo-500' : ''}`}>
-                  <input type="checkbox" checked={pickedSet.has(t.id)} onChange={() => toggle(t.id)} className="w-5 h-5 accent-indigo-600 shrink-0" aria-label={`Cocher ${t.fullName}`} />
+                <div key={t.id} className={`flex items-center gap-2 rounded-xl p-1 ${pickedSet.has(t.id) ? 'bg-indigo-100 ring-2 ring-indigo-500' : ''}`}>
+                  <input type="checkbox" checked={pickedSet.has(t.id)} onChange={() => toggle(t.id)} className="w-5 h-5 accent-indigo-600 shrink-0 cursor-pointer" aria-label={`Cocher ${t.fullName}`} />
+                  <label
+                    title={t.avatar ? 'Changer la photo' : 'Ajouter la photo'}
+                    className="relative w-14 h-14 shrink-0 rounded-xl bg-white border-2 border-dashed border-indigo-300 hover:border-indigo-500 overflow-hidden flex items-center justify-center cursor-pointer"
+                  >
+                    {t.avatar ? <img src={t.avatar} alt="" className="w-full h-full object-cover" /> : <Camera className="w-6 h-6 text-indigo-500" />}
+                    <span className="absolute bottom-0 inset-x-0 text-[8px] font-extrabold text-center text-white bg-indigo-600/90">{t.avatar ? 'Changer' : 'Photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void setTeacherPhoto(t, e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
                   <div className="flex-1 min-w-0" dangerouslySetInnerHTML={{ __html: teacherRowHtml(t, school, qrs[t.id] || '') }} />
-                </label>
+                </div>
               ))}
             </div>
           </div>
@@ -907,6 +959,8 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
   const [exitReason, setExitReason] = useState('scolarite');
   const [viewDay, setViewDay] = useState(todayIso());
   const resumeRef = useRef(false);
+  const sessionScans = useRef<ScanMap>({});
+  const sessionTScans = useRef<TeacherScanMap>({});
   const docsOf = (s: Student) => {
     try {
       return getStudentDocumentRecord(s.id, slug);
@@ -937,8 +991,26 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
 
   useEffect(() => {
     const reload = () => {
-      setScans(readScans());
-      setTScans(readTeacherScans());
+      // Garde-fou : un scan enregistré sur CET appareil ne disparaît jamais de l'écran (même si une
+      // lecture de la base arrive à contretemps) ; on le réécrit, il repart alors en base.
+      let stored = readScans();
+      const lost = Object.entries(sessionScans.current).filter(([k, v]) => !stored[k] || (v.exitAt && !stored[k].exitAt));
+      if (lost.length) {
+        stored = { ...stored, ...Object.fromEntries(lost) };
+        try {
+          localStorage.setItem(scansKey, JSON.stringify(stored));
+        } catch {}
+      }
+      setScans(stored);
+      let tStored = readTeacherScans();
+      const tLost = Object.entries(sessionTScans.current).filter(([k]) => !tStored[k]);
+      if (tLost.length) {
+        tStored = { ...tStored, ...Object.fromEntries(tLost) };
+        try {
+          localStorage.setItem(teacherKey, JSON.stringify(tStored));
+        } catch {}
+      }
+      setTScans(tStored);
     };
     reload();
     window.addEventListener(DATA_UPDATED_EVENT, reload);
@@ -951,7 +1023,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
       window.removeEventListener(DATA_UPDATED_EVENT, reload);
       window.clearInterval(timer);
     };
-  }, [readScans, readTeacherScans]);
+  }, [readScans, readTeacherScans, scansKey, teacherKey]);
 
   const day = todayIso();
   const rec = (id: string, d = viewDay) => scans[`${d}_${id}`];
@@ -1105,6 +1177,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
     if (!fresh[key]) {
       const r: ScanRecord = { at: openedAt || new Date().toISOString(), by: sessionName(), ...(status === 'retard' ? { late: true } : {}) };
       const next = { ...fresh, [key]: r };
+      sessionScans.current[key] = r;
       try {
         localStorage.setItem(scansKey, JSON.stringify(next));
       } catch {}
@@ -1120,6 +1193,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
     const existing = fresh[key];
     if (!existing || existing.exitAt) return;
     const next = { ...fresh, [key]: { ...existing, exitAt: openedAt || new Date().toISOString(), exitBy: sessionName(), exitReason: reason } };
+    sessionScans.current[key] = next[key];
     try {
       localStorage.setItem(scansKey, JSON.stringify(next));
     } catch {}
@@ -1133,6 +1207,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
     const key = `${todayIso()}_${t.id}`;
     if (!fresh[key]) {
       const next = { ...fresh, [key]: { at: openedAt || new Date().toISOString(), by: sessionName() } };
+      sessionTScans.current[key] = next[key];
       try {
         localStorage.setItem(teacherKey, JSON.stringify(next));
       } catch {}

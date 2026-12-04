@@ -240,7 +240,7 @@ function schoolHeadHtml(school: School): string {
 export function teacherRectoHtml(t: TeacherBadgeInfo, school: School): string {
   const dots = '.......';
   // Pas de photo reprise de l'espace de connexion : cadre vide pour la photo d'identité collée ensuite.
-  const photo = '<span>PHOTO<br>D’IDENTITÉ</span>';
+  const photo = t.avatar ? `<img src="${esc(t.avatar)}" alt="">` : '<span>PHOTO<br>D’IDENTITÉ</span>';
   const year = school.academicYear || '';
   return `<div class="sfc t">
   ${schoolHeadHtml(school)}
