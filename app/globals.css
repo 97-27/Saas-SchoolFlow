@@ -555,3 +555,18 @@ table td > button, table td > a, table td > .flex > button, table td > .flex > a
   button, a[role="button"], select { min-height: 2.25rem; }
   input, select, textarea { font-size: 16px; }
 }
+
+/* ── Animations de la page d'accueil ── */
+@keyframes sf-shimmer { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+@keyframes sf-float { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-6px) rotate(6deg); } }
+@keyframes sf-wiggle { 0%, 82%, 100% { transform: rotate(0deg); } 86% { transform: rotate(-14deg); } 90% { transform: rotate(12deg); } 94% { transform: rotate(-8deg); } 98% { transform: rotate(5deg); } }
+@keyframes sf-pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.55); } 70% { box-shadow: 0 0 0 16px rgba(255,255,255,0); } 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } }
+@keyframes sf-sparkle { 0%, 100% { opacity: .15; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes sf-bg-move { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+.sf-africa { background: linear-gradient(90deg, #34d399, #fbbf24, #fb7185, #34d399); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sf-shimmer 3.5s linear infinite; }
+.sf-gift { display: inline-block; animation: sf-float 2.4s ease-in-out infinite, sf-wiggle 4s ease-in-out infinite; transform-origin: 50% 80%; }
+.sf-free-card { background: linear-gradient(120deg, #047857, #059669, #0d9488, #047857); background-size: 300% 300%; animation: sf-bg-move 10s ease infinite; }
+.sf-cta-pulse { animation: sf-pulse-ring 2s ease-out infinite; transition: transform .2s ease; }
+.sf-cta-pulse:hover { transform: translateY(-3px) scale(1.04); animation-play-state: paused; }
+.sf-sparkle { animation: sf-sparkle 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .sf-africa, .sf-gift, .sf-free-card, .sf-cta-pulse, .sf-sparkle { animation: none !important; } }

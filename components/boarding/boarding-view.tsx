@@ -2883,7 +2883,7 @@ export function BoardingView({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600">Frais Mensuels (FCFA) *</label>
+                  <label className="text-[11px] font-bold text-slate-600 block whitespace-nowrap truncate">Frais Mensuels (FCFA) *</label>
                   <input
                     type="number"
                     value={formMonthlyRate === 0 ? '' : formMonthlyRate}
@@ -2894,7 +2894,7 @@ export function BoardingView({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600">Date par défaut *</label>
+                  <label className="text-[11px] font-bold text-slate-600 block whitespace-nowrap truncate">Date par défaut *</label>
                   <FrenchDateInput
                     value={formPaymentDate}
                     onChange={setFormPaymentDate}
@@ -2903,7 +2903,7 @@ export function BoardingView({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600">Mode de Règlement</label>
+                  <label className="text-[11px] font-bold text-slate-600 block whitespace-nowrap truncate">Mode de Règlement</label>
                   <select
                     value={formPaymentMethod}
                     onChange={(e) => setFormPaymentMethod(e.target.value)}

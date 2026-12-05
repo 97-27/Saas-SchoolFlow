@@ -59,7 +59,9 @@ import {
   X,
   CreditCard,
   CheckCircle2,
+  PlayCircle,
 } from 'lucide-react';
+import { TrainingTab } from '@/components/settings/training-tab';
 
 interface SettingsFormProps {
   initialSchool: School;
@@ -68,7 +70,7 @@ interface SettingsFormProps {
 export function SettingsForm({ initialSchool }: SettingsFormProps) {
   const [school, setSchool] = useState<School>(initialSchool);
   const [activeTab, setActiveTab] = useState<
-    'identity' | 'location' | 'calendar' | 'services' | 'direction' | 'subscription'
+    'identity' | 'location' | 'calendar' | 'services' | 'direction' | 'subscription' | 'training'
   >('identity');
   const [isSaved, setIsSaved] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -487,6 +489,7 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
     { id: 'services', label: 'Cycles', icon: GraduationCap },
     { id: 'direction', label: 'Direction', icon: Award },
     { id: 'subscription', label: 'Abonnement', icon: ShieldAlert },
+    { id: 'training', label: 'Formation', icon: PlayCircle },
   ] as const;
 
   return (
@@ -1920,8 +1923,10 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
           )}
         </div>
 
-        {/* Action Buttons Footer (Masqué sur l'onglet Abonnement) */}
-        {activeTab !== 'subscription' && (
+        {activeTab === 'training' && <TrainingTab />}
+
+        {/* Action Buttons Footer (Masqué sur les onglets Abonnement et Formation) */}
+        {activeTab !== 'subscription' && activeTab !== 'training' && (
           <div className="p-4 sm:px-6 bg-slate-50/70 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="text-xs text-slate-500 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />

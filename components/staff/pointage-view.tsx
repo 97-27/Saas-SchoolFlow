@@ -176,12 +176,21 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
     error?: string;
   } | null>(null);
 
+  // Date réellement demandée par la personne : une réponse plus ancienne (relecture automatique
+  // partie avant le clic) ne doit jamais ramener l'écran sur la date du jour.
+  const wantedDateRef = useRef<string>('');
+  const loadSeq = useRef(0);
   const load = useCallback(
     async (d?: string) => {
+      const seq = ++loadSeq.current;
+      if (d) wantedDateRef.current = d;
+      // Relecture automatique sans date : on reste sur la date choisie.
+      const effective = d || wantedDateRef.current || undefined;
       try {
-        const q = d ? `?date=${encodeURIComponent(d)}` : '';
+        const q = effective ? `?date=${encodeURIComponent(effective)}` : '';
         const res = await fetch(`/api/pointage${q}`, { cache: 'no-store' });
         const j = await res.json().catch(() => null);
+        if (seq !== loadSeq.current) return;
         if (!res.ok || !j?.success) throw new Error(j?.error || 'Lecture impossible.');
         if (typeof j.serverTime === 'number') setOffset(j.serverTime - Date.now());
         setData(j);

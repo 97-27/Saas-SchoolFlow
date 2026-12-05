@@ -425,6 +425,7 @@ export function LandingView() {
               <div className="flex items-center text-2xl font-extrabold font-heading tracking-tight text-white">
                 <span className="text-emerald-400">School</span>
                 <span className="text-amber-400">Flow</span>
+                <span className="sf-africa ml-1.5 text-lg sm:text-2xl">Africa</span>
               </div>
               <span className="text-[9px] font-bold uppercase tracking-widest text-emerald-300">
                 Gérer • Réussir • Grandir
@@ -972,21 +973,36 @@ export function LandingView() {
       </section>
 
       {/* ═══════════════ 1 MOIS GRATUIT (sans paiement) ═══════════════ */}
-      <section id="essai" className="py-12 bg-gradient-to-r from-emerald-600 to-emerald-700">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-4">
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-white/15 text-white border border-white/30">
-            🎁 Offre de lancement
-          </span>
-          <h2 className="text-2xl sm:text-4xl font-extrabold font-heading text-white">1 mois gratuit pour tester SchoolFlow</h2>
-          <p className="text-sm sm:text-base text-emerald-50 max-w-2xl mx-auto">
-            Créez le compte de votre école gratuitement : aucun paiement demandé. Testez toutes les fonctionnalités pendant un mois, puis choisissez l’abonnement qui vous convient.
-          </p>
-          <a
-            href="/login?mode=signup&plan=essai"
-            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-bold text-sm sm:text-base text-emerald-900 bg-white hover:bg-emerald-50 shadow-xl transition-all cursor-pointer"
-          >
-            Créer mon compte gratuitement pour 1 mois <ArrowRight className="w-4 h-4" />
-          </a>
+      <section id="essai" className="py-12 sm:py-16 bg-slate-950">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6">
+          <div className="sf-free-card relative overflow-hidden rounded-[2rem] p-6 sm:p-12 text-center shadow-2xl shadow-emerald-900/40 border border-white/20">
+            <span className="sf-sparkle absolute top-5 left-6 text-xl" aria-hidden>✨</span>
+            <span className="sf-sparkle absolute top-10 right-8 text-lg" style={{ animationDelay: '.7s' }} aria-hidden>✨</span>
+            <span className="sf-sparkle absolute bottom-8 left-10 text-lg" style={{ animationDelay: '1.3s' }} aria-hidden>⭐</span>
+            <span className="sf-sparkle absolute bottom-6 right-6 text-xl" style={{ animationDelay: '1.9s' }} aria-hidden>✨</span>
+            <div className="relative space-y-4 sm:space-y-5">
+              <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold bg-white/15 text-white border border-white/30 backdrop-blur">
+                <span className="sf-gift text-xl sm:text-2xl">🎁</span> Offre de lancement
+              </span>
+              <h2 className="text-2xl sm:text-5xl font-extrabold font-heading text-white leading-tight">
+                1 mois gratuit pour tester <span className="text-amber-300">SchoolFlow</span> <span className="sf-africa">Africa</span>
+              </h2>
+              <p className="text-sm sm:text-lg text-emerald-50 max-w-2xl mx-auto leading-relaxed">
+                Créez le compte de votre école gratuitement : <strong className="text-white">aucun paiement demandé</strong>. Testez toutes les fonctionnalités pendant un mois, puis choisissez l’abonnement qui vous convient.
+              </p>
+              <ul className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-[11px] sm:text-xs font-bold text-white">
+                {['Sans carte bancaire', 'Sans engagement', 'Toutes les fonctions', 'Prêt en 2 minutes'].map((x) => (
+                  <li key={x} className="px-3 py-1.5 rounded-full bg-white/15 border border-white/25 hover:bg-white/25 hover:-translate-y-0.5 transition-all">✓ {x}</li>
+                ))}
+              </ul>
+              <a
+                href="/login?mode=signup&plan=essai"
+                className="sf-cta-pulse inline-flex items-center justify-center gap-2 px-6 sm:px-9 py-3.5 sm:py-4 rounded-2xl font-extrabold text-sm sm:text-lg text-emerald-900 bg-white hover:bg-amber-50 shadow-xl cursor-pointer"
+              >
+                Créer mon compte gratuitement pour 1 mois <ArrowRight className="w-5 h-5" />
+              </a>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1308,7 +1324,7 @@ export function LandingView() {
             <h4 className="font-bold text-white uppercase tracking-wider text-xs mb-3">Assistance & Contact</h4>
             <ul className="space-y-2">
               <li>
-                <a href={supportWhatsAppUrl()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-white hover:text-emerald-300 transition-colors">
+                <a href={supportWhatsAppUrl()} data-no-sms target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-white hover:text-emerald-300 transition-colors">
                   <Phone className="w-4 h-4 text-emerald-400" /> WhatsApp {SUPPORT_PHONE_DISPLAY}
                 </a>
               </li>
@@ -1333,6 +1349,7 @@ export function LandingView() {
       {/* Bouton WhatsApp flottant : ouvre directement la conversation avec SchoolFlow Africa */}
       <a
         href={supportWhatsAppUrl()}
+        data-no-sms
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Écrire à SchoolFlow Africa sur WhatsApp"

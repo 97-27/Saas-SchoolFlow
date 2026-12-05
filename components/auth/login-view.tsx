@@ -8,6 +8,7 @@ import { PrivacyPolicyModal } from '@/components/legal/privacy-policy';
 import { PRIVACY_VERSION } from '@/lib/legal/privacy';
 import { SUPPORT_PHONE_DISPLAY, supportWhatsAppUrl } from '@/lib/data/support-contact';
 import { NoticeModal } from '@/components/ui/notice-modal';
+import { welcomeLines } from '@/lib/utils/welcome';
 import { useRouter } from 'next/navigation';
 import {
   GraduationCap,
@@ -545,7 +546,7 @@ export function LoginView({
   const [emailCodeInput, setEmailCodeInput] = useState('');
   const [emailCodeError, setEmailCodeError] = useState('');
   const [paymentStep, setPaymentStep] = useState<'form' | 'processing' | 'done'>('form');
-  const [successToast, setSuccessToast] = useState<{ title: string; subtitle: string } | null>(null);
+  const [successToast, setSuccessToast] = useState<{ title: string; subtitle: string; detail?: string } | null>(null);
 
   // Texte animé volet gauche
   // (L'animation de texte du volet gauche est dans <RotatingLoginText /> : son état ne doit JAMAIS
@@ -948,10 +949,14 @@ export function LoginView({
         console.error('Erreur stockage session:', err);
       }
 
-      setSuccessToast({
-        title: 'Authentification réussie !',
-        subtitle: `Bienvenue, ${finalFullName} (${roleBadge})`,
-      });
+      {
+        const w = welcomeLines(String(sessionData.roleId || selectedRole), String(sessionData.pureName || finalFullName));
+        setSuccessToast({
+          title: 'Authentification réussie ✓',
+          subtitle: w.hello,
+          detail: `${roleBadge} — ${w.lines[0]}`,
+        });
+      }
       // Le bouton reste en « ouverture… » jusqu'à l'arrivée sur la page (pas de double clic).
 
       // Page d'arrivée du poste (lib/auth/roles.ts) : le Directeur n'a plus le Tableau de bord.
@@ -1221,11 +1226,14 @@ export function LoginView({
       )}
       {/* Toast de succès */}
       {successToast && (
-        <div className="fixed top-6 right-6 z-50 p-4 rounded-2xl bg-emerald-600 text-white shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300 border border-emerald-400">
-          <CheckCircle2 className="w-5 h-5 text-amber-300 shrink-0" />
-          <div>
-            <div className="font-bold text-xs">{successToast.title}</div>
-            <div className="text-[11px] text-emerald-100">{successToast.subtitle}</div>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-300" role="status" aria-live="polite">
+          <div className="w-full max-w-sm sm:max-w-md rounded-3xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white shadow-2xl border border-emerald-300/40 p-6 sm:p-8 text-center space-y-3 animate-in zoom-in-95 duration-300">
+            <span className="mx-auto w-14 h-14 rounded-full bg-white/15 flex items-center justify-center">
+              <CheckCircle2 className="w-8 h-8 text-amber-300" />
+            </span>
+            <div className="text-base sm:text-lg font-extrabold">{successToast.title}</div>
+            <div className="text-lg sm:text-xl font-black text-amber-200 leading-snug">{successToast.subtitle}</div>
+            {successToast.detail && <div className="text-xs sm:text-sm text-emerald-50">{successToast.detail}</div>}
           </div>
         </div>
       )}

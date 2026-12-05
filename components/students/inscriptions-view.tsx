@@ -391,6 +391,8 @@ export function InscriptionsView({
     total: number;
   } | null>(null);
 
+  const [initialFormSig, setInitialFormSig] = useState<string>('');
+
   // Versements actuellement affichés (lus par la relecture de la base après ouverture d'une fiche).
   const shownVersementsRef = useRef<number[]>([]);
   shownVersementsRef.current = [versement1Amount, versement2Amount, versement3Amount, versement4Amount, versement5Amount];
@@ -672,7 +674,32 @@ export function InscriptionsView({
     selectedStudentId,
   ]);
 
-  const isSubmitAllowed = formValidation.isAllComplete;
+  // Fiche existante : l'enregistrement n'est possible que si une coordonnée a changé ou si un versement est ajouté.
+  const currentFormSig = JSON.stringify([
+    lastName,
+    firstName,
+    gender,
+    grade,
+    enrollmentType,
+    customMatricule,
+    address,
+    guardianName,
+    whatsappPhone,
+    callPhone,
+    guardianEmail,
+    secondaryPhones,
+    registrationFee,
+    tuitionAmount,
+    discountAmount,
+    isBoarding,
+    isCanteen,
+    isTransport,
+    fraisAnnexesPaid,
+    tenueCousuePaid,
+    otherFees,
+  ]);
+  const hasFormEdit = !selectedStudentId || !initialFormSig || currentFormSig !== initialFormSig;
+  const isSubmitAllowed = formValidation.isAllComplete && (!selectedStudentId || hasNewVersement || hasFormEdit);
 
   // Clé de persistance du brouillon du formulaire d'inscription (sessionStorage + localStorage)
   const draftStorageKey = `schoolflow_inscription_draft_${schoolSlug || 'epc-manoi'}`;
@@ -935,6 +962,34 @@ export function InscriptionsView({
         v5: Number(v5?.amount) || 0,
         total: initTotal,
       });
+
+      // Empreinte de la fiche à l'ouverture : « Mettre à jour » ne s'active que si elle change
+      // (coordonnées modifiées) ou si un versement est ajouté.
+      setInitialFormSig(
+        JSON.stringify([
+          stu.lastName || '',
+          stu.firstName || '',
+          stu.gender || 'female',
+          stu.grade || '6ème',
+          stu.enrollmentType || 'nouveau',
+          stu.matricule || '',
+          cleanDisplayAddress(stu.address) || `${schoolState.city || 'Abidjan'}`,
+          stu.guardianName || '',
+          stu.whatsappPhone || stu.guardianPhone || '',
+          stu.guardianPhone || stu.whatsappPhone || '',
+          stu.guardianEmail || '',
+          stu.secondaryPhones || [],
+          stu.registrationFee !== undefined ? stu.registrationFee : (schoolState.defaultRegistrationFee || 0),
+          stu.tuitionAmount || 0,
+          stu.discountAmount || 0,
+          !!stu.isBoarding,
+          !!stu.isCanteen,
+          !!stu.isTransport,
+          stu.notes?.includes('Frais Annexes (Payé)') || false,
+          stu.notes?.includes('Tenue tout cousu (Payé)') || false,
+          parseOtherFees(stu.notes),
+        ])
+      );
 
       setIsIdPickerOpen(false);
 
@@ -2917,9 +2972,9 @@ export function InscriptionsView({
             </div>
 
             {/* 2. Genre, Classe & Statut de l'élève (Nouveau ou Ancien) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {/* Genre */}
-              <div className="space-y-1">
+              <div className="space-y-1 order-1">
                 <label className="text-xs font-bold text-slate-700">
                   Genre *
                 </label>
@@ -2952,8 +3007,8 @@ export function InscriptionsView({
                 </div>
               </div>
 
-              {/* Classe */}
-              <div className="space-y-1">
+              {/* Classe : seule sur sa ligne */}
+              <div className="space-y-1 order-3 sm:col-span-2">
                 <label className="text-xs font-bold text-slate-700">
                   Classe demandée *
                 </label>
@@ -2988,9 +3043,9 @@ export function InscriptionsView({
               </div>
 
               {/* Statut de l'élève : Nouveau / Nouvelle ou Ancien / Ancienne */}
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                  <span>Statut élève *</span>
+              <div className="space-y-1 order-2">
+                <label className="text-xs font-bold text-slate-700 block whitespace-nowrap">
+                  Statut élève *
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -3041,9 +3096,8 @@ export function InscriptionsView({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                  <span>Numéro d’appel du Parent *</span>
-                  <span className="text-[10px] text-sky-600 font-semibold">Pour l’appeler directement</span>
+                <label className="text-xs font-bold text-slate-700 block whitespace-nowrap truncate" title="Pour l’appeler directement">
+                  Numéro d’appel du Parent *
                 </label>
                 <input
                   type="tel"
@@ -3055,9 +3109,8 @@ export function InscriptionsView({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                  <span>Numéro WhatsApp du Parent *</span>
-                  <span className="text-[10px] text-emerald-600 font-semibold">Pour envoi du reçu</span>
+                <label className="text-xs font-bold text-slate-700 block whitespace-nowrap truncate" title="Pour l’envoi du reçu">
+                  Numéro WhatsApp du Parent *
                 </label>
                 <input
                   type="tel"
@@ -3073,9 +3126,8 @@ export function InscriptionsView({
               </div>
 
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                  <span>Adresse Gmail du Parent *</span>
-                  <span className="text-[10px] text-rose-600 font-semibold">Pour lui écrire directement</span>
+                <label className="text-xs font-bold text-slate-700 block whitespace-nowrap truncate" title="Pour lui écrire directement">
+                  Adresse Gmail du Parent *
                 </label>
                 <input
                   type="email"
@@ -3543,7 +3595,7 @@ export function InscriptionsView({
                   selectedStudentId ? (
                     <>
                       <Lock className="w-4 h-4 text-slate-500" />
-                      <span>Enregistrement bloqué (Saisissez un versement pour débloquer)</span>
+                      <span>Aucune modification ni nouveau versement : rien à enregistrer</span>
                     </>
                   ) : (
                     <>

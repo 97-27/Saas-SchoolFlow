@@ -6,7 +6,7 @@
 export const SUPPORT_PHONE_DISPLAY = '+225 01 70 36 36 56';
 export const SUPPORT_PHONE_E164 = '2250170363656';
 /** Adresse e-mail professionnelle : à renseigner quand elle sera créée (vide = non affichée). */
-export const SUPPORT_EMAIL = '';
+export const SUPPORT_EMAIL = 'schoolflowafrica@gmail.com';
 
 const HELLO = 'Bonjour SchoolFlow Africa, j’aimerais avoir des informations sur votre application.';
 /** Ouvre directement la conversation WhatsApp avec SchoolFlow Africa. */
