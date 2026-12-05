@@ -65,7 +65,7 @@ import { homePage } from '@/lib/auth/roles';
 import { markSessionVerified } from '@/lib/client/session-flag';
 import { installCloudKv } from '@/lib/data/cloud-kv';
 import { syncYearEpoch } from '@/lib/client/year-reset';
-import { TEACHER_SUBJECTS, setTeacherSubjects, TEACHER_CLASSES, setTeacherClasses as setTeachingClassCatalog, TEACHING_GROUP_LABELS } from '@/lib/data/teaching';
+import { TEACHER_SUBJECTS, setTeacherSubjects as setTeachingSubjectCatalog, TEACHER_CLASSES, setTeacherClasses as setTeachingClassCatalog, TEACHING_GROUP_LABELS } from '@/lib/data/teaching';
 import { startCrossDeviceSync } from '@/lib/data/live-store';
 
 export type UserRole =
@@ -373,23 +373,31 @@ export function LoginView({
 
   // Annuaire de l'école lu en base (/api/auth/directory) : un téléphone qui ouvre le lien pour la
   // première fois n'a rien en mémoire et doit quand même reconnaître l'école et ses membres.
+  const directoryFetched = React.useRef<Set<string>>(new Set());
   const [, setTeachingTick] = useState(0);
   const [directoryStaff, setDirectoryStaff] = useState<{ id: string; fullName: string; roleId: string }[] | null>(null);
   useEffect(() => {
     if (!activeSlug) return;
+    // Un seul chargement par établissement : si l'annuaire renvoie un autre identifiant (alias),
+    // on ne relance pas la lecture en boucle (cause possible de l'écran qui clignote).
+    if (directoryFetched.current.has(activeSlug)) return;
+    directoryFetched.current.add(activeSlug);
     let cancelled = false;
+    let responded = false;
     setDirectoryStaff(null);
     fetch(`/api/auth/directory?slug=${encodeURIComponent(activeSlug)}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (cancelled || !json?.success) return;
+        if (cancelled) return;
+        responded = true;
+        if (!json?.success) return;
         setDirectoryStaff(Array.isArray(json.staff) ? json.staff : []);
         setPostes(Array.isArray(json.postes) ? json.postes : []);
         // Matières et classes ajoutées par la Direction : elles apparaissent dans l'espace de l'enseignant.
         const t = json.teaching;
         if (t) {
           if (Array.isArray(t.catalog)) {
-            setTeacherSubjects(t.catalog);
+            setTeachingSubjectCatalog(t.catalog);
           } else if (Array.isArray(t.subjects) && t.subjects.length) {
             applyCurriculumToTeaching({ primaryScale: 20, primarySubjects: t.subjects.map((name: string) => ({ name, coeff: 1 })), secondary: {}, teacherSubjects: [], teacherCatalog: null });
           }
@@ -402,18 +410,25 @@ export function LoginView({
           setTeachingTick((x) => x + 1);
         }
         if (json.school?.slug) {
-          setCurrentSchool((prev) => ({
-            ...prev,
-            slug: json.school.slug,
-            name: json.school.name || prev?.name,
-            shortName: json.school.shortName || prev?.shortName,
-            logoUrl: json.school.logoUrl || prev?.logoUrl,
-          }));
+          directoryFetched.current.add(String(json.school.slug));
+          setCurrentSchool((prev) => {
+            const next = {
+              ...prev,
+              slug: json.school.slug,
+              name: json.school.name || prev?.name,
+              shortName: json.school.shortName || prev?.shortName,
+              logoUrl: json.school.logoUrl || prev?.logoUrl,
+            };
+            // Rien de nouveau : on garde le même objet (pas de nouveau rendu).
+            return prev && prev.slug === next.slug && prev.name === next.name && prev.shortName === next.shortName && prev.logoUrl === next.logoUrl ? prev : next;
+          });
           if (json.school.shortName) setSchoolSigle(String(json.school.shortName).toUpperCase());
         }
       })
       .catch(() => {});
     return () => {
+      // Annulé avant la réponse (ex. double montage) : on autorise une nouvelle lecture.
+      if (!responded) directoryFetched.current.delete(activeSlug);
       cancelled = true;
     };
   }, [activeSlug]);
@@ -980,7 +995,7 @@ export function LoginView({
       !signupSchoolName.trim() ||
       !signupSchoolShortName.trim() ||
       !signupSchoolAddress.trim() ||
-      !signupEmail.trim()
+      (selectedPlan !== 'essai' && !signupEmail.trim())
     ) {
       setErrorMessage('Veuillez renseigner tous les champs obligatoires (*) incluant le sigle et l’adresse de l’établissement.');
       return;
@@ -1969,13 +1984,13 @@ export function LoginView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="font-bold text-slate-800 block text-xs">
-                      Adresse Email Professionnelle *
+                      {selectedPlan === 'essai' ? 'Adresse Email (facultative pour l’essai)' : 'Adresse Email Professionnelle *'}
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="email"
-                        required
+                        required={selectedPlan !== 'essai'}
                         autoComplete="off"
                         value={signupEmail}
                         onChange={(e) => setSignupEmail(e.target.value)}

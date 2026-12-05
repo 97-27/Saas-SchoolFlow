@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
   if (!studentTier) {
     return jsonError('Veuillez indiquer le nombre d’élèves de votre établissement (tranche d’effectif).', 400);
   }
-  if (!schoolName || !shortName || !address || !email || !responsableName) {
+  if (!schoolName || !shortName || !address || (!email && !isTrial) || !responsableName) {
     return jsonError('Veuillez renseigner tous les champs obligatoires (*) incluant le sigle et l’adresse de l’établissement.', 400);
   }
   if (phone.replace(/\D/g, '').length < 8) {
@@ -129,7 +129,8 @@ export async function POST(request: NextRequest) {
   }
 
   // Étape 1 : tout est valide, mais rien n'est créé tant que l'e-mail n'est pas confirmé.
-  if (!emailVerified) {
+  // Essai gratuit : aucune confirmation par e-mail (le lien avec un compte Gmail se fera au paiement).
+  if (!emailVerified && !(isTrial && !goldenCard)) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
       return jsonError('Adresse e-mail invalide. Vérifiez-la : le code de confirmation y sera envoyé.', 400);
     }

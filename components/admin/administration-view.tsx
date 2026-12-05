@@ -1812,21 +1812,21 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                       ))}
                     </select>
                   )}
-                  {editingStaff.roleId !== 'fondateur' && editingStaff.roleId !== 'directeur' && (
-                    <div className="pt-1.5 space-y-1">
-                      <label className="font-bold text-slate-700 block">Intitulé du poste affiché</label>
-                      <input
-                        autoComplete="off"
-                        type="text"
-                        maxLength={60}
-                        value={editRoleTitle}
-                        onChange={(e) => setEditRoleTitle(e.target.value)}
-                        placeholder="Ex : Assistant(e) de classe"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 focus:border-emerald-600"
-                      />
-                    </div>
-                  )}
                 </div>
+                {editingStaff.roleId !== 'fondateur' && editingStaff.roleId !== 'directeur' && (
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="font-bold text-slate-700 block">Intitulé du poste affiché</label>
+                    <input
+                      autoComplete="off"
+                      type="text"
+                      maxLength={60}
+                      value={editRoleTitle}
+                      onChange={(e) => setEditRoleTitle(e.target.value)}
+                      placeholder="Ex : Assistant(e) de classe"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-slate-800 focus:border-emerald-600"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Matricule / Réf & Email */}

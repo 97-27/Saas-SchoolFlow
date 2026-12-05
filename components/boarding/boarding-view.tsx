@@ -538,6 +538,26 @@ export function BoardingView({
   }, [displayStudentId]);
 
   // Synchronisation du formulaire avec le pensionnaire actif quand on n'est pas en création
+  // La fiche n'est rechargée que si son CONTENU change (pas à chaque rafraîchissement automatique
+  // des données) : avant, un mois coché se décochait seul et « Enregistrer » restait bloqué.
+  const boarderSignature = activeBoarder
+    ? JSON.stringify([
+        activeBoarder.student.id,
+        activeBoarder.student.lastName,
+        activeBoarder.student.firstName,
+        activeBoarder.student.matricule,
+        activeBoarder.student.studentNumber,
+        activeBoarder.student.grade,
+        activeBoarder.student.gender,
+        activeBoarder.student.whatsappPhone,
+        activeBoarder.student.guardianPhone,
+        activeBoarder.pavilion,
+        activeBoarder.roomNumber,
+        activeBoarder.monthlyRate,
+        activeBoarder.paymentDate,
+        activeBoarder.months || {},
+      ])
+    : '';
   useEffect(() => {
     if (!isCreatingNew && activeBoarder) {
       setFormLastName((activeBoarder.student.lastName || '').toUpperCase());
@@ -551,12 +571,14 @@ export function BoardingView({
       setFormParentContact(activeBoarder.student.whatsappPhone || activeBoarder.student.guardianPhone || (activeBoarder.student as any).guardianContact || '');
       setFormSecondaryPhones(activeBoarder.student.secondaryPhones || []);
       setFormMonthlyRate(activeBoarder.monthlyRate || 0);
-      setFormPaymentDate(activeBoarder.paymentDate || getTodayFrenchDateStr());
+      // Nouveau versement : toujours la date du jour par défaut (modifiable), jamais une ancienne date.
+      setFormPaymentDate(getTodayFrenchDateStr());
 
       const months = activeBoarder.months || {};
       setActiveMonthsChecked(months);
     }
-  }, [activeBoarder, isCreatingNew, monthlyPayments]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boarderSignature, isCreatingNew]);
 
   // Recherche d'un élève déjà inscrit (Nouvelle souscription) : nom, prénom, numéro ou classe,
   // sans tenir compte des accents ni de l'ordre des mots. « 45 » trouve ID-045.
@@ -693,7 +715,7 @@ export function BoardingView({
     const initialContact = activeBoarder.student.guardianPhone || (activeBoarder.student as any).guardianContact || '';
     const initialRate = activeBoarder.monthlyRate || 0;
     const initialMethod = activeBoarder.student.paymentMethod || 'Espèces';
-    const initialDate = activeBoarder.paymentDate || getTodayFrenchDateStr();
+    const initialDate = getTodayFrenchDateStr();
 
     const initialMonths = activeBoarder.months || {};
 

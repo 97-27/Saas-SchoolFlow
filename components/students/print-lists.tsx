@@ -26,17 +26,15 @@ const statusOf = (s: Student) =>
 function schoolHead(school: School, year: string): string {
   const logo = (u?: string) => (u ? `<img src="${esc(u)}" alt="" />` : '<span></span>');
   const line = (label: string, v?: string) => (v && String(v).trim() ? `<div>${label}${esc(v)}</div>` : '');
-  const phones = [school.phone, school.phone2, school.phone3].filter(Boolean).join(' / ');
-  const place = [school.address, school.district, school.city, school.country].filter((x) => x && String(x).trim()).join(', ');
+  const place = [school.city || school.district, school.country].filter((x) => x && String(x).trim()).join(', ');
+  const s: any = school;
+  const cycles = [s.hasMaternelle && 'Maternelle', s.hasPrimaire && 'Primaire', s.hasCollege && 'Collège', s.hasLycee && 'Lycée'].filter(Boolean).join(' • ');
+  const sigle = school.shortName && school.shortName !== school.name ? ` (${school.shortName})` : '';
   return `<div class="head">
     <div class="lg">${logo(school.logoUrl)}</div>
     <div class="info">
-      <div class="nm">${esc(school.name)}</div>
-      ${school.motto ? `<div class="mt">${esc(school.motto)}</div>` : ''}
-      ${school.slogan ? `<div class="mt">${esc(school.slogan)}</div>` : ''}
-      ${line('', place)}${line('Tél : ', phones)}${line('WhatsApp : ', school.whatsappPhone)}${line('E-mail : ', school.email)}${line('Site : ', school.website)}${
-    school.postalBox ? line('BP : ', school.postalBox) : ''
-  }${line('Code : ', school.menaCode || school.ministryCode)}${line('Agrément : ', school.approvalNumber)}
+      <div class="nm">${esc(school.name)}${esc(sigle)}</div>
+      ${line('', place)}${line('Code : ', school.menaCode || school.ministryCode)}${line('Cycles : ', cycles)}
       <div class="yr">Année scolaire ${esc(year)}</div>
     </div>
     <div class="lg">${logo(school.countryEmblemUrl)}</div>
