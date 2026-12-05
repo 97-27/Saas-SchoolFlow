@@ -1,4 +1,5 @@
 'use client';
+import { ReceiptVerifier } from '@/components/finance/receipt-verifier';
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 import { compareStudentsAlpha } from '@/lib/utils/alpha';
 
@@ -1782,6 +1783,7 @@ export function BoardingView({
 
   return (
     <div className="space-y-6 sm:space-y-7 animate-fadeIn">
+      <div className="print:hidden"><ReceiptVerifier /></div>
       {/* Toast Notification Centrée au Milieu de l'Écran */}
       {toastMessage && (
         <div className="fixed inset-x-0 bottom-5 z-[9999] flex justify-center px-4 pointer-events-none animate-in fade-in duration-200">

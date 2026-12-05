@@ -1,4 +1,5 @@
 'use client';
+import { ReceiptVerifier } from '@/components/finance/receipt-verifier';
 import { ParentContact } from '@/components/ui/parent-contact';
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 import { compareStudentsAlpha } from '@/lib/utils/alpha';
@@ -840,6 +841,7 @@ export function CanteenView({
 
   return (
     <div className="space-y-6 sm:space-y-7 animate-fadeIn">
+      <div className="print:hidden"><ReceiptVerifier /></div>
       {/* 1. EN-TÊTE DE PAGE */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-5 print:hidden">
         <div>
