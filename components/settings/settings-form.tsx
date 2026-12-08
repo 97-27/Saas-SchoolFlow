@@ -1448,7 +1448,7 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
                           type="number"
                           min="0"
                           step="1"
-                          value={school.registrationFeeByCycle?.[cy] ?? ''}
+                          value={school.registrationFeeByCycle?.[cy] || ''}
                           onChange={(e) => setMapValue('registrationFeeByCycle', cy, Math.max(0, parseInt(e.target.value, 10) || 0))}
                           placeholder="Ex: 25000"
                           className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-white border border-emerald-300 text-emerald-950 font-bold font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
@@ -1472,8 +1472,8 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
                                 <input
                                   type="number"
                                   min="0"
-                                  step="5000"
-                                  value={school.tuitionByClass?.[lv] ?? ''}
+                                  step="1"
+                                  value={school.tuitionByClass?.[lv] || ''}
                                   onChange={(e) => setMapValue('tuitionByClass', lv, Math.max(0, parseInt(e.target.value, 10) || 0))}
                                   placeholder="Tarif du niveau"
                                   className="w-full px-3 py-2 text-xs rounded-xl bg-amber-50/50 border border-amber-200 text-slate-900 font-bold font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/20"
@@ -1489,8 +1489,8 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
                             <input
                               type="number"
                               min="0"
-                              step="5000"
-                              value={school.tuitionByClass?.[cls] ?? ''}
+                              step="1"
+                              value={school.tuitionByClass?.[cls] || ''}
                               onChange={(e) => setMapValue('tuitionByClass', cls, Math.max(0, parseInt(e.target.value, 10) || 0))}
                               placeholder="Ex: 250000"
                               className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-bold font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
@@ -1538,7 +1538,7 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
                                     <input
                                       type="number"
                                       min="0"
-                                      step="1000"
+                                      step="1"
                                       value={amt || ''}
                                       onChange={(e) => {
                                         const next = [...plan];

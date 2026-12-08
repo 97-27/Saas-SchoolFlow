@@ -1176,7 +1176,7 @@ export function LandingView() {
             >
               <div className="rounded-2xl overflow-hidden shadow-2xl border-2 border-white/15 group relative cursor-pointer">
                 <img
-                  src="/images/african_teachers_classroom.jpg"
+                  src="/images/african_teacher_classroom_pro.png"
                   alt="Enseignant africain utilisant SchoolFlow sur smartphone en salle de classe"
                   className="w-full h-64 sm:h-80 object-cover transition-all duration-700 ease-out transform group-hover:scale-108 group-hover:brightness-105"
                 />

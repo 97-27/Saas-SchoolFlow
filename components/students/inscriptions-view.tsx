@@ -2067,8 +2067,15 @@ export function InscriptionsView({
       `${schoolGreeting}, voici le reçu officiel de paiement (${activeReceiptNumber}) pour ${name} — ${schoolState.name}.`
     )}`;
 
-    // Ouvrir immédiatement l'onglet WhatsApp du parent en direct si demandé (pour clic bouton direct)
-    if (shouldOpenWindow) {
+    // Téléphone / tablette : le reçu (image) et son texte partent ENSEMBLE dans la feuille de partage
+    // (WhatsApp y figure) ; on n'ouvre donc pas WhatsApp séparément avec le texte seul.
+    let phoneShare = false;
+    try {
+      phoneShare = !!(navigator as any).canShare && window.matchMedia('(pointer: coarse)').matches;
+    } catch (e) {}
+
+    // Ordinateur : ouvrir l'onglet WhatsApp du parent (texte), l'image est copiée pour Ctrl+V.
+    if (shouldOpenWindow && !phoneShare) {
       try {
         window.open(whatsappUrl, '_blank');
       } catch (e) {}
@@ -2103,13 +2110,15 @@ export function InscriptionsView({
           try {
             await navigator.share({
               title: `Reçu de Paiement - ${name}`,
-              text: `Reçu officiel de paiement (${activeReceiptNumber}) pour ${name} — ${schoolState.name}`,
+              text: `${schoolGreeting}, voici le reçu officiel de paiement (${activeReceiptNumber}) pour ${name} — ${schoolState.name}.`,
               files: [file],
             });
-            setSuccessToast(`✓ Photo du reçu partagée avec succès sur WhatsApp !`);
+            setSuccessToast(`✓ Reçu et message partagés ensemble.`);
             return;
           } catch (shareErr: any) {
             if (shareErr.name === 'AbortError') return;
+            // Partage refusé (ex. délai écoulé) : le reçu est téléchargé ci-dessous et la fenêtre
+            // d'aperçu propose de l'envoyer à la main ; rien n'est perdu.
           }
         }
 
@@ -2135,7 +2144,10 @@ export function InscriptionsView({
       }, 'image/png');
     } catch (err) {
       console.error('Erreur génération reçu image:', err);
-      window.open(whatsappUrl, '_blank');
+      // La photo n'a pas pu être créée : on le dit clairement (le texte seul partirait sans reçu).
+      setSuccessToast("⚠️ Le reçu en image n'a pas pu être créé. Réessayez, ou utilisez « Imprimer le Reçu » pour l'enregistrer en PDF.");
+      setTimeout(() => setSuccessToast(null), 7000);
+      if (!phoneShare) window.open(whatsappUrl, '_blank');
     }
   };
 
@@ -4175,7 +4187,7 @@ export function InscriptionsView({
             {/* Actions principales */}
             <div className="space-y-2 pt-1">
               <a
-                href={`https://wa.me/${whatsAppPreviewData.cleanPhone}`}
+                href={`https://wa.me/${whatsAppPreviewData.cleanPhone}?text=${encodeURIComponent(`Voici le reçu officiel de paiement pour ${whatsAppPreviewData.name} — ${schoolState.name}.`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all cursor-pointer"
@@ -4203,6 +4215,9 @@ export function InscriptionsView({
                   <span>Télécharger PNG</span>
                 </a>
               </div>
+              <p className="text-[10.5px] text-amber-700 font-semibold leading-snug">
+                Sur téléphone, le collage (Ctrl + V) n&apos;existe pas : cliquez d&apos;abord sur « Télécharger PNG », puis joignez l&apos;image dans WhatsApp avant de fermer cette fenêtre.
+              </p>
             </div>
           </div>
         </div>

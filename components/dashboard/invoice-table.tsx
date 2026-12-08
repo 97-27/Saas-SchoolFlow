@@ -23,7 +23,8 @@ import {
   Users,
   Coins,
 } from 'lucide-react';
-import { getLiveInvoices, getLiveStudents, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
+import { getLiveInvoices, getLiveStudents, saveRegisteredStudent, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
+import { askConfirm } from '@/components/ui/confirm-dialog';
 import { monthFromServiceNote } from '@/lib/data/service-payments';
 import { Figure } from '@/components/ui/masked-figure';
 import { ParentContact } from '@/components/ui/parent-contact';
@@ -98,6 +99,17 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [selectedEnrollmentType, setSelectedEnrollmentType] = useState<string>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // Suppression d'un règlement saisi en double : Fondateur et Fondateur adjoint (DGA) seulement.
+  const [canDeletePayments, setCanDeletePayments] = useState(false);
+  const [deleteNote, setDeleteNote] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null');
+      setCanDeletePayments(s?.roleId === 'fondateur' || s?.roleId === 'fondateur_adjoint');
+    } catch (e) {
+      setCanDeletePayments(false);
+    }
+  }, []);
 
   // Helper pour comparer 2 dates de manière robuste (gère JJ/MM/AAAA et YYYY-MM-DD)
   const isMatchingTxDate = (txDate: string | undefined, targetDate: string) => {
@@ -503,6 +515,111 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
     filteredTransactions.length > 0 &&
     filteredTransactions.every((tx) => selectedIds.includes(tx.id));
 
+  // Supprime les versements de scolarité cochés (doublons / erreurs). Un complément se retire seul ;
+  // un versement de base retire sa part. Les règlements de services (internat, cantine, transport)
+  // et les droits d'inscription ne sont pas concernés ici.
+  const handleDeleteSelected = async () => {
+    if (!canDeletePayments) return;
+    const slug = schoolSlug || 'epc-manoi';
+    const re = /^(.+)-v([1-5])(?:-top(\d+))?$/;
+    const picked = allTransactions.filter((tx) => selectedIds.includes(tx.id));
+    const targets = picked
+      .map((tx) => {
+        const m = re.exec(tx.id);
+        return m ? { tx, rank: Number(m[2]), top: m[3] !== undefined ? Number(m[3]) : null } : null;
+      })
+      .filter(Boolean) as Array<{ tx: (typeof picked)[number]; rank: number; top: number | null }>;
+    if (targets.length === 0) {
+      setDeleteNote('Seuls les versements de scolarité peuvent être supprimés ici.');
+      return;
+    }
+    const total = targets.reduce((s, t) => s + t.tx.amount, 0);
+    const ok = await askConfirm(
+      `Supprimer ${targets.length} règlement${targets.length > 1 ? 's' : ''} (${formatFCFA(total)}) ? Le montant versé et le reste à payer des élèves concernés seront recalculés. Cette action est définitive.`,
+      { confirmLabel: 'Supprimer' }
+    );
+    if (!ok) return;
+
+    const byStudent = new Map<string, typeof targets>();
+    targets.forEach((t) => {
+      const stu = findStudentByRef(students, { id: t.tx.rawInvoice.studentId, name: t.tx.rawInvoice.studentName });
+      if (!stu) return;
+      byStudent.set(stu.id, [...(byStudent.get(stu.id) || []), t]);
+    });
+
+    let done = 0;
+    let failed = 0;
+    for (const [stuId, list] of byStudent) {
+      const stu = students.find((s) => s.id === stuId);
+      if (!stu) continue;
+      const inst: any = JSON.parse(JSON.stringify(stu.installments || {}));
+      const before = [1, 2, 3, 4, 5].map((n) => Number(inst[`versement${n}`]?.amount) || 0);
+      // Compléments d'abord (du dernier au premier), puis les versements de base.
+      const ordered = [...list].sort((a, b) => (b.top ?? -1) - (a.top ?? -1));
+      for (const t of ordered) {
+        const key = `versement${t.rank}`;
+        const v = inst[key];
+        if (!v) continue;
+        const tops: { amount: number; date: string }[] = Array.isArray(v.topups) ? v.topups.map((x: any) => ({ amount: Number(x.amount) || 0, date: String(x.date || '') })) : [];
+        if (t.top !== null) {
+          const removed = tops[t.top];
+          if (!removed) continue;
+          tops.splice(t.top, 1);
+          v.amount = Math.max(0, (Number(v.amount) || 0) - removed.amount);
+          v.topups = tops.length ? tops : undefined;
+        } else {
+          const topSum = tops.reduce((s, x) => s + x.amount, 0);
+          const baseAmt = tops.length && topSum < v.amount ? v.amount - topSum : v.amount;
+          if (tops.length && topSum < v.amount) {
+            // Il reste des compléments : le premier devient le versement de base, avec sa propre date.
+            const first = tops[0];
+            v.amount = topSum;
+            v.date = first.date || v.date;
+            v.topups = tops.length > 1 ? tops.slice(1) : undefined;
+          } else {
+            v.amount = Math.max(0, (Number(v.amount) || 0) - baseAmt);
+          }
+        }
+        if (!(Number(v.amount) > 0)) delete inst[key];
+      }
+      const paid = [1, 2, 3, 4, 5].reduce((s, n) => s + (Number(inst[`versement${n}`]?.amount) || 0), 0);
+      const net = Number(stu.netAmount ?? Math.max(0, (stu.tuitionAmount || 0) - (stu.discountAmount || 0))) || 0;
+      const balance = Math.max(0, net - paid);
+      const newStudent: Student = {
+        ...stu,
+        installments: inst,
+        paidAmount: paid,
+        balanceRemaining: balance,
+        tuitionStatus: balance === 0 && net > 0 ? 'paid' : paid > 0 ? 'partial' : 'unpaid',
+        updatedAt: new Date().toISOString(),
+      };
+      const baseInv = list[0].tx.rawInvoice;
+      const newInvoice: Invoice = {
+        ...baseInv,
+        installments: inst,
+        paidAmount: paid,
+        balanceRemaining: balance,
+        status: balance === 0 && net > 0 ? 'paid' : paid > 0 ? 'partial' : 'sent',
+      };
+      try {
+        const res = await saveRegisteredStudent(newStudent, newInvoice, slug, { expectedVersements: before });
+        if (res === 'conflict') failed += list.length;
+        else done += list.length;
+      } catch (e) {
+        failed += list.length;
+      }
+    }
+    setSelectedIds([]);
+    setStudents(getLiveStudents([], schoolSlug));
+    setInvoices(getLiveInvoices(initialInvoices, schoolSlug));
+    setDeleteNote(
+      failed > 0
+        ? `${done} supprimé(s), ${failed} refusé(s) : les versements ont changé sur un autre appareil. Actualisez la page et réessayez.`
+        : `✓ ${done} règlement${done > 1 ? 's' : ''} supprimé${done > 1 ? 's' : ''}.`
+    );
+    setTimeout(() => setDeleteNote(null), 7000);
+  };
+
   const toggleSelectAll = () => {
     if (isAllSelected) {
       setSelectedIds([]);
@@ -790,6 +907,9 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
         )}
       </div>
 
+      {deleteNote && (
+        <div className="px-6 py-2 text-xs font-bold text-emerald-900 bg-emerald-50 border-b border-emerald-100">{deleteNote}</div>
+      )}
       {/* Bulk actions bar if items are selected */}
       {selectedIds.length > 0 && (
         <div className="bg-emerald-50/80 px-6 py-2.5 border-b border-emerald-100 flex items-center justify-between text-xs text-emerald-900 animate-fadeIn">
@@ -804,6 +924,15 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
             >
               Envoyer relance groupée
             </button>
+            {canDeletePayments && (
+              <button
+                type="button"
+                onClick={handleDeleteSelected}
+                className="px-3 py-1 bg-rose-600 text-white rounded-lg font-bold hover:bg-rose-700 transition-colors shadow-2xs cursor-pointer"
+              >
+                Supprimer
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSelectedIds([])}
