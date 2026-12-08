@@ -1640,7 +1640,7 @@ export function GradesView({
                       <span className="w-6 text-center font-mono font-black text-sm">{gradesConfig[item.field]}</span>
                       <button
                         type="button"
-                        disabled={!canEditGradesConfig || gradesConfig[item.field] >= item.max}
+                        disabled={gradesConfig[item.field] >= item.max}
                         onClick={() => updateGradesConfig({ [item.field]: gradesConfig[item.field] + 1 })}
                         className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                         aria-label="Ajouter une colonne"
@@ -1653,7 +1653,7 @@ export function GradesView({
                 <p className="text-[11px] text-slate-500 leading-relaxed sm:max-w-sm">
                   {canEditGradesConfig
                     ? "Fixé pour toute l'école (toutes classes et matières). Les moyennes comptent toutes les notes saisies."
-                    : "Fixé par la Direction pour toute l'école. Seuls le Fondateur et le Directeur peuvent le changer."}
+                    : `Vous pouvez ajouter des colonnes (jusqu'à ${MAX_INTERROS} interrogations et ${MAX_DEVOIRS} devoirs) : elles s'appliquent à toute l'école. Seule la Direction peut en retirer.`}
                 </p>
               </div>
             )}

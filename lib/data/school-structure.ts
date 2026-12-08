@@ -149,6 +149,16 @@ export function tuitionForGrade(school: Partial<School> | null | undefined, grad
   return lv > 0 ? lv : 0;
 }
 
+/** Échéancier de cette classe (montant de chaque versement). Vide = aucun échéancier configuré. */
+export function installmentPlanForGrade(school: Partial<School> | null | undefined, grade: string): number[] {
+  const p = school?.installmentPlanByClass || {};
+  const clean = (a: unknown) => (Array.isArray(a) ? a.map((n) => Math.max(0, Math.round(Number(n) || 0))).filter((n) => n > 0) : []);
+  const direct = clean(p[grade]);
+  if (direct.length) return direct;
+  const level = SECONDAIRE_LEVELS.find((l) => grade.startsWith(`${l} `));
+  return level ? clean(p[level]) : [];
+}
+
 const CONFESSION_LABELS: Record<string, string> = {
   islamique: 'École confessionnelle islamique',
   catholique: 'École confessionnelle catholique',

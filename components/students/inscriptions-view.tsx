@@ -4,7 +4,7 @@ import { schoolPhonesText } from '@/lib/data/school-phones';
 import { printOnePage } from '@/lib/client/print-one-page';
 import { fetchReceiptCodes } from '@/lib/client/receipt-code';
 import { ReceiptVerifier } from '@/components/finance/receipt-verifier';
-import { registrationFeeForGrade, tuitionForGrade } from '@/lib/data/school-structure';
+import { registrationFeeForGrade, tuitionForGrade, installmentPlanForGrade } from '@/lib/data/school-structure';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Student, School, Invoice, StudentInstallments } from '@/lib/data/types';
 import { GenderBadge } from '@/components/ui/badge';
@@ -397,6 +397,8 @@ export function InscriptionsView({
   const shownVersementsRef = useRef<number[]>([]);
   shownVersementsRef.current = [versement1Amount, versement2Amount, versement3Amount, versement4Amount, versement5Amount];
   const selectSeqRef = useRef(0);
+  // Date d'origine de chaque versement déjà enregistré (pour dater correctement un complément).
+  const initialVersementDatesRef = useRef<Record<number, string>>({});
 
   // Détection si un nouveau versement a été saisi pour un reçu existant
   const currentVersementsTotal =
@@ -440,12 +442,32 @@ export function InscriptionsView({
   const [paymentMethod, setPaymentMethod] = useState<'especes' | 'virement' | 'en_ligne'>('especes');
   const [onlineOperator, setOnlineOperator] = useState<'mtn' | 'moov' | 'orange' | 'wave'>('orange');
 
+  // Échéancier de la classe (Paramètres) : le versement N+1 ne s'ouvre que si le N est entièrement soldé.
+  const classPlan = useMemo(() => installmentPlanForGrade(schoolState, grade), [schoolState, grade]);
+  /** Message de blocage du versement `rank` (vide = ouvert). Un versement déjà saisi n'est jamais bloqué. */
+  const versementLockReason = (rank: number): string => {
+    if (rank <= 1 || classPlan.length === 0) return '';
+    const amts = [versement1Amount, versement2Amount, versement3Amount, versement4Amount, versement5Amount];
+    if (amts[rank - 1] > 0) return '';
+    for (let i = 1; i < rank; i++) {
+      const due = classPlan[i - 1];
+      if (!due) continue;
+      const paid = amts[i - 1] || 0;
+      if (paid < due) {
+        const nth = i === 1 ? '1er' : `${i}ème`;
+        return `Le ${nth} versement n'est pas encore soldé : il reste ${formatFCFA(due - paid)} à régler (prévu : ${formatFCFA(due)}).`;
+      }
+    }
+    return '';
+  };
+
   // Mise à jour de chaque versement avec synchronisation automatique du total versé et du reste
   const handleUpdateVersement = (
     index: 1 | 2 | 3 | 4 | 5,
     field: 'amount' | 'method' | 'date',
     value: string | number
   ) => {
+    if (field === 'amount' && (parseInt(value as string, 10) || 0) > 0 && versementLockReason(index)) return;
     let newV1 = versement1Amount;
     let newV2 = versement2Amount;
     let newV3 = versement3Amount;
@@ -490,6 +512,17 @@ export function InscriptionsView({
     }
 
     if (field === 'amount') {
+      // Complément d'un versement déjà enregistré : la date affichée passe à AUJOURD'HUI (modifiable),
+      // et revient à la date d'origine si on annule l'ajout. Ce qu'on voit = ce qui est enregistré.
+      const dateSetters = [setVersement1Date, setVersement2Date, setVersement3Date, setVersement4Date, setVersement5Date];
+      const shownDates = [versement1Date, versement2Date, versement3Date, versement4Date, versement5Date];
+      const newAmt = [newV1, newV2, newV3, newV4, newV5][index - 1];
+      const prevAmt = initialVersementsSnapshot ? (initialVersementsSnapshot as any)[`v${index}`] || 0 : 0;
+      const orig = initialVersementDatesRef.current[index];
+      if (selectedStudentId && prevAmt > 0 && orig) {
+        if (newAmt > prevAmt && shownDates[index - 1] === orig) dateSetters[index - 1](getTodayDateStr());
+        else if (newAmt <= prevAmt && shownDates[index - 1] === getTodayDateStr()) dateSetters[index - 1](orig);
+      }
       const totalPaid = newV1 + newV2 + newV3 + newV4 + newV5;
       setPaidAmount(totalPaid);
       const net = Math.max(0, tuitionAmount - discountAmount);
@@ -940,6 +973,13 @@ export function InscriptionsView({
       setVersement5Amount(Number(v5?.amount) || 0);
       setVersement5Method(v5?.paymentMethod || 'Orange Money');
       setVersement5Date(dateOf(v5));
+      initialVersementDatesRef.current = {
+        1: Number(v1?.amount) > 0 ? dateOf(v1) : '',
+        2: Number(v2?.amount) > 0 ? dateOf(v2) : '',
+        3: Number(v3?.amount) > 0 ? dateOf(v3) : '',
+        4: Number(v4?.amount) > 0 ? dateOf(v4) : '',
+        5: Number(v5?.amount) > 0 ? dateOf(v5) : '',
+      };
 
       setPaymentMethod(stu.paymentMethod === 'Virement bancaire' ? 'virement' : (stu.paymentMethod?.includes('Paiement en ligne') ? 'en_ligne' : 'especes'));
       setIsBoarding(!!stu.isBoarding);
@@ -1223,7 +1263,10 @@ export function InscriptionsView({
         : [];
       if (!currentSelectedStudent || prevAmount <= 0) return undefined;
       if (newAmount > prevAmount) {
-        topups = [...topups, { amount: newAmount - prevAmount, date: getTodayDateStr() }];
+        // Le complément porte la date AFFICHÉE dans la case (celle choisie par l'utilisateur,
+        // « aujourd'hui » par défaut), jamais une date imposée en silence.
+        const shown = [versement1Date, versement2Date, versement3Date, versement4Date, versement5Date][rank - 1];
+        topups = [...topups, { amount: newAmount - prevAmount, date: shown || getTodayDateStr() }];
       } else if (newAmount < prevAmount) {
         let toRemove = prevAmount - newAmount;
         while (toRemove > 0 && topups.length > 0) {
@@ -1240,12 +1283,20 @@ export function InscriptionsView({
       return topups.length > 0 ? topups : undefined;
     };
 
+    // Date du versement lui-même : si un complément vient d'être ajouté, le versement GARDE sa date
+    // d'origine (le complément a la sienne) ; sinon c'est la date affichée dans la case.
+    const ownDate = (rank: 1 | 2 | 3 | 4 | 5, amount: number, shown: string) => {
+      const prev = initialVersementsSnapshot ? (initialVersementsSnapshot as any)[`v${rank}`] || 0 : 0;
+      const orig = initialVersementDatesRef.current[rank];
+      if (currentSelectedStudent && prev > 0 && amount > prev && orig) return orig;
+      return shown || finalPaymentDate;
+    };
     const installments: StudentInstallments = {
-      versement1: versement1Amount > 0 ? { amount: versement1Amount, paymentMethod: versement1Method, date: versement1Date || finalPaymentDate, topups: buildTopups(1, versement1Amount) } : undefined,
-      versement2: versement2Amount > 0 ? { amount: versement2Amount, paymentMethod: versement2Method, date: versement2Date || finalPaymentDate, topups: buildTopups(2, versement2Amount) } : undefined,
-      versement3: versement3Amount > 0 ? { amount: versement3Amount, paymentMethod: versement3Method, date: versement3Date || finalPaymentDate, topups: buildTopups(3, versement3Amount) } : undefined,
-      versement4: versement4Amount > 0 ? { amount: versement4Amount, paymentMethod: versement4Method, date: versement4Date || finalPaymentDate, topups: buildTopups(4, versement4Amount) } : undefined,
-      versement5: versement5Amount > 0 ? { amount: versement5Amount, paymentMethod: versement5Method, date: versement5Date || finalPaymentDate, topups: buildTopups(5, versement5Amount) } : undefined,
+      versement1: versement1Amount > 0 ? { amount: versement1Amount, paymentMethod: versement1Method, date: ownDate(1, versement1Amount, versement1Date), topups: buildTopups(1, versement1Amount) } : undefined,
+      versement2: versement2Amount > 0 ? { amount: versement2Amount, paymentMethod: versement2Method, date: ownDate(2, versement2Amount, versement2Date), topups: buildTopups(2, versement2Amount) } : undefined,
+      versement3: versement3Amount > 0 ? { amount: versement3Amount, paymentMethod: versement3Method, date: ownDate(3, versement3Amount, versement3Date), topups: buildTopups(3, versement3Amount) } : undefined,
+      versement4: versement4Amount > 0 ? { amount: versement4Amount, paymentMethod: versement4Method, date: ownDate(4, versement4Amount, versement4Date), topups: buildTopups(4, versement4Amount) } : undefined,
+      versement5: versement5Amount > 0 ? { amount: versement5Amount, paymentMethod: versement5Method, date: ownDate(5, versement5Amount, versement5Date), topups: buildTopups(5, versement5Amount) } : undefined,
     };
 
     // Permettre la modification totale de l'élève (Nom, Prénom, Genre, Classe, Statut, Matricule, Adresse)
@@ -3479,8 +3530,10 @@ export function InscriptionsView({
                     { idx: 3 as const, label: '3ème Versement', amount: versement3Amount, method: versement3Method, date: versement3Date },
                     { idx: 4 as const, label: '4ème Versement', amount: versement4Amount, method: versement4Method, date: versement4Date },
                     { idx: 5 as const, label: '5ème Versement', amount: versement5Amount, method: versement5Method, date: versement5Date },
-                  ].map((v) => (
-                    <div key={v.idx} className="p-2.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs space-y-1.5">
+                  ].map((v) => {
+                    const lockReason = versementLockReason(v.idx);
+                    return (
+                    <div key={v.idx} className={`p-2.5 rounded-xl border shadow-2xs space-y-1.5 ${lockReason ? 'bg-slate-50 border-amber-200' : 'bg-white border-slate-200/90'}`}>
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-slate-900 font-heading">
                           {v.label}
@@ -3506,7 +3559,8 @@ export function InscriptionsView({
                             step="1"
                             value={v.amount === 0 ? '' : v.amount}
                             onChange={(e) => handleUpdateVersement(v.idx, 'amount', e.target.value)}
-                            placeholder="0"
+                            disabled={!!lockReason}
+                            placeholder={lockReason ? '🔒' : '0'}
                             className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 border border-slate-200 font-mono font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                           />
                         </div>
@@ -3541,8 +3595,12 @@ export function InscriptionsView({
                           />
                         </div>
                       </div>
+                      {lockReason && (
+                        <p className="text-[10.5px] font-semibold text-amber-700 leading-snug">🔒 {lockReason}</p>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>

@@ -9,6 +9,7 @@ import { PRIVACY_VERSION } from '@/lib/legal/privacy';
 import { SUPPORT_PHONE_DISPLAY, supportWhatsAppUrl } from '@/lib/data/support-contact';
 import { NoticeModal } from '@/components/ui/notice-modal';
 import { welcomeLines } from '@/lib/utils/welcome';
+import { AdaptiveSelect } from '@/components/ui/adaptive-select';
 import { useRouter } from 'next/navigation';
 import {
   GraduationCap,
@@ -1449,7 +1450,7 @@ export function LoginView({
                   </label>
                   <div className="relative">
                     <Briefcase className="w-4 h-4 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <select
+                    <AdaptiveSelect
                       value={selectedRole === 'autre' && selectedPoste ? `autre|${selectedPoste}` : selectedRole}
                       onChange={(e) => {
                         const raw = e.target.value;
@@ -1480,7 +1481,7 @@ export function LoginView({
                       <option value="enseignant">👨‍🏫 Enseignant / Professeur</option>
                       <option value="parent">👨‍👩‍👧 Parent d'Élève (Espace Famille)</option>
                       <option value="eleve">🎒 Élève</option>
-                    </select>
+                    </AdaptiveSelect>
                     <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
@@ -1712,7 +1713,7 @@ export function LoginView({
                         <span>5. Ta classe *</span>
                       </label>
                       <div className="relative">
-                        <select
+                        <AdaptiveSelect
                           value={studentGrade}
                           onChange={(e) => setStudentGrade(e.target.value)}
                           className="w-full px-3.5 pr-10 py-2.5 rounded-2xl bg-slate-50 border border-slate-300 focus:border-emerald-600 focus:bg-white text-xs font-bold text-slate-900 transition-all appearance-none cursor-pointer shadow-2xs"
@@ -1721,7 +1722,7 @@ export function LoginView({
                           {availableClasses.filter((c) => c !== 'Toutes les classes').map((c) => (
                             <option key={c} value={c}>{c}</option>
                           ))}
-                        </select>
+                        </AdaptiveSelect>
                         <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
                     </div>

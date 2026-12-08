@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { FiguresPolicyCard } from '@/components/ui/masked-figure';
 import { askConfirm } from '@/components/ui/confirm-dialog';
+import { AdaptiveSelect } from '@/components/ui/adaptive-select';
 import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList } from '@/lib/data/teaching';
 import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
 import { readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
@@ -1597,7 +1598,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                       </button>
                     </div>
                   )}
-                  <select
+                  <AdaptiveSelect
                     value={newRole}
                     onChange={(e) => {
                       const r = e.target.value as any;
@@ -1615,7 +1616,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                     {[...ROLE_OPTIONS, ...customPostes.map((c) => ({ value: c.id, label: '🧩 ' + c.label })), ...(canCreatePoste ? [{ value: '__autre', label: '➕ Autre poste / Divers (cantine, gardien…)' }] : [])].map((o) => (
                       <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
-                  </select>
+                  </AdaptiveSelect>
                 </div>
 
                 <div className="space-y-1">
@@ -1795,7 +1796,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                       <span>👑 Directeur des Études (Contrôle)</span>
                     </div>
                   ) : (
-                    <select
+                    <AdaptiveSelect
                       value={editRole}
                       onChange={(e) => {
                         const v = e.target.value;
@@ -1810,7 +1811,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                       {[...ROLE_OPTIONS, ...customPostes.map((c) => ({ value: c.id, label: '🧩 ' + c.label }))].map((o) => (
                         <option key={o.value} value={o.value}>{o.label}</option>
                       ))}
-                    </select>
+                    </AdaptiveSelect>
                   )}
                 </div>
                 {editingStaff.roleId !== 'fondateur' && editingStaff.roleId !== 'directeur' && (

@@ -214,6 +214,18 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
     setIsSaved(false);
   };
 
+  // Échéancier d'une classe : montant de chaque versement (5 maximum, comme les cases de la fiche élève).
+  const MAX_TRANCHES = 5;
+  const setPlan = (cls: string, next: number[]) => {
+    setSchool((prev) => {
+      const plans = { ...(prev.installmentPlanByClass || {}) };
+      if (next.length === 0) delete plans[cls];
+      else plans[cls] = next.slice(0, MAX_TRANCHES);
+      return { ...prev, installmentPlanByClass: plans };
+    });
+    setIsSaved(false);
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -1489,6 +1501,84 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
                     </div>
                   ))}
                   {activeCycles(school).length === 0 && <p className="text-xs text-slate-500">Activez au moins un cycle ci-dessus.</p>}
+                </div>
+
+                <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-900 block">Échéancier des versements par classe (FCFA)</label>
+                    <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                      Définissez le montant de chaque versement ({MAX_TRANCHES} au maximum). À l&apos;inscription, le versement suivant ne s&apos;ouvre que
+                      lorsque le précédent est entièrement soldé. Un parent peut payer un versement en plusieurs fois : les sommes s&apos;additionnent.
+                      Sans échéancier, aucun blocage n&apos;est appliqué.
+                    </p>
+                  </div>
+                  {activeCycles(school).map((cy) => (
+                    <div key={cy} className="space-y-2">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">{CYCLE_LABELS[cy]}</p>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+                        {classesOfCycle(school, cy).map((cls) => {
+                          const plan = school.installmentPlanByClass?.[cls] || [];
+                          const tuition = Number(school.tuitionByClass?.[cls] ?? 0);
+                          const sum = plan.reduce((s, n) => s + (Number(n) || 0), 0);
+                          const mismatch = plan.length > 0 && tuition > 0 && sum !== tuition;
+                          return (
+                            <div key={cls} className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-slate-800 truncate">{cls}</span>
+                                {plan.length > 0 && (
+                                  <span className={`text-[10px] font-bold shrink-0 ${mismatch ? 'text-amber-700' : 'text-emerald-700'}`}>
+                                    Total {sum.toLocaleString('fr-FR')} F{tuition > 0 ? ` / ${tuition.toLocaleString('fr-FR')} F` : ''}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {plan.map((amt, i) => (
+                                  <label key={i} className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg pl-2 pr-1 py-1">
+                                    <span className="text-[10px] font-bold text-slate-500">V{i + 1}</span>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="1000"
+                                      value={amt || ''}
+                                      onChange={(e) => {
+                                        const next = [...plan];
+                                        next[i] = Math.max(0, parseInt(e.target.value, 10) || 0);
+                                        setPlan(cls, next);
+                                      }}
+                                      className="w-20 sm:w-24 px-1.5 py-1 text-xs rounded-md bg-slate-50 border border-slate-200 font-mono font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setPlan(cls, plan.filter((_, k) => k !== i))}
+                                      className="text-rose-500 hover:text-rose-700 text-xs font-bold px-1"
+                                      title="Retirer ce versement"
+                                    >
+                                      ×
+                                    </button>
+                                  </label>
+                                ))}
+                                {plan.length < MAX_TRANCHES && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const remaining = tuition > 0 ? Math.max(0, tuition - sum) : 0;
+                                      setPlan(cls, [...plan, remaining]);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold hover:bg-emerald-700"
+                                  >
+                                    + Versement
+                                  </button>
+                                )}
+                              </div>
+                              {mismatch && (
+                                <p className="text-[10px] text-amber-700 font-semibold">La somme des versements diffère de la scolarité annuelle de cette classe.</p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>

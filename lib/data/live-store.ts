@@ -3079,20 +3079,23 @@ export function updateRegisteredStudent(
 
     const finalDate = student.paymentDate || student.enrollmentDate || '2026-08-27';
 
-    // Synchroniser l'échéancier des versements avec la date d'inscription
-    const updatedInstallments = student.installments ? {
-      ...student.installments,
-      versement1: student.installments.versement1 ? {
-        ...student.installments.versement1,
-        date: finalDate,
-      } : undefined,
-    } : existingInv?.installments ? {
-      ...existingInv.installments,
-      versement1: existingInv.installments.versement1 ? {
-        ...existingInv.installments.versement1,
-        date: finalDate,
-      } : undefined,
-    } : undefined;
+    // Chaque versement GARDE sa propre date réelle. Avant, la date du 1er versement était réécrite
+    // avec la date d'inscription à chaque mise à jour : elle ne correspondait plus au tableau de
+    // bord. La date d'inscription ne sert qu'à un 1er versement qui n'a aucune date.
+    const withOwnDate = (inst: any) =>
+      inst
+        ? {
+            ...inst,
+            versement1: inst.versement1
+              ? { ...inst.versement1, date: inst.versement1.date || finalDate }
+              : undefined,
+          }
+        : undefined;
+    const updatedInstallments = student.installments
+      ? withOwnDate(student.installments)
+      : existingInv?.installments
+        ? withOwnDate(existingInv.installments)
+        : undefined;
 
     const amountFields = studentHasAmounts
       ? {

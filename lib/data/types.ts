@@ -180,6 +180,8 @@ export interface School {
   hasSecondaire?: boolean; // Cycle secondaire : de la 6ème à la Terminale
   registrationFeeByCycle?: { maternelle?: number; primaire?: number; secondaire?: number }; // Frais d'inscription par cycle (FCFA)
   tuitionByClass?: Record<string, number>; // Scolarité annuelle par classe (FCFA)
+  /** Échéancier par classe : montant de chaque versement (ex. [25000, 25000, 30000]). Le versement N+1 n'est ouvert que quand le N est soldé. */
+  installmentPlanByClass?: Record<string, number[]>;
   sectionCounts?: Record<string, number>; // Nombre de classes par niveau du secondaire (6ème → 3ème), jusqu'à 10
   hasBoarding?: boolean;
   boardingCapacity?: number;
