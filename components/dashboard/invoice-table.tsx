@@ -23,7 +23,7 @@ import {
   Users,
   Coins,
 } from 'lucide-react';
-import { getLiveInvoices, getLiveStudents, saveRegisteredStudent, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
+import { getLiveInvoices, getLiveStudents, getLiveSchool, saveRegisteredStudent, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { monthFromServiceNote } from '@/lib/data/service-payments';
 import { Figure } from '@/components/ui/masked-figure';
@@ -1091,7 +1091,17 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
                     <td className="py-3.5 px-3 whitespace-nowrap">
                       {(() => {
                         const st = findStudentByRef(students, { id: (tx as any).studentId, name: tx.studentName });
-                        return st ? <ParentContact phone={st.guardianPhone} whatsapp={st.whatsappPhone} email={st.guardianEmail} name={st.guardianName} size="xs" showNumber={false} /> : <span className="text-[11px] text-slate-400">—</span>;
+                        if (!st) return <span className="text-[11px] text-slate-400">—</span>;
+                        // Reçu de versement prêt à envoyer : la conversation du parent s'ouvre avec le message rédigé.
+                        const schoolName = getLiveSchool(schoolSlug || 'epc-manoi')?.name || '';
+                        const rest = Number(st.balanceRemaining);
+                        const msg =
+                          `Bonjour ${st.guardianName || ''}, ${schoolName ? `${schoolName} confirme` : 'nous confirmons'} la réception de ${formatFCFA(tx.amount)} ` +
+                          `(${tx.prestation.replace(/^\S+\s/u, '')} — ${tx.motif}) le ${formatDate(tx.paymentDate)} pour ${tx.studentName}` +
+                          `${tx.invoiceNumber ? ` (dossier ${tx.invoiceNumber})` : ''}.` +
+                          (tx.prestation.includes('Scolarité') && Number.isFinite(rest) ? (rest > 0 ? ` Reste à payer : ${formatFCFA(rest)}.` : ' La scolarité est entièrement soldée.') : '') +
+                          ' Merci.';
+                        return <ParentContact phone={st.guardianPhone} whatsapp={st.whatsappPhone} email={st.guardianEmail} name={st.guardianName} message={msg} subject={`Reçu de versement — ${tx.studentName}`} size="xs" showNumber={false} />;
                       })()}
                     </td>
                   </tr>

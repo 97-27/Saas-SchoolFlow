@@ -876,6 +876,16 @@ export function PointageView({ schoolSlug }: { schoolSlug: string }) {
                           {rec.arrival.distance !== undefined && (
                             <span className="block text-[10px] font-medium text-slate-500">{rec.arrival.distance} m</span>
                           )}
+                          {!rec.departure && rec.track && rec.track.farCount >= 2 && (
+                            <span className="block text-[10px] font-extrabold text-rose-600">
+                              🔴 Loin de l’école ({rec.track.lastDistance} m)
+                            </span>
+                          )}
+                          {!rec.departure && rec.track && rec.track.farCount < 2 && (
+                            <span className="block text-[10px] font-semibold text-emerald-600">
+                              ✓ Sur place (vu à {new Date(rec.track.lastAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})
+                            </span>
+                          )}
                         </>
                       ) : status === 'en_attente' ? (
                         <span className="text-[11px] font-semibold text-slate-500">Pas encore pointé</span>

@@ -147,6 +147,16 @@ export type PointageRecord = {
   departure?: PointageStamp;
   /** authBy : nom de la personne de la Direction qui a authentifié l'absence en remettant le code. */
   absence?: { reason: string; at: string; by: 'self' | 'direction'; authBy?: string };
+  /** Suivi de présence entre l'arrivée et le départ (position du téléphone vérifiée par le serveur). */
+  track?: {
+    lastAt: string;
+    lastDistance: number;
+    /** Nombre de contrôles consécutifs « loin de l'école » (2 = alerte envoyée). */
+    farCount: number;
+    awaySince?: string;
+    alertedAt?: string;
+    lastNearAt?: string;
+  };
 };
 
 /**

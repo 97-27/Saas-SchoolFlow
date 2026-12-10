@@ -594,6 +594,65 @@ export async function POST(request: NextRequest) {
   if (current === undefined) return jsonError('Lecture impossible pour le moment. Réessayez.', 503);
   const rec: PointageRecord = { ...(current || {}), staffId: member.id, fullName: member.fullName, roleId: member.roleId };
 
+  // ─── Suivi de présence : le téléphone envoie sa position tant que le départ n'est pas pointé ───
+  if (action === 'ping') {
+    const stop = (reason: string) => NextResponse.json({ success: true, tracking: false, reason }, { headers: NO_STORE });
+    if (!current?.arrival) return stop('no_arrival');
+    if (current.departure) return stop('departed');
+    if (!config.location) return stop('no_school_location');
+    const lat = Number(body?.lat);
+    const lng = Number(body?.lng);
+    const accuracy = Math.max(0, Number(body?.accuracy) || 0);
+    const hasPos = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+    if (!hasPos || accuracy > 300) return NextResponse.json({ success: true, tracking: true, ignored: true }, { headers: NO_STORE });
+    const distance = Math.round(distanceMeters(lat, lng, config.location.lat, config.location.lng));
+    // « Loin » = bien au-delà du rayon de pointage (une sortie dans la cour ou devant le portail ne compte pas).
+    const farLimit = Math.max(config.radiusMeters * 2, 300) + Math.min(accuracy, 100);
+    const nowIso = new Date().toISOString();
+    const prev = current.track;
+    const far = distance > farLimit;
+    const track: NonNullable<PointageRecord['track']> = {
+      lastAt: nowIso,
+      lastDistance: distance,
+      farCount: far ? (prev?.farCount || 0) + 1 : 0,
+      ...(far ? { awaySince: prev?.awaySince || nowIso } : {}),
+      ...(!far ? { lastNearAt: nowIso } : prev?.lastNearAt ? { lastNearAt: prev.lastNearAt } : {}),
+      ...(prev?.alertedAt && far ? { alertedAt: prev.alertedAt } : {}),
+    };
+    const roleLabel = ROLE_LABELS[member.roleId] || 'Personnel';
+    let push: { title: string; body: string; tag: string } | null = null;
+    // Deux contrôles consécutifs (≈ 2 min) : évite une fausse alerte due à un GPS capricieux.
+    // Une nouvelle alerte au plus toutes les 30 minutes tant que la personne reste loin.
+    if (far && track.farCount >= 2) {
+      const lastAlert = prev?.alertedAt ? Date.parse(prev.alertedAt) : 0;
+      if (!lastAlert || Date.now() - lastAlert > 30 * 60 * 1000) {
+        track.alertedAt = nowIso;
+        push = {
+          title: '🔴 Personnel loin de l’école',
+          body: `${member.fullName} (${roleLabel}) : son téléphone est à ${distance} m de l’école (arrivée pointée à ${current.arrival.time}, départ non pointé). Il/elle n’est probablement plus à l’école.`,
+          tag: `pointage-loin-${member.id}-${date}-${Math.floor(Date.now() / (30 * 60 * 1000))}`,
+        };
+      }
+    } else if (!far && prev?.alertedAt) {
+      push = {
+        title: '🟢 Personnel de retour à l’école',
+        body: `${member.fullName} (${roleLabel}) : son téléphone est de nouveau à l’école (${distance} m).`,
+        tag: `pointage-retour-${member.id}-${date}-${Date.now()}`,
+      };
+    }
+    // Écriture seulement si l'état change ou toutes les 5 minutes (la base n'est pas sollicitée à chaque minute).
+    const lastWrite = prev?.lastAt ? Date.parse(prev.lastAt) : 0;
+    const changed = !prev || prev.farCount !== track.farCount || !!push || Date.now() - lastWrite > 5 * 60 * 1000;
+    if (changed) {
+      const savedTrack = await kvPut(schoolId, recordKey(date, member.id), JSON.stringify({ ...rec, track }), actor);
+      if (!savedTrack) return jsonError('Enregistrement impossible pour le moment.', 503);
+    }
+    if (push) {
+      sendPushToRoles(schoolId, POINTAGE_VIEW_ALL_ROLES, { ...push, url: `/${slug}/admin/pointage` }, { exceptStaffId: member.id }).catch(() => {});
+    }
+    return NextResponse.json({ success: true, tracking: true, distance, far }, { headers: NO_STORE });
+  }
+
   let usedRequest: AbsenceRequest | null = null;
   if (action === 'absence') {
     const reason = String(body?.reason || '').trim().slice(0, 300);

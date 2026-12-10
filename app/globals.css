@@ -570,3 +570,22 @@ table td > button, table td > a, table td > .flex > button, table td > .flex > a
 .sf-cta-pulse:hover { transform: translateY(-3px) scale(1.04); animation-play-state: paused; }
 .sf-sparkle { animation: sf-sparkle 2.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sf-africa, .sf-gift, .sf-free-card, .sf-cta-pulse, .sf-sparkle { animation: none !important; } }
+
+
+/* Téléphones / tablettes tactiles : un champ de moins de 16 px fait ZOOMER la page à la sélection
+   (saut d'écran, « jeux de lumière » à l'ouverture d'une liste). 16 px l'empêche partout. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  button, a, select, label {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Pas de décalage « survol » collé sous le doigt */
+  .hover\:-translate-y-0\.5:hover {
+    transform: none !important;
+  }
+}

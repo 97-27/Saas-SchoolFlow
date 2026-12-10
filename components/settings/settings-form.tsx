@@ -68,7 +68,14 @@ interface SettingsFormProps {
 }
 
 export function SettingsForm({ initialSchool }: SettingsFormProps) {
-  const [school, setSchool] = useState<School>(initialSchool);
+  const [school, setSchoolRaw] = useState<School>(initialSchool);
+  // Modifications non enregistrées : tant qu'il y en a, les rafraîchissements automatiques des
+  // données ne doivent PAS remplacer le formulaire (sinon les sommes saisies disparaissaient).
+  const dirtyRef = React.useRef(false);
+  const setSchool: typeof setSchoolRaw = (v) => {
+    dirtyRef.current = true;
+    setSchoolRaw(v);
+  };
   const [activeTab, setActiveTab] = useState<
     'identity' | 'location' | 'calendar' | 'services' | 'direction' | 'subscription' | 'training'
   >('identity');
@@ -167,7 +174,9 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
   useEffect(() => {
     const syncWithLive = () => {
       const live = getLiveSchool(initialSchool.slug, initialSchool);
-      setSchool((prev) => ({
+      setSubscriptionStatus(getSchoolSubscription(initialSchool.slug || 'epc-manoi'));
+      if (dirtyRef.current) return;
+      setSchoolRaw((prev) => ({
         ...live,
         logoUrl: prev.logoUrl || live.logoUrl || '',
         countryEmblemUrl: prev.countryEmblemUrl || live.countryEmblemUrl || '',
@@ -237,6 +246,7 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
       stampUrl: stampPreview || school.stampUrl || '',
     };
     saveLiveSchool(finalSchool);
+    dirtyRef.current = false;
     setTimeout(() => {
       setIsSubmitting(false);
       setIsSaved(true);
@@ -383,7 +393,8 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
       subscriptionStartDate: school.subscriptionStartDate || '2026-09-01',
       subscriptionEndDate: endDate,
     };
-    setSchool(updated);
+    setSchoolRaw(updated);
+    dirtyRef.current = false;
     saveLiveSchool(updated);
     registerSchoolWithSubscription(updated);
     setActionFeedback(`✓ Formule d'abonnement ${newPlan === 'mensuel' ? 'Mensuelle (30 000 FCFA)' : newPlan === 'annuel' ? 'Annuelle (250 000 FCFA)' : 'Triennale (750 000 FCFA)'} activée avec succès !`);
@@ -2029,7 +2040,8 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
               <button
                 type="button"
                 onClick={() => {
-                  setSchool(initialSchool);
+                  setSchoolRaw(initialSchool);
+                  dirtyRef.current = false;
                   setIsSaved(false);
                 }}
                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition-all shadow-2xs cursor-pointer"

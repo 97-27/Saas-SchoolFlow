@@ -2067,15 +2067,10 @@ export function InscriptionsView({
       `${schoolGreeting}, voici le reçu officiel de paiement (${activeReceiptNumber}) pour ${name} — ${schoolState.name}.`
     )}`;
 
-    // Téléphone / tablette : le reçu (image) et son texte partent ENSEMBLE dans la feuille de partage
-    // (WhatsApp y figure) ; on n'ouvre donc pas WhatsApp séparément avec le texte seul.
-    let phoneShare = false;
-    try {
-      phoneShare = !!(navigator as any).canShare && window.matchMedia('(pointer: coarse)').matches;
-    } catch (e) {}
-
-    // Ordinateur : ouvrir l'onglet WhatsApp du parent (texte), l'image est copiée pour Ctrl+V.
-    if (shouldOpenWindow && !phoneShare) {
+    // On ouvre TOUJOURS directement la conversation du parent (numéro + message prêt). La feuille de
+    // partage du téléphone oblige à rechercher le contact à la main : elle n'est plus utilisée d'office.
+    const phoneShare = false;
+    if (shouldOpenWindow) {
       try {
         window.open(whatsappUrl, '_blank');
       } catch (e) {}
@@ -2105,23 +2100,6 @@ export function InscriptionsView({
         // Copier l'image dans le presse-papier pour collage direct (Ctrl+V)
         await handleCopyReceiptImageToClipboard(blob);
 
-        // Sur mobile/tablette supportant le partage de fichiers
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              title: `Reçu de Paiement - ${name}`,
-              text: `${schoolGreeting}, voici le reçu officiel de paiement (${activeReceiptNumber}) pour ${name} — ${schoolState.name}.`,
-              files: [file],
-            });
-            setSuccessToast(`✓ Reçu et message partagés ensemble.`);
-            return;
-          } catch (shareErr: any) {
-            if (shareErr.name === 'AbortError') return;
-            // Partage refusé (ex. délai écoulé) : le reçu est téléchargé ci-dessous et la fenêtre
-            // d'aperçu propose de l'envoyer à la main ; rien n'est perdu.
-          }
-        }
-
         // Téléchargement automatique de l'image PNG HD
         const a = document.createElement('a');
         a.href = imageUrl;
@@ -2140,7 +2118,7 @@ export function InscriptionsView({
           name,
         });
 
-        setSuccessToast(`📷 Photo HD du reçu (${activeReceiptNumber}) générée et copiée ! Faites Ctrl + V dans WhatsApp.`);
+        setSuccessToast(`📷 Reçu (${activeReceiptNumber}) généré, téléchargé et copié. Joignez-le dans la conversation du parent déjà ouverte.`);
       }, 'image/png');
     } catch (err) {
       console.error('Erreur génération reçu image:', err);
@@ -4206,6 +4184,21 @@ export function InscriptionsView({
                   <span>Recopier l&apos;image</span>
                 </button>
 
+                {typeof navigator !== 'undefined' && (navigator as any).canShare && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const f = new File([whatsAppPreviewData.blob], whatsAppPreviewData.fileName, { type: 'image/png' });
+                        if ((navigator as any).canShare({ files: [f] })) await (navigator as any).share({ files: [f], title: 'Reçu de paiement' });
+                      } catch (e) {}
+                    }}
+                    className="col-span-2 inline-flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold text-white bg-slate-800 hover:bg-slate-900 transition-all cursor-pointer"
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Partager l&apos;image (téléphone)</span>
+                  </button>
+                )}
                 <a
                   href={whatsAppPreviewData.imageUrl}
                   download={whatsAppPreviewData.fileName}
