@@ -209,19 +209,19 @@ function OfficialLandscapeBulletin({
           </p>
 
           {/* Ligne 3 : Devise de l'école sur sa propre ligne */}
-          <p className="text-[10px] sm:text-[10.5px] font-bold text-amber-700 italic">
-            &ldquo;{school.motto || 'Discipline • Rigueur • Réussite'}&rdquo;
-          </p>
+          {school.motto ? (
+            <p className="text-[10px] sm:text-[10.5px] font-bold text-amber-700 italic">&ldquo;{school.motto}&rdquo;</p>
+          ) : null}
 
           {/* Ligne 4 : Slogan de l'école sur sa propre ligne */}
-          <p className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 italic">
-            &ldquo;{school.slogan || 'La Lumière du Savoir'}&rdquo;
-          </p>
+          {school.slogan ? <p className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 italic">&ldquo;{school.slogan}&rdquo;</p> : null}
 
-          {/* Ligne 5 : Contact & Code Établissement */}
-          <p className="text-[9px] font-semibold text-slate-400 font-mono">
-            Code Établissement : {school.ministryCode || 'Non renseigné'} • Tél : {schoolPhonesText(school)} • {school.city || 'Non renseigné'}
-          </p>
+          {/* Lignes 5 à 7 : numéros, localisation, code établissement — chacun sur sa ligne */}
+          {schoolPhonesText(school) ? <p className="text-[9px] font-semibold text-slate-600">Tél : {schoolPhonesText(school)}</p> : null}
+          {[school.district, school.city].filter(Boolean).length ? (
+            <p className="text-[9px] font-semibold text-slate-600">{[school.district, school.city].filter(Boolean).join(' — ')}</p>
+          ) : null}
+          {school.ministryCode ? <p className="text-[9px] font-semibold text-slate-600 font-mono">Code établissement : {school.ministryCode}</p> : null}
 
           {/* Ligne 6 : Bandeau officiel du titre et Année Scolaire Centrés */}
           <div className="w-full flex items-center justify-between bg-slate-950 text-white rounded-lg px-4 py-1.5 mt-1 shadow-xs">

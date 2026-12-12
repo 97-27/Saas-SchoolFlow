@@ -2,7 +2,7 @@
 import { ParentContact } from '@/components/ui/parent-contact';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
 
-import { schoolPhonesText } from '@/lib/data/school-phones';
+import { PrintSchoolHeader } from '@/components/print/school-print-header';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Student, School } from '@/lib/data/types';
@@ -268,41 +268,19 @@ export function ClassesView({
     <div className="space-y-6 pb-12">
       {canManageClasses && <ClassManager schoolSlug={schoolSlug} school={currentSchool} students={students} />}
       {/* 0. Section Imprimable A4 Officielle pour Liste de Classe (Format PAYSAGE / LANDSCAPE) */}
-      <div className="hidden print:block print-landscape printable-class-list bg-white text-slate-900 p-4 font-sans space-y-3">
+      <div className="hidden print:block printable-class-list bg-white text-slate-900 p-4 font-sans space-y-3">
         {/* En-tête officiel Paysage */}
-        <div className="border-b-2 border-slate-900 pb-2.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-emerald-700 text-white flex flex-col items-center justify-center font-heading shrink-0">
-              <span className="text-xs font-black leading-none">EPC</span>
-              <span className="text-[7px] font-bold text-emerald-200">MANOI</span>
-            </div>
-            <div>
-              <span className="text-[8.5px] font-black uppercase tracking-widest text-slate-600 block">
-                RÉPUBLIQUE DE CÔTE D&apos;IVOIRE • MINISTÈRE DE L&apos;ÉDUCATION NATIONALE
-              </span>
-              <h1 className="text-sm sm:text-base font-black font-heading uppercase text-slate-950 mt-0.5">
-                {currentSchool.name}{currentSchool.shortName ? ` (${currentSchool.shortName})` : ''}
-              </h1>
-              <p className="text-[9.5px] text-slate-600 font-medium">
-                Code Établissement : {currentSchool.ministryCode || 'Non renseigné'} • Tél : {schoolPhonesText(currentSchool)} • {currentSchool.city || 'Non renseigné'}
-              </p>
-            </div>
-          </div>
-
-          <div className="text-right space-y-0.5">
-            <span className="text-xs font-bold text-slate-900 block font-heading">
-              Année Scolaire {currentSchool.academicYear}
-            </span>
-            <span className="inline-block px-2.5 py-0.5 rounded bg-slate-900 text-white font-extrabold text-xs uppercase tracking-wider">
-              LISTE OFFICIELLE : {selectedClass}
-            </span>
-            <p className="text-[10px] text-slate-700 font-bold">
-              Effectif : {filteredStudents.length} élèves ({classStats.girls} Filles • {classStats.boys} Garçons)
-            </p>
-          </div>
+        <PrintSchoolHeader school={currentSchool} />
+        <div className="text-center space-y-0.5">
+          <span className="inline-block px-2.5 py-0.5 rounded bg-slate-900 text-white font-extrabold text-xs uppercase tracking-wider">
+            LISTE OFFICIELLE : {selectedClass}
+          </span>
+          <p className="text-[10px] text-slate-700 font-bold">
+            Année scolaire {currentSchool.academicYear} — Effectif : {filteredStudents.length} élèves ({classStats.girls} filles • {classStats.boys} garçons)
+          </p>
         </div>
 
-        {/* Tableau imprimé Format Paysage */}
+        {/* Tableau imprimé en A4 portrait */}
         <table className="w-full text-left border-collapse border border-slate-900 text-[10.5px]">
           <thead>
             <tr className="bg-slate-200 border-b border-slate-900 text-[9.5px] font-black uppercase text-slate-800 text-center">
@@ -333,7 +311,7 @@ export function ClassesView({
                 <td className="p-1.5 border-r border-slate-300 font-mono text-center">
                   {stu.whatsappPhone || stu.guardianPhone}
                 </td>
-                <td className="p-1.5 border-r border-slate-300 truncate max-w-[140px]">{stu.address || currentSchool.district || 'Abobo'}</td>
+                <td className="p-1.5 border-r border-slate-300 truncate max-w-[110px]">{stu.address || currentSchool.district || ''}</td>
                 <td className="p-1.5 border-slate-300"></td>
               </tr>
             ))}
@@ -351,9 +329,6 @@ export function ClassesView({
           <div>
             <p className="font-bold text-slate-900 uppercase">La Direction des Études (Cachet & Signature)</p>
             <div className="h-10 flex items-center justify-center">
-              <span className="text-[9px] font-black text-emerald-800 border border-emerald-600 rounded-full px-3 py-0.5 bg-emerald-50">
-                ★ SCEAU OFFICIEL MANOI ★
-              </span>
             </div>
           </div>
         </div>
@@ -392,7 +367,7 @@ export function ClassesView({
       <style jsx global>{`
         @media print {
           @page {
-            size: A4 landscape;
+            size: A4 portrait;
             margin: 8mm 8mm 8mm 8mm;
           }
           *, *::before, *::after {

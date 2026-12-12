@@ -1,6 +1,7 @@
 'use client';
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
+import { drawSchoolHeaderText } from '@/lib/utils/canvas-header';
 import { printOnePage } from '@/lib/client/print-one-page';
 import { fetchReceiptCodes } from '@/lib/client/receipt-code';
 import { ReceiptVerifier } from '@/components/finance/receipt-verifier';
@@ -1661,9 +1662,7 @@ export function InscriptionsView({
       ctx.fillStyle = '#064e3b';
       ctx.font = 'bold 20px Outfit, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('EPC', 130, 125);
-      ctx.font = '14px Inter, sans-serif';
-      ctx.fillText('MANOI', 130, 150);
+      ctx.fillText(String(schoolState.shortName || '').toUpperCase().slice(0, 10), 130, 135);
     }
 
     // Emblème National à droite (cadre arrondi 16)
@@ -1689,38 +1688,8 @@ export function InscriptionsView({
       ctx.fillText("CÔTE D'IVOIRE", 1070, 150);
     }
 
-    // Textes École au centre
-    ctx.textAlign = 'center';
-
-    // Ligne 1 : Nom officiel complet
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '900 24px Outfit, sans-serif';
-    ctx.fillText((schoolState.receiptHeaderFullName || schoolState.name || '').toUpperCase(), 600, 95);
-
-    // Ligne 2 : Sigle / Nom court
-    ctx.fillStyle = '#047857';
-    ctx.font = 'bold 18px Outfit, sans-serif';
-    ctx.fillText((schoolState.shortName || '').toUpperCase(), 600, 124);
-
-    // Ligne 3 : Slogan / Devise
-    if (schoolState.receiptHeaderSlogan || schoolState.slogan) {
-      ctx.fillStyle = '#b45309';
-      ctx.font = 'italic bold 13px Outfit, sans-serif';
-      ctx.fillText(schoolState.receiptHeaderSlogan || schoolState.slogan || '✦ Former les élites et leaders de demain pour un avenir radieux', 600, 148);
-    }
-
-    // Ligne 4 : Contacts & Situation
-    ctx.fillStyle = '#334155';
-    ctx.font = 'bold 14px Inter, sans-serif';
-    ctx.fillText(`Situation : ${schoolState.receiptHeaderAddress || schoolState.district || 'Non renseigné'} • Tél : ${schoolPhonesText(schoolState)}`, 600, 170);
-
-    // Ligne 5 : Badge Code Établissement
-    drawRoundRect(380, 186, 440, 30, 8);
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText(`Code Établissement : ${schoolState.menaCode || schoolState.ministryCode || 'Non renseigné'}`, 600, 206);
+    // Textes École au centre : une information par ligne (nom, sigle, devise, slogan, numéros, localisation, code)
+    drawSchoolHeaderText(ctx, schoolState, 600, 92, 228);
 
     // --- BANDEAU TITRE DU REÇU ARRONDI (radius 12) ---
     drawRoundRect(45, 305, 1110, 56, 12);
@@ -2189,20 +2158,23 @@ export function InscriptionsView({
                   </span>
                 </div>
               )}
-              <p className="font-semibold text-emerald-900 italic text-[9.5px] sm:text-[11px] leading-tight">
-                « {schoolState.motto || 'Excellence Académique • Rigueur • Éducation de Référence'} »
-              </p>
+              {schoolState.motto ? (
+                <p className="font-semibold text-emerald-900 italic text-[9.5px] sm:text-[11px] leading-tight">« {schoolState.motto} »</p>
+              ) : null}
               {schoolState.slogan && (
                 <p className="font-medium text-amber-700 italic text-[9px] sm:text-[10px] leading-tight">
                   ✦ {schoolState.slogan}
                 </p>
               )}
+              {schoolPhonesText(schoolState) ? (
+                <p className="text-slate-700 font-medium leading-tight text-[9.5px] sm:text-[10.5px]">Tél : {schoolPhonesText(schoolState)}</p>
+              ) : null}
               <p className="text-slate-700 font-medium leading-tight text-[9.5px] sm:text-[10.5px]">
-                {schoolState.district || `${schoolState.city} — ${schoolState.country}`} • Tél : {schoolPhonesText(schoolState)}
+                {schoolState.district || [schoolState.city, schoolState.country].filter(Boolean).join(' — ')}
               </p>
-              <div className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono font-bold text-slate-900 text-[9px] sm:text-[10px]">
-                <span>Code Établissement : {schoolState.ministryCode || 'Non renseigné'}</span>
-              </div>
+              {schoolState.ministryCode ? (
+                <p className="font-mono font-bold text-slate-900 text-[9px] sm:text-[10px] leading-tight">Code établissement : {schoolState.ministryCode}</p>
+              ) : null}
             </div>
 
             {/* Emblème National à droite */}

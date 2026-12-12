@@ -116,7 +116,7 @@ export function cardRectoHtml(s: Student, school: School): string {
   // Nom entier sur UNE ligne (avec le sigle s'il reste de la place).
   const fullName = sigle && baseName.length + sigle.length + 3 <= 44 ? `${baseName} (${sigle})` : baseName;
   const slogan = (school.receiptHeaderSlogan || school.slogan || '').trim();
-  const approval = (school.approvalNumber || '').trim();
+  const approval = (school.ministryCode || '').trim();
   const devise = (school.receiptHeaderMotto || school.motto || '').trim();
   const cycles = schoolCycles(school).join(' • ');
   const logo = school.logoUrl ? `<img class="sfc-logo" src="${esc(school.logoUrl)}" alt="">` : '<div class="sfc-logo-empty"></div>';
@@ -125,9 +125,9 @@ export function cardRectoHtml(s: Student, school: School): string {
   const year = school.academicYear || '';
   // Une information par ligne : nom, slogan, agrément (s'il existe), devise, cycles enseignés.
   const lines = [
-    slogan ? `<span class="y">${esc(slogan)}</span>` : '',
-    approval ? `<span>Agrément : ${esc(approval)}</span>` : '',
     devise ? `<span class="i">${esc(devise)}</span>` : '',
+    slogan ? `<span class="y">${esc(slogan)}</span>` : '',
+    approval ? `<span>Code établissement : ${esc(approval)}</span>` : '',
     cycles ? `<span class="y">${esc(cycles)}</span>` : '',
   ].join('');
   return `<div class="sfc">
@@ -223,15 +223,15 @@ function schoolHeadHtml(school: School): string {
   const sigle = school.shortName && school.shortName.toUpperCase() !== baseName ? school.shortName.toUpperCase() : '';
   const fullName = sigle && baseName.length + sigle.length + 3 <= 44 ? `${baseName} (${sigle})` : baseName;
   const slogan = (school.receiptHeaderSlogan || school.slogan || '').trim();
-  const approval = (school.approvalNumber || '').trim();
+  const approval = (school.ministryCode || '').trim();
   const devise = (school.receiptHeaderMotto || school.motto || '').trim();
   const cycles = schoolCycles(school).join(' • ');
   const logo = school.logoUrl ? `<img class="sfc-logo" src="${esc(school.logoUrl)}" alt="">` : '<div class="sfc-logo-empty"></div>';
   const emblem = school.countryEmblemUrl ? `<img class="sfc-logo" src="${esc(school.countryEmblemUrl)}" alt="">` : '<div class="sfc-logo-empty"></div>';
   const lines = [
-    slogan ? `<span class="y">${esc(slogan)}</span>` : '',
-    approval ? `<span>Agrément : ${esc(approval)}</span>` : '',
     devise ? `<span class="i">${esc(devise)}</span>` : '',
+    slogan ? `<span class="y">${esc(slogan)}</span>` : '',
+    approval ? `<span>Code établissement : ${esc(approval)}</span>` : '',
     cycles ? `<span class="y">${esc(cycles)}</span>` : '',
   ].join('');
   return `<div class="sfc-head">${logo}<div class="sfc-school"><b style="font-size:${nameFontMm(fullName).toFixed(2)}mm">${esc(fullName)}</b>${lines}</div>${emblem}</div>`;

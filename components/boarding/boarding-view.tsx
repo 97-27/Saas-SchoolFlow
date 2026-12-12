@@ -4,6 +4,7 @@ import { currentAcademicYear } from '@/lib/data/school-calendar';
 import { compareStudentsAlpha } from '@/lib/utils/alpha';
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
+import { drawSchoolHeaderText } from '@/lib/utils/canvas-header';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Student, School, Invoice } from '@/lib/data/types';
 import { GenderBadge } from '@/components/ui/badge';
@@ -1279,31 +1280,7 @@ export function BoardingView({
     }
 
     // Textes École au centre
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '900 24px Outfit, sans-serif';
-    ctx.fillText((currentSchool.name || '').toUpperCase(), 600, 95);
-
-    ctx.fillStyle = '#047857';
-    ctx.font = 'bold 18px Outfit, sans-serif';
-    ctx.fillText((currentSchool.shortName || '').toUpperCase(), 600, 124);
-
-    if (currentSchool.motto) {
-      ctx.fillStyle = '#b45309';
-      ctx.font = 'italic bold 13px Outfit, sans-serif';
-      ctx.fillText(`« ${currentSchool.motto} »`, 600, 148);
-    }
-
-    ctx.fillStyle = '#334155';
-    ctx.font = 'bold 14px Inter, sans-serif';
-    ctx.fillText(`${currentSchool.district || currentSchool.city || 'Non renseigné'} • Tél : ${schoolPhonesText(currentSchool)}`, 600, 170);
-
-    drawRoundRect(380, 186, 440, 30, 8);
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText(`Code Établissement : ${currentSchool.ministryCode || 'Non renseigné'}`, 600, 206);
+    drawSchoolHeaderText(ctx, currentSchool, 600, 92, 228);
 
     // Titre Reçu
     drawRoundRect(45, 305, 1110, 56, 12);
@@ -3149,20 +3126,23 @@ export function BoardingView({
                     </span>
                   </div>
                 )}
-                <p className="text-[10px] sm:text-[11px] italic text-emerald-900 font-semibold leading-tight">
-                  « {currentSchool.motto || 'Discipline • Rigueur • Réussite'} »
-                </p>
+                {currentSchool.motto ? (
+                  <p className="text-[10px] sm:text-[11px] italic text-emerald-900 font-semibold leading-tight">« {currentSchool.motto} »</p>
+                ) : null}
                 {currentSchool.slogan && (
                   <p className="text-[9.5px] sm:text-[10px] font-medium text-amber-700 italic leading-tight">
                     ✦ {currentSchool.slogan}
                   </p>
                 )}
+                {schoolPhonesText(currentSchool) ? (
+                  <p className="text-[9.5px] sm:text-[10px] font-medium text-slate-600 leading-tight">Tél : {schoolPhonesText(currentSchool)}</p>
+                ) : null}
                 <p className="text-[9.5px] sm:text-[10px] font-medium text-slate-600 leading-tight">
-                  {currentSchool.district || `${currentSchool.city} — ${currentSchool.country}`} • Tél : {schoolPhonesText(currentSchool)}
+                  {currentSchool.district || [currentSchool.city, currentSchool.country].filter(Boolean).join(' — ')}
                 </p>
-                <div className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-[9px] font-mono font-bold text-slate-700">
-                  <span>Code Établissement : {currentSchool.ministryCode || 'Non renseigné'}</span>
-                </div>
+                {currentSchool.ministryCode ? (
+                  <p className="text-[9px] font-mono font-bold text-slate-700 leading-tight">Code établissement : {currentSchool.ministryCode}</p>
+                ) : null}
               </div>
 
               {/* Emblème Droit */}

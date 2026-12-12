@@ -7,7 +7,7 @@ import { defaultSubjectsForClass } from '@/components/grades/grades-view';
 import { getCurriculum, saveCurriculum, type Curriculum, type SecondaryGroup, type Subj } from '@/lib/data/curriculum';
 
 /** Liste de matières modifiable (nom + coefficient), partagée par les réglages du primaire et du secondaire. */
-export function SubjectEditor({ list, onChange }: { list: Subj[]; onChange: (l: Subj[]) => void }) {
+export function SubjectEditor({ list, onChange, noCoeff = false }: { list: Subj[]; onChange: (l: Subj[]) => void; noCoeff?: boolean }) {
   return (
     <div className="space-y-1.5">
       {list.map((s, i) => (
@@ -18,15 +18,19 @@ export function SubjectEditor({ list, onChange }: { list: Subj[]; onChange: (l: 
             placeholder="Nom de la matière"
             className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-900"
           />
-          <span className="text-[10px] font-bold text-slate-500">Coef.</span>
-          <input
-            type="number"
-            step="0.5"
-            min="0.5"
-            value={s.coeff}
-            onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, coeff: Number(e.target.value) || 1 } : x)))}
-            className="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-center"
-          />
+          {noCoeff ? null : (
+            <>
+              <span className="text-[10px] font-bold text-slate-500">Coef.</span>
+              <input
+                type="number"
+                step="0.5"
+                min="0.5"
+                value={s.coeff}
+                onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, coeff: Number(e.target.value) || 1 } : x)))}
+                className="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-center"
+              />
+            </>
+          )}
           <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer" aria-label="Supprimer la matière">
             <Trash2 className="w-3.5 h-3.5" />
           </button>

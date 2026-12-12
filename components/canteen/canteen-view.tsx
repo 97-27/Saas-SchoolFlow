@@ -1527,17 +1527,23 @@ export function CanteenView({
                       </span>
                     </div>
                   )}
-                  <p className="text-[9.5px] italic text-emerald-900 font-semibold leading-tight">
-                    « {currentSchool.motto || 'Discipline • Rigueur • Réussite'} »
-                  </p>
+                  {currentSchool.motto ? (
+                    <p className="text-[9.5px] italic text-emerald-900 font-semibold leading-tight">« {currentSchool.motto} »</p>
+                  ) : null}
                   {currentSchool.slogan && (
                     <p className="text-[9px] font-medium text-amber-700 italic leading-tight">
                       ✦ {currentSchool.slogan}
                     </p>
                   )}
-                  <p className="text-[8.5px] text-slate-500 font-mono leading-tight">
-                    Code : {currentSchool.ministryCode || 'Non renseigné'} • Tél : {schoolPhonesText(currentSchool)}
-                  </p>
+                  {schoolPhonesText(currentSchool) ? (
+                    <p className="text-[8.5px] text-slate-600 leading-tight">Tél : {schoolPhonesText(currentSchool)}</p>
+                  ) : null}
+                  {currentSchool.district || currentSchool.city ? (
+                    <p className="text-[8.5px] text-slate-600 leading-tight">{currentSchool.district || currentSchool.city}</p>
+                  ) : null}
+                  {currentSchool.ministryCode ? (
+                    <p className="text-[8.5px] text-slate-600 font-mono leading-tight">Code établissement : {currentSchool.ministryCode}</p>
+                  ) : null}
                 </div>
 
                 <div className="w-14 h-14 shrink-0 flex items-center justify-center">

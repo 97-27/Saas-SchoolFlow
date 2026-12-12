@@ -493,22 +493,23 @@ export function NewStudentModal({
                   >
                     {school.name}{school.shortName ? ` (${school.shortName})` : ''}
                   </h2>
-                  <p className="text-[10px] sm:text-[11px] font-bold text-emerald-800 italic leading-tight">
-                    « {school.motto || 'Discipline • Rigueur • Réussite'} »
-                  </p>
+                  {school.motto ? (
+                    <p className="text-[10px] sm:text-[11px] font-bold text-emerald-800 italic leading-tight">« {school.motto} »</p>
+                  ) : null}
                   {school.slogan && (
                     <p className="text-[9px] sm:text-[10px] font-medium text-amber-700 italic leading-tight">
                       ✦ {school.slogan}
                     </p>
                   )}
+                  {schoolPhonesText(school) ? (
+                    <p className="text-[9px] sm:text-[10px] text-slate-600 font-medium leading-tight">Tél : {schoolPhonesText(school)}</p>
+                  ) : null}
                   <p className="text-[9px] sm:text-[10px] text-slate-600 font-medium leading-tight">
-                    {school.district || `${school.city} — ${school.country}`} • Tél : {schoolPhonesText(school)}
+                    {school.district || [school.city, school.country].filter(Boolean).join(' — ')}
                   </p>
-                  <div className="inline-flex items-center gap-1.5 mt-0.5 px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-[8px] sm:text-[9px] font-mono font-bold text-slate-700">
-                    <span>{school.approvalNumber || 'Arrêté N° 0452/MENA/DES'}</span>
-                    <span>•</span>
-                    <span>Code : {school.ministryCode || 'Non renseigné'}</span>
-                  </div>
+                  {school.ministryCode ? (
+                    <p className="text-[8px] sm:text-[9px] font-mono font-bold text-slate-700 leading-tight">Code établissement : {school.ministryCode}</p>
+                  ) : null}
                 </div>
 
                 {/* Emblème Officiel du Pays (À droite — Agrandissement) */}

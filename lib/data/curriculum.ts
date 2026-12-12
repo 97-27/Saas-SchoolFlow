@@ -94,7 +94,9 @@ export function getCurriculum(slug: string): Curriculum {
 
 /** Matières du bulletin d'une classe du primaire : liste propre à la classe, sinon liste commune. */
 export function primarySubjectsFor(c: Curriculum, cls: string): Subj[] {
-  return c.primaryByClass?.[cls]?.length ? (c.primaryByClass[cls] as Subj[]) : c.primarySubjects;
+  const list = c.primaryByClass?.[cls]?.length ? (c.primaryByClass[cls] as Subj[]) : c.primarySubjects;
+  // Le primaire n'a pas de coefficients : chaque matière compte de la même façon.
+  return list.map((s) => ({ ...s, coeff: 1 }));
 }
 
 export function saveCurriculum(slug: string, c: Curriculum): void {

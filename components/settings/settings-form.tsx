@@ -820,7 +820,7 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                    <span>Code Établissement (Ministère / MENA)</span>
+                    <span>Code établissement</span>
                     <span className="text-[10px] text-slate-400 font-mono">Officiel</span>
                   </label>
                   <input
@@ -832,18 +832,6 @@ export function SettingsForm({ initialSchool }: SettingsFormProps) {
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">
-                    N° d&apos;Agrément / Arrêté d&apos;ouverture
-                  </label>
-                  <input
-                    type="text"
-                    value={school.approvalNumber || ''}
-                    onChange={(e) => handleInputChange('approvalNumber', e.target.value)}
-                    placeholder="Ex: Arrêté N° 0452/MENA/DES du 12/06/2018"
-                    className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
-                  />
-                </div>
               </div>
 
               {/* Configuration Spéciale : Type d'Établissement & Formule de Salutation Reçus WhatsApp */}

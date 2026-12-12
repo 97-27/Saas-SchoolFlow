@@ -96,8 +96,7 @@ export function DashboardView({
     if (!schoolState.stampUrl) items.push('Cachet officiel');
     if (!schoolState.motto) items.push('Devise de l’établissement');
     if (!schoolState.slogan) items.push('Slogan');
-    if (!schoolState.ministryCode) items.push('Code du Ministère');
-    if (!schoolState.approvalNumber) items.push('Numéro d’agrément');
+    if (!schoolState.ministryCode) items.push('Code établissement');
     return items;
   }, [schoolState]);
 

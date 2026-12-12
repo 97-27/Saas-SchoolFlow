@@ -674,12 +674,24 @@ export function CaisseView({
                   <h4 className="text-xs sm:text-sm md:text-base font-extrabold text-slate-950 font-heading uppercase tracking-wide whitespace-nowrap overflow-hidden text-ellipsis block w-full leading-tight" title={currentSchool.name}>
                     {currentSchool.name}
                   </h4>
-                  <p className="text-[10px] font-bold text-emerald-800 italic mt-0.5 whitespace-nowrap overflow-hidden text-ellipsis">
-                    « {currentSchool.motto || 'Discipline • Rigueur • Réussite'} »
+                  {currentSchool.shortName ? (
+                    <p className="text-[10.5px] font-extrabold text-emerald-800 tracking-wider">{currentSchool.shortName}</p>
+                  ) : null}
+                  {currentSchool.motto ? (
+                    <p className="text-[10px] font-bold text-emerald-800 italic whitespace-nowrap overflow-hidden text-ellipsis">« {currentSchool.motto} »</p>
+                  ) : null}
+                  {currentSchool.slogan ? (
+                    <p className="text-[9px] text-slate-600 italic font-medium whitespace-nowrap overflow-hidden text-ellipsis">{currentSchool.slogan}</p>
+                  ) : null}
+                  {schoolPhonesText(currentSchool) ? (
+                    <p className="text-[9px] text-slate-600 font-medium whitespace-nowrap overflow-hidden text-ellipsis">Tél : {schoolPhonesText(currentSchool)}</p>
+                  ) : null}
+                  <p className="text-[9px] text-slate-600 font-medium whitespace-nowrap overflow-hidden text-ellipsis">
+                    {currentSchool.district || [currentSchool.city, currentSchool.country].filter(Boolean).join(' — ')}
                   </p>
-                  <p className="text-[9px] text-slate-600 mt-0.5 font-medium whitespace-nowrap overflow-hidden text-ellipsis">
-                    {currentSchool.district || `${currentSchool.city} — ${currentSchool.country}`} • {schoolPhonesText(currentSchool)}
-                  </p>
+                  {currentSchool.ministryCode ? (
+                    <p className="text-[9px] font-mono font-bold text-slate-800 whitespace-nowrap overflow-hidden text-ellipsis">Code établissement : {currentSchool.ministryCode}</p>
+                  ) : null}
                 </div>
 
                 <div className="shrink-0 text-center w-20 sm:w-24">

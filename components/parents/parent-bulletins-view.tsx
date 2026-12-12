@@ -1111,15 +1111,21 @@ export function ParentBulletinsView({
               <p className="font-extrabold text-emerald-800 text-[10.5px] sm:text-[11.5px] tracking-wide leading-none">
                 {currentSchool.shortName ? `(${currentSchool.shortName})` : ''}
               </p>
-              <p className="font-semibold text-emerald-900 italic text-[8.5px] sm:text-[9.5px] truncate">
-                « {currentSchool.motto || 'Excellence Académique • Rigueur • Éducation de Référence'} »
-              </p>
+              {currentSchool.motto ? (
+                <p className="font-semibold text-emerald-900 italic text-[8.5px] sm:text-[9.5px] truncate">« {currentSchool.motto} »</p>
+              ) : null}
+              {currentSchool.slogan ? (
+                <p className="font-medium text-slate-600 italic text-[8px] sm:text-[9px] truncate">{currentSchool.slogan}</p>
+              ) : null}
+              {schoolPhonesText(currentSchool) ? (
+                <p className="text-slate-700 font-medium leading-tight text-[8px] sm:text-[9px] truncate">Tél : {schoolPhonesText(currentSchool)}</p>
+              ) : null}
               <p className="text-slate-700 font-medium leading-tight text-[8px] sm:text-[9px] truncate">
-                {currentSchool.district || `${currentSchool.city} — ${currentSchool.country}`} • Tél : {schoolPhonesText(currentSchool)}
+                {currentSchool.district || [currentSchool.city, currentSchool.country].filter(Boolean).join(' — ')}
               </p>
-              <div className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-slate-100 border border-slate-300 font-mono font-bold text-slate-900 text-[8px] sm:text-[8.5px]">
-                <span>Code MENA : {currentSchool.ministryCode || 'Non renseigné'}</span>
-              </div>
+              {currentSchool.ministryCode ? (
+                <p className="font-mono font-bold text-slate-900 text-[8px] sm:text-[8.5px] leading-tight">Code établissement : {currentSchool.ministryCode}</p>
+              ) : null}
             </div>
 
             {/* Emblème National */}

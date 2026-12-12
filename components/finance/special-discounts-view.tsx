@@ -2,6 +2,7 @@
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
+import { drawSchoolHeaderText } from '@/lib/utils/canvas-header';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { School, Student, Invoice } from '@/lib/data/types';
 import { findStudentByRef } from '@/lib/data/student-match';
@@ -818,31 +819,7 @@ export function SpecialDiscountsView({
     }
 
     // Textes École
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '900 24px Outfit, sans-serif';
-    ctx.fillText((currentSchool.name || '').toUpperCase(), 600, 95);
-
-    ctx.fillStyle = '#047857';
-    ctx.font = 'bold 18px Outfit, sans-serif';
-    ctx.fillText((currentSchool.shortName || '').toUpperCase(), 600, 124);
-
-    if (currentSchool.slogan || currentSchool.motto) {
-      ctx.fillStyle = '#b45309';
-      ctx.font = 'italic bold 13px Outfit, sans-serif';
-      ctx.fillText(currentSchool.slogan || currentSchool.motto || 'Discipline • Rigueur • Réussite', 600, 148);
-    }
-
-    ctx.fillStyle = '#334155';
-    ctx.font = 'bold 14px Inter, sans-serif';
-    ctx.fillText(`Situation : ${currentSchool.district || 'Non renseigné'} • Tél : ${schoolPhonesText(currentSchool)}`, 600, 170);
-
-    drawRoundRect(380, 186, 440, 30, 8);
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText(`Code Établissement : ${currentSchool.ministryCode || 'Non renseigné'}`, 600, 206);
+    drawSchoolHeaderText(ctx, currentSchool, 600, 92, 228);
 
     // Titre Reçu
     drawRoundRect(45, 305, 1110, 56, 12);
@@ -1131,18 +1108,17 @@ export function SpecialDiscountsView({
               </div>
             )}
 
-            <p className="text-[11px] font-bold text-emerald-800 italic">
-              {currentSchool.receiptHeaderMotto || currentSchool.motto || '« Faisons de nos enfants les élites de demain. »'}
-            </p>
+            {currentSchool.receiptHeaderMotto || currentSchool.motto ? (
+              <p className="text-[11px] font-bold text-emerald-800 italic">« {currentSchool.receiptHeaderMotto || currentSchool.motto} »</p>
+            ) : null}
+            {currentSchool.slogan ? <p className="text-[10px] font-medium text-amber-700 italic">{currentSchool.slogan}</p> : null}
 
-            <p className="text-[10px] text-slate-600 font-medium">
-              Situation : {currentSchool.receiptHeaderAddress || currentSchool.district || currentSchool.city || 'Non renseigné'} • Tél : {schoolPhonesText(currentSchool)}
-            </p>
+            {schoolPhonesText(currentSchool) ? <p className="text-[10px] text-slate-600 font-medium">Tél : {schoolPhonesText(currentSchool)}</p> : null}
+            <p className="text-[10px] text-slate-600 font-medium">{currentSchool.receiptHeaderAddress || currentSchool.district || currentSchool.city || ''}</p>
 
-            {/* Code Établissement / Code MENA */}
-            <div className="inline-block bg-slate-900 text-white text-[10px] font-mono font-bold px-3 py-0.5 rounded-md shadow-2xs">
-              Code Établissement : {currentSchool.menaCode || currentSchool.ministryCode || 'Non renseigné'}
-            </div>
+            {currentSchool.ministryCode ? (
+              <p className="text-[10px] font-mono font-bold text-slate-900">Code établissement : {currentSchool.ministryCode}</p>
+            ) : null}
           </div>
 
           {/* Armoiries / Emblème du Pays (Droite) */}

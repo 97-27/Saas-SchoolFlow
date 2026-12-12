@@ -3,6 +3,7 @@ import { askConfirm } from '@/components/ui/confirm-dialog';
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 
 import { schoolPhonesText } from '@/lib/data/school-phones';
+import { drawSchoolHeaderText } from '@/lib/utils/canvas-header';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { School } from '@/lib/data/types';
 import { defaultSchool } from '@/lib/data/mock-data';
@@ -635,22 +636,11 @@ export function SalariesView({
     }
 
     // Coordonnées de l'école (Centre)
+    drawSchoolHeaderText(ctx, currentSchool, 600, 92, 232);
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#065f46';
-    ctx.font = 'bold 36px sans-serif';
-    ctx.fillText((currentSchool.name || 'ÉTABLISSEMENT SCOLAIRE').toUpperCase(), 600, 95);
-
-    ctx.fillStyle = '#047857';
-    ctx.font = 'italic bold 22px sans-serif';
-    ctx.fillText(`« ${currentSchool.motto || 'Discipline • Rigueur • Réussite'} »`, 600, 135);
-
-    ctx.fillStyle = '#334155';
-    ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(`${currentSchool.receiptHeaderAddress || currentSchool.city || 'Non renseigné'} • Tél : ${schoolPhonesText(currentSchool)}`, 600, 175);
-
-    ctx.font = 'bold 19px monospace';
+    ctx.font = 'bold 16px monospace';
     ctx.fillStyle = '#475569';
-    ctx.fillText(`Code MENA : ${currentSchool.menaCode || '014829K'} • Année Scolaire : ${currentSchool.academicYear || currentAcademicYear()}`, 600, 215);
+    ctx.fillText(`Année scolaire : ${currentSchool.academicYear || currentAcademicYear()}`, 600, 264);
 
     // Titre Reçu
     drawRoundRect(200, 310, 800, 75, 38);
@@ -913,20 +903,22 @@ export function SalariesView({
               </div>
             )}
 
-            <p
-              suppressHydrationWarning
-              className="text-[10px] sm:text-[11px] font-semibold text-emerald-800 italic"
-            >
-              « {currentSchool.receiptHeaderSlogan || currentSchool.slogan || currentSchool.motto || "Faisons de nos enfants les élites de demain."} »
-            </p>
+            {currentSchool.motto ? (
+              <p suppressHydrationWarning className="text-[10px] sm:text-[11px] font-semibold text-emerald-800 italic">« {currentSchool.motto} »</p>
+            ) : null}
+            {currentSchool.slogan ? (
+              <p suppressHydrationWarning className="text-[9.5px] sm:text-[10px] font-medium text-amber-700 italic">{currentSchool.slogan}</p>
+            ) : null}
 
+            {schoolPhonesText(currentSchool) ? (
+              <p suppressHydrationWarning className="text-[9.5px] sm:text-[10px] text-slate-600">Tél : {schoolPhonesText(currentSchool)}</p>
+            ) : null}
             <p suppressHydrationWarning className="text-[9.5px] sm:text-[10px] text-slate-600">
-              Situation : {currentSchool.district || currentSchool.city || 'Non renseigné'} • Tél : {schoolPhonesText(currentSchool)}
+              {currentSchool.district || currentSchool.city || ''}
             </p>
-
-            <div className="inline-block bg-slate-900 text-white text-[9.5px] sm:text-[10px] font-mono font-bold px-3 py-0.5 rounded-md shadow-2xs">
-              Code Établissement : {currentSchool.ministryCode || currentSchool.menaCode || 'Non renseigné'}
-            </div>
+            {currentSchool.ministryCode ? (
+              <p suppressHydrationWarning className="text-[9.5px] sm:text-[10px] font-mono font-bold text-slate-900">Code établissement : {currentSchool.ministryCode}</p>
+            ) : null}
           </div>
 
           {/* Droite : Armoiries / Emblème du Pays */}

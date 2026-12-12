@@ -11,6 +11,7 @@ import { getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassR
 import { defaultSchool, mockSchools } from '@/lib/data/mock-data';
 import { PRIMAIRE_CLASSES, extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
 import { SubjectEditor } from '@/components/grades/subjects-config';
+import { PrintSchoolHeader } from '@/components/print/school-print-header';
 import {
   DEFAULT_PRIMARY_SUBJECTS,
   appreciationFor,
@@ -155,7 +156,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
 
   const canConfig = ['fondateur', 'fondateur_adjoint', 'directeur'].includes(role);
   const scale = cur.primaryScale;
-  const subjects = primarySubjectsFor(cur, cls);
+  const subjects = useMemo(() => primarySubjectsFor(cur, cls), [cur, cls]);
 
   const classStudents = useMemo(() => sortStudentsAlpha(students.filter((s) => s.grade === cls && s.status !== 'transferred')), [students, cls]);
 
@@ -447,14 +448,14 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
               </div>
               {cfgCls === '' ? (
                 <>
-                  <SubjectEditor list={draft.primarySubjects} onChange={(l) => setDraft({ ...draft, primarySubjects: l })} />
+                  <SubjectEditor noCoeff list={draft.primarySubjects} onChange={(l) => setDraft({ ...draft, primarySubjects: l })} />
                   <button type="button" onClick={() => setDraft({ ...draft, primarySubjects: DEFAULT_PRIMARY_SUBJECTS.map((s) => ({ ...s })) })} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer">
                     <RotateCcw className="w-3 h-3" /> Remettre Français, Mathématiques, Éveil au milieu, EPS
                   </button>
                 </>
               ) : draft.primaryByClass?.[cfgCls] ? (
                 <>
-                  <SubjectEditor
+                  <SubjectEditor noCoeff
                     list={draft.primaryByClass[cfgCls]}
                     onChange={(l) => setDraft({ ...draft, primaryByClass: { ...(draft.primaryByClass || {}), [cfgCls]: l } })}
                   />
@@ -549,41 +550,10 @@ export function BulletinSheet(p: BulletinProps) {
   const male = s.gender === 'male';
   const appreciation = appreciationFor(p.avg, scale);
   const distinction = distinctionFor(p.avg, scale);
-  const sumCoef = p.subjects.reduce((a, x) => a + (num(p.marks[x.name]) !== null ? x.coeff : 0), 0);
-  const totalPts = p.subjects.reduce((a, x) => a + (num(p.marks[x.name]) !== null ? (num(p.marks[x.name]) as number) * x.coeff : 0), 0);
   return (
     <div className="p-4 sm:p-5 text-slate-900 bg-white text-[11px] leading-snug" style={{ aspectRatio: undefined }}>
-      <div className="border-b-2 border-slate-800 pb-2">
-        <p className="text-center text-[9px] font-bold uppercase tracking-wide text-slate-600">République de Côte d’Ivoire — Ministère de l’Éducation Nationale</p>
-        <div className="flex items-center justify-between gap-2 mt-1">
-          <div className="h-14 w-14 shrink-0 flex items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {school.logoUrl ? <img src={school.logoUrl} alt="Logo de l’école" className="max-h-full max-w-full object-contain" /> : null}
-          </div>
-          <div className="flex-1 min-w-0 text-center leading-tight">
-            <p className="text-[13px] font-black uppercase break-words">
-              {school.name}
-              {school.shortName ? ` (${school.shortName})` : ''}
-            </p>
-            {school.motto ? <p className="text-[10px] italic font-semibold text-emerald-900">« {school.motto} »</p> : null}
-            {school.slogan ? <p className="text-[9.5px] italic text-amber-700">✦ {school.slogan}</p> : null}
-            <p className="text-[9.5px] text-slate-700">
-              {[school.district, school.city, school.country].filter(Boolean).join(' — ')}
-              {schoolPhonesText(school) ? ` • Tél : ${schoolPhonesText(school)}` : ''}
-            </p>
-            {school.ministryCode ? <p className="text-[9.5px] font-bold font-mono text-slate-900">Code d’agrément : {school.ministryCode}</p> : null}
-          </div>
-          <div className="h-14 w-14 shrink-0 flex items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={school.countryEmblemUrl || 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9d/Coat_of_arms_of_Ivory_Coast.svg/300px-Coat_of_arms_of_Ivory_Coast.svg.png'}
-              alt="Emblème national"
-              className="max-h-full max-w-full object-contain"
-            />
-          </div>
-        </div>
-      </div>
-      <div className="text-center py-2">
+      <PrintSchoolHeader school={school} showEmblem />
+      <div className="text-center py-1.5">
         <p className="text-sm font-black uppercase tracking-wide">Bulletin de notes — {p.term}</p>
         <p className="text-[10px] text-slate-600">Année scolaire {school.academicYear}</p>
       </div>
@@ -598,12 +568,10 @@ export function BulletinSheet(p: BulletinProps) {
       <table className="w-full mt-2 border-collapse">
         <thead>
           <tr className="bg-slate-100">
-            <th className="border border-slate-400 px-2 py-1 text-left">Matières</th>
-            <th className="border border-slate-400 px-1 py-1 w-10">Coef.</th>
-            <th className="border border-slate-400 px-1 py-1 w-16">Note /{scale}</th>
-            <th className="border border-slate-400 px-1 py-1 w-16">Note × coef.</th>
-            <th className="border border-slate-400 px-1 py-1 w-16">Moy. classe</th>
-            <th className="border border-slate-400 px-2 py-1 w-24">Appréciation</th>
+            <th className="border border-slate-400 px-2 py-0.5 text-left">Matières</th>
+            <th className="border border-slate-400 px-1 py-0.5 w-20">Note /{scale}</th>
+            <th className="border border-slate-400 px-1 py-0.5 w-24">Moy. classe</th>
+            <th className="border border-slate-400 px-2 py-0.5 w-32">Appréciation</th>
           </tr>
         </thead>
         <tbody>
@@ -611,22 +579,13 @@ export function BulletinSheet(p: BulletinProps) {
             const n = num(p.marks[x.name]);
             return (
               <tr key={x.name}>
-                <td className="border border-slate-300 px-2 py-1 font-semibold">{x.name}</td>
-                <td className="border border-slate-300 px-1 py-1 text-center">{x.coeff}</td>
-                <td className="border border-slate-300 px-1 py-1 text-center font-bold">{fmt(n)}</td>
-                <td className="border border-slate-300 px-1 py-1 text-center">{n === null ? '—' : fmt(n * x.coeff)}</td>
-                <td className="border border-slate-300 px-1 py-1 text-center text-slate-600">{fmt(p.subjectAvg[x.name] ?? null)}</td>
-                <td className="border border-slate-300 px-2 py-1 text-center">{n === null ? '' : appreciationFor(n, scale)}</td>
+                <td className="border border-slate-300 px-2 py-0.5 font-semibold">{x.name}</td>
+                <td className="border border-slate-300 px-1 py-0.5 text-center font-bold">{fmt(n)}</td>
+                <td className="border border-slate-300 px-1 py-0.5 text-center text-slate-600">{fmt(p.subjectAvg[x.name] ?? null)}</td>
+                <td className="border border-slate-300 px-2 py-0.5 text-center">{n === null ? '' : appreciationFor(n, scale)}</td>
               </tr>
             );
           })}
-          <tr className="bg-slate-50 font-bold">
-            <td className="border border-slate-400 px-2 py-1">TOTAL</td>
-            <td className="border border-slate-400 px-1 py-1 text-center">{sumCoef}</td>
-            <td className="border border-slate-400 px-1 py-1" />
-            <td className="border border-slate-400 px-1 py-1 text-center">{fmt(totalPts)}</td>
-            <td className="border border-slate-400 px-1 py-1" colSpan={2} />
-          </tr>
         </tbody>
       </table>
 
