@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
       const cur = await kvGet(schoolId, `schoolflow_curriculum_v1_${keySlug}`);
       if (cur?.value) {
         const p = JSON.parse(cur.value);
-        const names = [...(p?.primarySubjects || []), ...Object.values(p?.secondary || {}).flat(), ...(p?.teacherSubjects || []).map((n: any) => ({ name: n }))].map((x: any) => String(x?.name || '').trim());
+        const names = [...(p?.primarySubjects || []), ...(Object.values(p?.primaryByClass || {}).flat() as any[]), ...Object.values(p?.secondary || {}).flat(), ...(p?.teacherSubjects || []).map((n: any) => ({ name: n }))].map((x: any) => String(x?.name || '').trim());
         teaching.subjects = Array.from(new Set(names.filter(Boolean))).slice(0, 80);
         if (Array.isArray(p?.teacherCatalog)) teaching.catalog = p.teacherCatalog.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 80);
       }

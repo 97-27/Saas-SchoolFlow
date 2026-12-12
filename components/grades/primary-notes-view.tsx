@@ -19,6 +19,7 @@ import {
   getCurriculum,
   num,
   primaryAverage,
+  primarySubjectsFor,
   rankLabel,
   saveCurriculum,
   type Curriculum,
@@ -80,7 +81,7 @@ export function primaryBulletinFor(slug: string, child: Student, allStudents: St
   if (!ignorePublish && notes[`pub|${term}|${child.grade}`]?.v !== '1') return null;
   const cur = getCurriculum(slug);
   const classStudents = sortStudentsAlpha(allStudents.filter((s) => s.grade === child.grade && s.status !== 'transferred'));
-  const r = computePrimary(classStudents, notes, term, cur.primarySubjects);
+  const r = computePrimary(classStudents, notes, term, primarySubjectsFor(cur, child.grade));
   const row = r.rows.find((x) => x.s.id === child.id);
   if (!row) return null;
   return {
@@ -89,7 +90,7 @@ export function primaryBulletinFor(slug: string, child: Student, allStudents: St
     cls: child.grade,
     term,
     scale: cur.primaryScale,
-    subjects: cur.primarySubjects,
+    subjects: primarySubjectsFor(cur, child.grade),
     marks: row.marks,
     avg: row.avg,
     rank: r.rankOf.get(child.id),
@@ -154,7 +155,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
 
   const canConfig = ['fondateur', 'fondateur_adjoint', 'directeur'].includes(role);
   const scale = cur.primaryScale;
-  const subjects = cur.primarySubjects;
+  const subjects = primarySubjectsFor(cur, cls);
 
   const classStudents = useMemo(() => sortStudentsAlpha(students.filter((s) => s.grade === cls && s.status !== 'transferred')), [students, cls]);
 
@@ -233,6 +234,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   // ── Configuration ──
   const [draft, setDraftRaw] = useState<Curriculum | null>(null);
   const draftDirty = React.useRef(false);
+  const [cfgCls, setCfgCls] = useState('');
   // Toute saisie de l'utilisateur marque le brouillon « modifié » : les rafraîchissements automatiques
   // des données ne doivent jamais l'écraser (c'est ce qui faisait disparaître les matières ajoutées).
   const setDraft = (d: Curriculum | null) => {
@@ -429,10 +431,57 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                   </button>
                 ))}
               </div>
-              <SubjectEditor list={draft.primarySubjects} onChange={(l) => setDraft({ ...draft, primarySubjects: l })} />
-              <button type="button" onClick={() => setDraft({ ...draft, primarySubjects: DEFAULT_PRIMARY_SUBJECTS.map((s) => ({ ...s })) })} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer">
-                <RotateCcw className="w-3 h-3" /> Remettre Français, Mathématiques, Éveil au milieu, EPS
-              </button>
+              <div className="space-y-1">
+                <span className="font-bold text-slate-600">Matières de :</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[{ id: '', label: 'Toutes les classes (liste commune)' }, ...primaryClasses.map((c) => ({ id: c, label: c }))].map((o) => {
+                    const custom = o.id !== '' && !!draft.primaryByClass?.[o.id]?.length;
+                    return (
+                      <button key={o.id || 'all'} type="button" onClick={() => setCfgCls(o.id)} className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${cfgCls === o.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}`}>
+                        {o.label}{custom ? ' ●' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-500">● = classe avec ses propres matières. Les autres classes suivent la liste commune.</p>
+              </div>
+              {cfgCls === '' ? (
+                <>
+                  <SubjectEditor list={draft.primarySubjects} onChange={(l) => setDraft({ ...draft, primarySubjects: l })} />
+                  <button type="button" onClick={() => setDraft({ ...draft, primarySubjects: DEFAULT_PRIMARY_SUBJECTS.map((s) => ({ ...s })) })} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer">
+                    <RotateCcw className="w-3 h-3" /> Remettre Français, Mathématiques, Éveil au milieu, EPS
+                  </button>
+                </>
+              ) : draft.primaryByClass?.[cfgCls] ? (
+                <>
+                  <SubjectEditor
+                    list={draft.primaryByClass[cfgCls]}
+                    onChange={(l) => setDraft({ ...draft, primaryByClass: { ...(draft.primaryByClass || {}), [cfgCls]: l } })}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = { ...(draft.primaryByClass || {}) };
+                      delete next[cfgCls];
+                      setDraft({ ...draft, primaryByClass: next });
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-rose-700 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" /> {cfgCls} suit de nouveau la liste commune
+                  </button>
+                </>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-slate-600">{cfgCls} utilise la liste commune : {draft.primarySubjects.map((s) => s.name).join(', ')}.</p>
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, primaryByClass: { ...(draft.primaryByClass || {}), [cfgCls]: draft.primarySubjects.map((s) => ({ ...s })) } })}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    Personnaliser les matières de {cfgCls}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-2">

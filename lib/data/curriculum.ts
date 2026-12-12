@@ -13,6 +13,8 @@ export type SecondaryGroup = 'g65' | 'g43' | 'lycee';
 export type Curriculum = {
   primaryScale: 10 | 20;
   primarySubjects: Subj[];
+  /** Matières propres à une classe du primaire (CP1, CE2…) ; sans entrée, la liste commune ci-dessus s'applique. */
+  primaryByClass?: Record<string, Subj[]>;
   secondary: Partial<Record<SecondaryGroup, Subj[]>>;
   /** Matières créées dans Administration & Codes (choisissables pour les enseignants). */
   teacherSubjects: string[];
@@ -70,9 +72,17 @@ export function getCurriculum(slug: string): Curriculum {
       const l = cleanSubjects(p?.secondary?.[g]);
       if (l.length) sec[g] = l;
     });
+    const byClass: Record<string, Subj[]> = {};
+    if (p?.primaryByClass && typeof p.primaryByClass === 'object') {
+      for (const [cls, list] of Object.entries(p.primaryByClass)) {
+        const l = cleanSubjects(list);
+        if (l.length) byClass[cls] = l;
+      }
+    }
     return {
       primaryScale: Number(p?.primaryScale) === 10 ? 10 : 20,
       primarySubjects: prim.length ? prim : DEFAULT_PRIMARY_SUBJECTS,
+      primaryByClass: byClass,
       secondary: sec,
       teacherCatalog: Array.isArray(p?.teacherCatalog) ? p.teacherCatalog.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 80) : null,
       teacherSubjects: Array.isArray(p?.teacherSubjects) ? p.teacherSubjects.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 80) : [],
@@ -80,6 +90,11 @@ export function getCurriculum(slug: string): Curriculum {
   } catch {
     return DEFAULT_CURRICULUM;
   }
+}
+
+/** Matières du bulletin d'une classe du primaire : liste propre à la classe, sinon liste commune. */
+export function primarySubjectsFor(c: Curriculum, cls: string): Subj[] {
+  return c.primaryByClass?.[cls]?.length ? (c.primaryByClass[cls] as Subj[]) : c.primarySubjects;
 }
 
 export function saveCurriculum(slug: string, c: Curriculum): void {
@@ -98,7 +113,7 @@ export function applyCurriculumToTeaching(c: Curriculum): void {
     return;
   }
   setTeacherSubjects([...DEFAULT_TEACHER_SUBJECTS]);
-  const names = [...c.primarySubjects, ...Object.values(c.secondary).flat()].map((s) => s.name).concat(c.teacherSubjects || []);
+  const names = [...c.primarySubjects, ...Object.values(c.primaryByClass || {}).flat(), ...Object.values(c.secondary).flat()].map((s) => s.name).concat(c.teacherSubjects || []);
   const have = new Set(TEACHER_SUBJECTS.map((s) => s.toLowerCase()));
   const lastIdx = TEACHER_SUBJECTS.findIndex((s) => /^toutes les mati/i.test(s));
   for (const n of names) {
