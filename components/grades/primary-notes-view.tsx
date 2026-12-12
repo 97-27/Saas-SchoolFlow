@@ -231,12 +231,23 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const printNow = () => window.setTimeout(() => window.print(), 80);
 
   // ── Configuration ──
-  const [draft, setDraft] = useState<Curriculum | null>(null);
+  const [draft, setDraftRaw] = useState<Curriculum | null>(null);
+  const draftDirty = React.useRef(false);
+  // Toute saisie de l'utilisateur marque le brouillon « modifié » : les rafraîchissements automatiques
+  // des données ne doivent jamais l'écraser (c'est ce qui faisait disparaître les matières ajoutées).
+  const setDraft = (d: Curriculum | null) => {
+    draftDirty.current = true;
+    setDraftRaw(d);
+  };
   useEffect(() => {
-    if (tab === 'config') setDraft(JSON.parse(JSON.stringify(cur)));
+    draftDirty.current = false;
+  }, [tab]);
+  useEffect(() => {
+    if (tab === 'config' && !draftDirty.current) setDraftRaw(JSON.parse(JSON.stringify(cur)));
   }, [tab, cur]);
   const saveDraft = () => {
     if (!draft) return;
+    draftDirty.current = false;
     saveCurriculum(schoolSlug, draft);
     setCur(getCurriculum(schoolSlug));
     window.dispatchEvent(new Event(DATA_UPDATED_EVENT));

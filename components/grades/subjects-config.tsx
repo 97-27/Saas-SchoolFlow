@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Settings2, Trash2 } from 'lucide-react';
 import { DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { defaultSubjectsForClass } from '@/components/grades/grades-view';
@@ -48,11 +48,21 @@ const GROUPS: { id: SecondaryGroup; label: string; sample: string }[] = [
 /** Matières et coefficients du secondaire (Direction) : panneau repliable de la page Bulletins Secondaires. */
 export function SecondarySubjectsPanel({ schoolSlug }: { schoolSlug: string }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<Curriculum | null>(null);
+  const [draft, setDraftRaw] = useState<Curriculum | null>(null);
   const [msg, setMsg] = useState('');
+  const dirty = useRef(false);
+  // Une saisie non enregistrée n'est jamais écrasée par un rafraîchissement automatique des données.
+  const setDraft = (d: Curriculum | null) => {
+    dirty.current = true;
+    setDraftRaw(d);
+  };
 
   useEffect(() => {
-    const load = () => setDraft(JSON.parse(JSON.stringify(getCurriculum(schoolSlug))));
+    const load = () => {
+      if (dirty.current) return;
+      setDraftRaw(JSON.parse(JSON.stringify(getCurriculum(schoolSlug))));
+    };
+    dirty.current = false;
     load();
     window.addEventListener(DATA_UPDATED_EVENT, load);
     return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
@@ -60,6 +70,7 @@ export function SecondarySubjectsPanel({ schoolSlug }: { schoolSlug: string }) {
 
   if (!draft) return null;
   const save = () => {
+    dirty.current = false;
     // On enregistre sur la version la plus récente (le primaire a pu changer entre-temps).
     const latest = getCurriculum(schoolSlug);
     saveCurriculum(schoolSlug, { ...latest, secondary: draft.secondary });
