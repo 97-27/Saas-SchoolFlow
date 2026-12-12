@@ -109,7 +109,7 @@ export function StudentCardsView({ initialStudents, school, schoolSlug }: { init
           {(
             [
               ['cartes', 'Cartes', CreditCard],
-              ['enseignants', 'Badges enseignants', Users],
+              ['enseignants', 'Badges du personnel', Users],
               ['photos', 'Photos', Camera],
               ['scan', 'Scanner (arrivées & sorties)', ScanLine],
             ] as const
@@ -489,12 +489,34 @@ function readTeacherPhotos(slug: string): Record<string, string> {
   }
 }
 
-function teacherInfos(slug: string): TeacherBadgeInfo[] {
+/** Badges du personnel : par défaut tout compte de l'école en a un, sauf le Fondateur et le DGA ; la Direction ajoute ou retire des comptes. */
+const staffBadgesKey = (slug: string) => `schoolflow_staff_badges_v1_${slug}`;
+function readBadgeOverrides(slug: string): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(staffBadgesKey(slug)) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+const NO_BADGE_BY_DEFAULT = ['fondateur', 'fondateur_adjoint'];
+const NOT_STAFF = ['parent', 'eleve'];
+function isBadgeIncluded(roleId: string, id: string, overrides: Record<string, boolean>): boolean {
+  if (id in overrides) return !!overrides[id];
+  return !NO_BADGE_BY_DEFAULT.includes(roleId);
+}
+
+type StaffBadgeInfo = TeacherBadgeInfo & { included: boolean };
+
+function teacherInfos(slug: string): StaffBadgeInfo[] {
   try {
     const photos = readTeacherPhotos(slug);
+    const overrides = readBadgeOverrides(slug);
     return getLiveStaffUsers(slug)
-      .filter((u) => u.roleId === 'enseignant')
+      .filter((u) => !NOT_STAFF.includes(u.roleId))
       .map((u) => ({
+        roleId: u.roleId,
+        roleLabel: u.role,
+        included: isBadgeIncluded(u.roleId, u.id, overrides),
         id: u.id,
         fullName: u.fullName,
         subject: u.subjectOrGrade,
@@ -511,7 +533,7 @@ function teacherInfos(slug: string): TeacherBadgeInfo[] {
 }
 
 function TeachersTab({ school, slug }: { school: School; slug: string }) {
-  const [teachers, setTeachers] = useState<TeacherBadgeInfo[]>([]);
+  const [teachers, setTeachers] = useState<StaffBadgeInfo[]>([]);
   const [qrs, setQrs] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<string[]>([]);
   const [printing, setPrinting] = useState(false);
@@ -524,8 +546,18 @@ function TeachersTab({ school, slug }: { school: School; slug: string }) {
   }, [slug]);
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return teachers.filter((t) => !q || t.fullName.toLowerCase().includes(q) || (t.subject || '').toLowerCase().includes(q));
+    return teachers.filter((t) => t.included && (!q || t.fullName.toLowerCase().includes(q) || (t.subject || '').toLowerCase().includes(q) || (t.roleLabel || '').toLowerCase().includes(q)));
   }, [teachers, query]);
+  const excluded = useMemo(() => teachers.filter((t) => !t.included), [teachers]);
+  // Ajouter / retirer un compte de la liste des badges (la valeur par défaut dépend du poste).
+  const setIncluded = (t: StaffBadgeInfo, value: boolean) => {
+    const map = { ...readBadgeOverrides(slug), [t.id]: value };
+    try {
+      localStorage.setItem(staffBadgesKey(slug), JSON.stringify(map));
+    } catch {}
+    setTeachers(teacherInfos(slug));
+    setPicked((p) => p.filter((x) => x !== t.id));
+  };
   const pickedSet = useMemo(() => new Set(picked), [picked]);
   const toPrint = picked.length ? teachers.filter((t) => pickedSet.has(t.id)) : list;
 
@@ -559,7 +591,7 @@ function TeachersTab({ school, slug }: { school: School; slug: string }) {
     w.document.write('<p style="font-family:Arial;padding:20px">Préparation des badges…</p>');
     try {
       const all = await ensureQrs(toPrint);
-      const html = printDocumentHtml(teacherPagesHtml(toPrint, school, all).join(''), `Badges enseignants — ${school.shortName || school.name}`);
+      const html = printDocumentHtml(teacherPagesHtml(toPrint, school, all).join(''), `Badges du personnel — ${school.shortName || school.name}`);
       w.document.open();
       w.document.write(html.replace('<head>', `<head><base href="${location.origin}/">`));
       w.document.close();
@@ -620,7 +652,7 @@ function TeachersTab({ school, slug }: { school: School; slug: string }) {
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-indigo-700 to-indigo-500 hover:from-indigo-800 hover:to-indigo-600 shadow-sm disabled:opacity-50 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            {printing ? 'Préparation…' : picked.length ? `Imprimer les ${picked.length} badge(s) coché(s)` : `Imprimer ${list.length} badge(s) enseignant(s)`}
+            {printing ? 'Préparation…' : picked.length ? `Imprimer les ${picked.length} badge(s) coché(s)` : `Imprimer ${list.length} badge(s)`}
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
@@ -630,7 +662,7 @@ function TeachersTab({ school, slug }: { school: School; slug: string }) {
           <span className="text-slate-500 font-medium">Badge indigo : en-tête de l’école, photo, matière, classes, domicile ; au verso, QR centré et numéros de l’école. Scanné, il affiche « Enseignant arrivé ».</span>
         </div>
         {photoMsg && <p className="text-xs font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2">{photoMsg}</p>}
-        {teachers.length === 0 && <p className="text-xs text-slate-500 py-6 text-center">Aucun enseignant enregistré : ajoutez-les dans la page Personnel (poste « Enseignant »).</p>}
+        {teachers.length === 0 && <p className="text-xs text-slate-500 py-6 text-center">Aucun compte du personnel : créez-les dans Administration &amp; Codes.</p>}
         {list.length > 0 && (
           <div className="overflow-x-auto bg-slate-100 rounded-2xl p-3">
             <style>{CARD_CSS + TEACHER_CSS}</style>
@@ -655,7 +687,22 @@ function TeachersTab({ school, slug }: { school: School; slug: string }) {
                     />
                   </label>
                   <div className="flex-1 min-w-0" dangerouslySetInnerHTML={{ __html: teacherRowHtml(t, school, qrs[t.id] || '') }} />
+                  <button type="button" onClick={() => setIncluded(t, false)} title="Retirer ce compte de la liste des badges" className="shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 cursor-pointer">
+                    Retirer
+                  </button>
                 </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {excluded.length > 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+            <p className="text-[11px] font-extrabold text-slate-700">Comptes sans badge ({excluded.length}) : le Fondateur et le DGA n’en ont pas par défaut, vous pouvez leur en ajouter un.</p>
+            <div className="flex flex-wrap gap-1.5">
+              {excluded.map((t) => (
+                <button key={t.id} type="button" onClick={() => setIncluded(t, true)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-indigo-800 bg-white border border-indigo-200 hover:bg-indigo-50 cursor-pointer">
+                  + {t.fullName} <span className="text-slate-500 font-medium">({t.roleLabel || t.roleId})</span>
+                </button>
               ))}
             </div>
           </div>

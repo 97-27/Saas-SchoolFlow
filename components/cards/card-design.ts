@@ -198,7 +198,19 @@ export function parseTeacherQr(text: string): { slug: string; staffId: string } 
   return { slug: parts[1], staffId: parts[2] };
 }
 
-export type TeacherBadgeInfo = { id: string; fullName: string; subject?: string; classes?: string; address?: string; phone?: string; avatar?: string; matricule?: string };
+export type TeacherBadgeInfo = {
+  id: string;
+  fullName: string;
+  subject?: string;
+  classes?: string;
+  address?: string;
+  phone?: string;
+  avatar?: string;
+  matricule?: string;
+  /** Poste du compte (Directeur, Secrétaire…) : les badges des non-enseignants affichent « Poste » à la place de matière et classes. */
+  roleId?: string;
+  roleLabel?: string;
+};
 
 export const TEACHER_CSS = `
 .sfc.t{border-color:#312e81}
@@ -250,8 +262,12 @@ export function teacherRectoHtml(t: TeacherBadgeInfo, school: School): string {
     <div class="sfc-info">
       <div class="sfc-title">CARTE PROFESSIONNELLE${year ? ` : ${esc(year)}` : ''}</div>
       <div class="sfc-line"><i>Nom :</i> <b>${esc((t.fullName || '').toUpperCase())}</b></div>
-      <div class="sfc-line"><i>Matière :</i> <b>${esc(t.subject || dots)}</b></div>
-      <div class="sfc-line"><i>Classes :</i> <b>${esc(t.classes || dots)}</b></div>
+      ${
+        t.roleId && t.roleId !== 'enseignant'
+          ? `<div class="sfc-line"><i>Poste :</i> <b>${esc(t.roleLabel || dots)}</b></div>`
+          : `<div class="sfc-line"><i>Matière :</i> <b>${esc(t.subject || dots)}</b></div>
+      <div class="sfc-line"><i>Classes :</i> <b>${esc(t.classes || dots)}</b></div>`
+      }
       <div class="sfc-line"><i>Domicile :</i> <b>${esc(t.address || dots)}</b></div>
       <div class="sfc-line"><i>Contact :</i> <b>${esc(t.phone || dots)}</b></div>
     </div>
@@ -265,7 +281,7 @@ export function teacherVersoHtml(t: TeacherBadgeInfo, school: School, qrDataUrl:
   const all = schoolContacts(school);
   // Seulement 2 numéros : le secrétariat (n° principal) et le Fondateur (2e numéro).
   const phones = [all[0] ? `<div><i>Secrétariat :</i> ${esc(all[0])}</div>` : '', all[1] ? `<div><i>Fondateur :</i> ${esc(all[1])}</div>` : ''].join('');
-  const title = `${(school.shortName || school.name).toUpperCase()} • PERSONNEL ENSEIGNANT`;
+  const title = `${(school.shortName || school.name).toUpperCase()} • ${t.roleId && t.roleId !== 'enseignant' ? 'PERSONNEL' : 'PERSONNEL ENSEIGNANT'}`;
   return `<div class="sfc t">
   <div class="sfc-vhead" style="font-size:${Math.max(1.6, Math.min(2.5, 78 / (Math.max(title.length, 1) * 0.66))).toFixed(2)}mm">${esc(title)}</div>
   <div class="sfc-conf">${esc(confessionLabel(school))}</div>

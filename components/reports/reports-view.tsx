@@ -302,15 +302,19 @@ export function ReportsView({
             <img src={schoolState.countryEmblemUrl} alt="" className="h-14 w-14 object-contain shrink-0" />
           )}
           <div className="flex-1 min-w-0 text-center space-y-1">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block leading-snug">
-              RÉPUBLIQUE DE CÔTE D&apos;IVOIRE • MINISTÈRE DE L&apos;ÉDUCATION NATIONALE
-            </span>
             <h1 className="text-base font-black font-heading uppercase text-slate-950 leading-tight break-words">
               {schoolState.name}
             </h1>
-            <p className="text-[10px] text-slate-600 font-medium leading-snug break-words">
-              {schoolState.shortName || 'Établissement'} • {schoolState.city || 'Non renseigné'} — Contact : {schoolPhonesText(schoolState)}
-            </p>
+            {schoolState.shortName && schoolState.shortName !== schoolState.name ? (
+              <p className="text-[11px] font-extrabold text-emerald-800 tracking-wider leading-snug">{schoolState.shortName}</p>
+            ) : null}
+            {schoolState.motto ? <p className="text-[10px] italic font-semibold text-amber-700 leading-snug">« {schoolState.motto} »</p> : null}
+            {schoolState.slogan ? <p className="text-[10px] italic text-slate-600 leading-snug">{schoolState.slogan}</p> : null}
+            {schoolPhonesText(schoolState) ? <p className="text-[10px] text-slate-700 font-medium leading-snug">Tél : {schoolPhonesText(schoolState)}</p> : null}
+            {[schoolState.district, schoolState.city].filter(Boolean).length ? (
+              <p className="text-[10px] text-slate-700 font-medium leading-snug">{[schoolState.district, schoolState.city].filter(Boolean).join(' — ')}</p>
+            ) : null}
+            {schoolState.ministryCode ? <p className="text-[10px] font-mono font-bold text-slate-900 leading-snug">Code établissement : {schoolState.ministryCode}</p> : null}
           </div>
           {schoolState.logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
@@ -490,7 +494,7 @@ export function ReportsView({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Bilan d&apos;activité, taux de recouvrement FCFA, répartition par cycles et versements — {schoolState.name}
+            Bilan d&apos;activité, taux de recouvrement FCFA, répartition par cycles et versements
           </p>
         </div>
 

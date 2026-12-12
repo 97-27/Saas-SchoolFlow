@@ -2607,7 +2607,7 @@ export function InscriptionsView({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Enregistrement en direct au registre de l&apos;établissement et génération du reçu officiel — {schoolState.name}
+            Enregistrement en direct au registre de l&apos;établissement et génération du reçu officiel
           </p>
         </div>
 

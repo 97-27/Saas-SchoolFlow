@@ -12,6 +12,7 @@ import { defaultSchool, mockSchools } from '@/lib/data/mock-data';
 import { PRIMAIRE_CLASSES, extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
 import { SubjectEditor } from '@/components/grades/subjects-config';
 import { PrintSchoolHeader } from '@/components/print/school-print-header';
+import { RESTRICTED_TERM_ROLES, TermLockNotice, TermUnlockRequests, isTermClosed, useTermUnlock } from '@/components/grades/term-lock';
 import {
   DEFAULT_PRIMARY_SUBJECTS,
   appreciationFor,
@@ -172,7 +173,10 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     } catch {}
   };
 
+  // Trimestre terminé : l'enseignant a besoin de l'autorisation de la Direction pour modifier.
+  const termUnlock = useTermUnlock(RESTRICTED_TERM_ROLES.includes(role), term, isTermClosed(school.termEnds, term));
   const setMark = (studentId: string, field: string, value: string) => {
+    if (termUnlock.locked) return;
     const k = `${term}|${studentId}`;
     let v = value;
     if (field !== '_app') {
@@ -336,6 +340,8 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
         )}
 
         {toast && <p className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">{toast}</p>}
+        {tab !== 'config' && <TermLockNotice term={term} unlock={termUnlock} />}
+        <TermUnlockRequests enabled={canConfig} />
 
         {/* ─── SAISIE ─── */}
         {tab === 'saisie' && (
@@ -350,7 +356,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                     {subjects.map((s) => (
                       <th key={s.name} className="px-2 py-2 font-bold text-center">
                         {s.name}
-                        <span className="block text-[10px] font-semibold text-slate-400">/{scale} · coef {s.coeff}</span>
+                        <span className="block text-[10px] font-semibold text-slate-400">/{scale}</span>
                       </th>
                     ))}
                     <th className="px-2 py-2 font-bold text-center">Moyenne</th>
@@ -368,6 +374,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                             <input
                               value={r.marks[s.name] ?? ''}
                               inputMode="decimal"
+                              disabled={termUnlock.locked}
                               onChange={(e) => setMark(r.s.id, s.name, e.target.value)}
                               className="w-14 px-1.5 py-1.5 rounded-lg border border-slate-300 text-center font-bold text-slate-900 focus:border-emerald-600"
                             />

@@ -7,6 +7,7 @@ import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import { Student, School } from '@/lib/data/types';
 import { canNotifyParents } from '@/lib/auth/roles';
 import { useActiveTerm, TermChangeNotice } from '@/components/grades/use-active-term';
+import { RESTRICTED_TERM_ROLES, TermLockNotice, TermUnlockRequests, isTermClosed, useTermUnlock } from '@/components/grades/term-lock';
 import {
   getLiveStudents,
   getLiveSchool,
@@ -516,7 +517,16 @@ export function GradesView({
     return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
   }, [schoolSlug, selectedClass, selectedSubject, selectedTerm]);
   const submittedLocked = !!submission && !canEditGradesConfig;
-  const inputsLocked = !entryOpen || submittedLocked;
+  // Trimestre terminé (date de fin dépassée) : l'enseignant demande l'autorisation de la Direction.
+  const [sessionRole, setSessionRole] = useState('');
+  useEffect(() => {
+    try {
+      setSessionRole(String(JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}').roleId || ''));
+    } catch {}
+  }, []);
+  const termClosedNow = isTermClosed(currentSchool.termEnds, selectedTerm, new Date(nowTick));
+  const termUnlock = useTermUnlock(RESTRICTED_TERM_ROLES.includes(sessionRole), selectedTerm, termClosedNow);
+  const inputsLocked = !entryOpen || submittedLocked || termUnlock.locked;
   const actorName = () => {
     try {
       const s = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null');
@@ -1234,6 +1244,9 @@ export function GradesView({
           )}
         </div>
       )}
+
+      {activeTab !== 'pedagogie' && <TermLockNotice term={selectedTerm} unlock={termUnlock} />}
+      {activeTab !== 'pedagogie' && <TermUnlockRequests enabled={['fondateur', 'fondateur_adjoint', 'directeur'].includes(sessionRole)} />}
 
       {/* Alerte si le portail est fermé */}
       {!entryOpen && activeTab !== 'pedagogie' && (
