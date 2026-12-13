@@ -30,6 +30,7 @@ export function ParentContact({
   subject,
   showNumber = true,
   size = 'sm',
+  whatsappOnly = false,
 }: {
   phone?: string;
   whatsapp?: string;
@@ -39,11 +40,31 @@ export function ParentContact({
   subject?: string;
   showNumber?: boolean;
   size?: 'xs' | 'sm';
+  /** Bulletins : seul WhatsApp est proposé (ni appel, ni SMS, ni Gmail). */
+  whatsappOnly?: boolean;
 }) {
   const call = intl(phone || whatsapp);
   const wa = intl(whatsapp || phone);
   const mail = validEmail(email) ? String(email).trim() : '';
   if (!call && !mail) return <span className="text-[11px] font-semibold text-rose-600">Aucun contact</span>;
+  if (whatsappOnly) {
+    if (!wa) return <span className="text-[11px] font-semibold text-rose-600">Aucun numéro WhatsApp</span>;
+    const t = message ? `?text=${encodeURIComponent(message)}` : '';
+    return (
+      <div className="flex flex-col items-start gap-1" data-no-sms onClick={(e) => e.stopPropagation()}>
+        {showNumber && <span className="font-mono text-[11px] font-semibold text-slate-700">{whatsapp || phone}</span>}
+        <a
+          href={`https://wa.me/${wa}${t}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`WhatsApp${name ? ` ${name}` : ''}`}
+          className={`inline-flex items-center justify-center gap-1 rounded-lg font-bold text-white cursor-pointer whitespace-nowrap bg-[#25D366] hover:bg-[#1ebe5b] ${size === 'xs' ? 'w-[4.7rem] px-1 py-1 text-[10px]' : 'w-[5.6rem] px-1.5 py-1.5 text-[11px]'}`}
+        >
+          <MessageCircle className="w-3 h-3" /> WhatsApp
+        </a>
+      </div>
+    );
+  }
   // Largeur identique pour les 4 boutons (Appeler, WhatsApp, SMS, Gmail) : alignés d'une ligne à l'autre.
   const pad = size === 'xs' ? 'justify-center w-[4.7rem] px-1 py-1 text-[10px]' : 'justify-center w-[5.6rem] px-1.5 py-1.5 text-[11px]';
   const btn = `inline-flex items-center gap-1 rounded-lg font-bold text-white cursor-pointer whitespace-nowrap ${pad}`;

@@ -16,6 +16,7 @@ import {
 import { GenderBadge } from '@/components/ui/badge';
 import { formatDate } from '@/lib/utils/formatters';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
+import { onlyActiveClasses } from '@/lib/data/teacher-scope';
 import {
   Award,
   Sparkles,
@@ -85,7 +86,7 @@ export function DistinctionsView({
     return () => window.removeEventListener(DATA_UPDATED_EVENT, syncLiveState);
   }, [schoolSlug, school, initialStudents, selectedClass, selectedPeriod]);
 
-  const availableClassesForCycle = useMemo(() => {
+  const allClassesForCycle = useMemo(() => {
     switch (selectedCycle) {
       case 'maternelle':
         return ['Maternelle (P.S.)', 'Maternelle (M.S.)', 'Maternelle (G.S.)'];
@@ -122,6 +123,12 @@ export function DistinctionsView({
         ];
     }
   }, [selectedCycle]);
+  // Seules les classes réellement actives (élèves inscrits, enseignant attribué ou classe créée) sont proposées.
+  const availableClassesForCycle = useMemo(
+    () => onlyActiveClasses(schoolSlug, allClassesForCycle),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allClassesForCycle, students, schoolSlug]
+  );
 
   const handleCycleChange = (cycle: 'all' | 'maternelle' | 'primaire' | 'college' | 'lycee' | 'secondaire') => {
     setSelectedCycle(cycle);
@@ -177,7 +184,9 @@ export function DistinctionsView({
 
   // Maternelle & Primaire : pas de bulletin. La Direction choisit elle-même la place de chaque élève
   // (1ère, 2ème, 3ème) dans le tableau de la classe, puis valide : les diplômes se tirent ensuite.
-  const isEarlyCycle = ['Maternelle', 'CP', 'CE', 'CM'].some((p) => selectedClass.startsWith(p));
+  // Seule la maternelle (sans bulletin) se règle à la main ; CP1 → CM2 se calculent d'après les bulletins du primaire.
+  const isEarlyCycle = selectedClass.startsWith('Maternelle');
+  const isPrimaryClass = ['CP', 'CE', 'CM'].some((p) => selectedClass.startsWith(p));
   const [manualPlaces, setManualPlaces] = useState<Record<string, { place: string; average: string }>>({});
   const classRoster = useMemo(
     () => sortStudentsAlpha(students.filter((s) => s.grade === selectedClass)),
@@ -306,7 +315,7 @@ export function DistinctionsView({
 
           <!-- Boîte de score et de rang agrandie (Pill jaune avec bordure dorée) -->
           <div style="display: inline-flex; align-items: center; justify-content: center; gap: 26px; padding: 10px 40px; border-radius: 9999px; background-color: #fef3c7; border: 1.5px solid #f59e0b; color: #78350f; font-size: 15px; font-weight: 700; white-space: nowrap; margin-top: 4px;">
-            <span>Moyenne Générale : <strong style="font-size: 18px; font-weight: 900; color: #0f172a; font-family: 'Outfit', sans-serif;">${laureate.average} ${isBlank ? '' : '/ 20'}</strong></span>
+            <span>Moyenne Générale : <strong style="font-size: 18px; font-weight: 900; color: #0f172a; font-family: 'Outfit', sans-serif;">${laureate.average} ${isBlank ? '' : '/ ' + (laureate.scale || 20)}</strong></span>
             <span style="color: #d97706; font-size: 16px;">•</span>
             <span>Rang de Classe : <strong style="font-size: 18px; font-weight: 900; color: #0f172a; font-family: 'Outfit', sans-serif;">${laureate.rank}${laureate.rankSuffix}</strong></span>
           </div>
@@ -487,7 +496,7 @@ export function DistinctionsView({
           </p>
           
           <div class="score-box">
-            Moyenne Générale : ${laureate.average} / 20 &nbsp;•&nbsp; Rang : ${laureate.rank}${laureate.rankSuffix} de la classe
+            Moyenne Générale : ${laureate.average} / ${laureate.scale || 20} &nbsp;•&nbsp; Rang : ${laureate.rank}${laureate.rankSuffix} de la classe
           </div>
           
           <table class="signatures">
@@ -771,12 +780,16 @@ export function DistinctionsView({
                       En attente des bulletins scolaires — Classe de {selectedClass} ({selectedPeriod})
                     </p>
                     <p className="text-xs text-amber-800/90 mt-0.5 leading-relaxed">
-                      Le Tableau d&apos;Honneur officiel (1ères, 2èmes, 3èmes places et tous les Ex æquo) est généré dès que les notes sont saisies et que les bulletins sont validés sur la page « Bulletins Secondaires ».
+                      {isPrimaryClass
+                        ? 'Le Tableau d’Honneur est calculé d’après les bulletins : les notes doivent être validées par l’enseignant, puis la Direction valide le tableau d’honneur sur la page « Notes & Bulletins Primaire ».'
+                        : isEarlyCycle
+                        ? 'Choisissez les places dans le tableau ci-dessus puis validez.'
+                        : 'Le Tableau d’Honneur officiel (1ères, 2èmes, 3èmes places et tous les Ex æquo) est généré une fois les bulletins validés par la Direction sur la page « Bulletins Secondaires ».'}
                     </p>
                   </div>
                 </div>
                 <Link
-                  href={`/${schoolSlug}/admin/bulletins`}
+                  href={`/${schoolSlug}/admin/${isPrimaryClass ? 'primaire' : 'bulletins'}`}
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-slate-900 bg-amber-400 hover:bg-amber-300 shadow-xs shrink-0 cursor-pointer transition-all"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
@@ -901,7 +914,7 @@ export function DistinctionsView({
                       </span>
                       <div className="flex items-baseline gap-1.5 whitespace-nowrap">
                         <strong className="text-lg font-black text-slate-900 font-heading">
-                          {laureate.average} / 20
+                          {laureate.average} / {laureate.scale || 20}
                         </strong>
                         <span className="text-xs font-bold text-emerald-700">
                           ({laureate.rank}{laureate.rankSuffix})

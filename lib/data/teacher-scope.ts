@@ -3,9 +3,9 @@
  * « Administration & Codes ». Un enseignant ne voit que cela (notes, bulletins, présences).
  * Équipe pédagogique par classe : professeur principal (qui note la Conduite) + matières sans professeur.
  */
-import { getLiveStaffUsers } from '@/lib/data/live-store';
+import { getLiveStaffUsers, getLiveStudents } from '@/lib/data/live-store';
 import { splitTeachingList, groupCycleOf } from '@/lib/data/teaching';
-import { cycleOfGrade } from '@/lib/data/school-structure';
+import { cycleOfGrade, getExtraClasses } from '@/lib/data/school-structure';
 
 const norm = (s: string) =>
   String(s || '')
@@ -138,6 +138,32 @@ export function teachersOfClass(slug: string, cls: string) {
     const classes = splitTeachingList(u.assignedClasses || '').filter((c) => !isAll(c));
     return classes.length === 0 || classes.some((a) => assignmentCovers(a, cls));
   });
+}
+
+/**
+ * Classes réellement « actives » : au moins un élève inscrit, OU un enseignant à qui la fiche attribue
+ * explicitement la classe, OU une classe créée par la Direction (Classes & Niveaux). Les autres (ex. 2nde,
+ * 1ère, Terminale quand l'école n'en a pas) sont masquées. Si aucune n'est active (école qui démarre),
+ * la liste complète est conservée pour ne jamais laisser l'écran vide.
+ */
+export function onlyActiveClasses(slug: string, classes: string[]): string[] {
+  if (typeof window === 'undefined') return classes;
+  try {
+    const students = getLiveStudents([], slug).filter((s) => s.status !== 'transferred');
+    const created = new Set(getExtraClasses().map((c) => c.name.toLowerCase()));
+    const assigned = getLiveStaffUsers(slug)
+      .filter((u) => u.roleId === 'enseignant')
+      .flatMap((u) => splitTeachingList(u.assignedClasses || '').filter((c) => !isAll(c)));
+    const active = classes.filter(
+      (c) =>
+        created.has(c.toLowerCase()) ||
+        students.some((s) => String(s.grade || '').toLowerCase() === c.toLowerCase()) ||
+        assigned.some((a) => assignmentCovers(a, c))
+    );
+    return active.length > 0 ? active : classes;
+  } catch {
+    return classes;
+  }
 }
 
 /** Professeur(s) d'une matière dans une classe d'après les fiches (« A / B »), '' si aucun. */

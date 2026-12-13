@@ -13,7 +13,7 @@ import { isBulletinPublished, setBulletinPublished, addBulletinEvent, currentAct
 import { SecondarySubjectsPanel } from '@/components/grades/subjects-config';
 import { ClassTeamPanel } from '@/components/grades/class-team-panel';
 import { getSubjectsForClass } from '@/components/grades/grades-view';
-import { teacherNamesFor, getTeacherScope, classAllowed, teachesSecondary } from '@/lib/data/teacher-scope';
+import { teacherNamesFor, getTeacherScope, classAllowed, teachesSecondary, onlyActiveClasses } from '@/lib/data/teacher-scope';
 import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
 import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
 import { getLiveStaffUsers,type StaffUser, getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassRankings, getValidatedClassRankings, getGradesPortalStatus, saveGradesPortalStatus, isAveragesOpen, isBulletinValidationOpen, type GradesPortalStatus } from '@/lib/data/live-store';
@@ -447,6 +447,11 @@ export function BulletinsView({
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [isBatchPrintOpen, setIsBatchPrintOpen] = useState(false);
+  // Élèves cochés pour l'impression groupée (vide = toute la classe).
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  useEffect(() => {
+    setPickedIds([]);
+  }, [selectedClass, selectedPeriod]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isGeneratingPNG, setIsGeneratingPNG] = useState(false);
   const [copiedSuccess, setCopiedSuccess] = useState(false);
@@ -460,9 +465,9 @@ export function BulletinsView({
   const availableClassesForCycle = useMemo(() => {
     refreshExtraClasses(schoolSlug);
     const scope = getTeacherScope(schoolSlug);
-    return classesOfCycle(currentSchool, 'secondaire').filter((c) => classAllowed(scope, c));
+    return onlyActiveClasses(schoolSlug, classesOfCycle(currentSchool, 'secondaire')).filter((c) => classAllowed(scope, c));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSchool, schoolSlug]);
+  }, [currentSchool, schoolSlug, students]);
   useEffect(() => {
     if (availableClassesForCycle.length > 0 && !availableClassesForCycle.includes(selectedClass)) setSelectedClass(availableClassesForCycle[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -716,6 +721,10 @@ export function BulletinsView({
           subjectRows: (stu.subjectRows || []).map((r: any) => ({ ...r, average: null, totalPoints: '—', appreciation: '—' })),
         };
   const bulletinFor = (stu: any) => (bulletinVisible ? stu : maskStudent(stu));
+  // Impression groupée : les élèves cochés, sinon toute la classe.
+  const batchList = pickedIds.length > 0 ? studentsWithGrades.filter((s) => pickedIds.includes(s.id)) : studentsWithGrades;
+  const allPicked = studentsWithGrades.length > 0 && pickedIds.length === studentsWithGrades.length;
+  const togglePick = (id: string) => setPickedIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   // Circuit de validation : matières dont l'enseignant n'a pas encore clôturé les notes.
   const [closureTick, setClosureTick] = useState(0);
@@ -1010,7 +1019,7 @@ export function BulletinsView({
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-sm shadow-emerald-600/30 transition-all transform hover:-translate-y-0.5 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            <span>Imprimer la Classe de {selectedClass} ({studentsWithGrades.length} bulletins)</span>
+            <span>{pickedIds.length > 0 ? `Imprimer la sélection (${pickedIds.length} bulletin${pickedIds.length > 1 ? 's' : ''})` : `Imprimer toute la classe de ${selectedClass} (${studentsWithGrades.length} bulletins)`}</span>
           </button>
         </div>
       </div>
@@ -1279,7 +1288,16 @@ export function BulletinsView({
           <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
               <tr className="bg-slate-100/90 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-3 pl-5 pr-2 text-center w-14">Rang</th>
+                <th className="py-3 pl-4 pr-1 text-center w-8 print:hidden">
+                  <input
+                    type="checkbox"
+                    aria-label="Tout sélectionner"
+                    checked={allPicked}
+                    onChange={() => setPickedIds(allPicked ? [] : studentsWithGrades.map((s) => s.id))}
+                    className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                  />
+                </th>
+                <th className="py-3 pl-2 pr-2 text-center w-14">Rang</th>
                 <th className="py-3 px-3">Matricule</th>
                 <th className="py-3 px-3">Nom & Prénoms</th>
                 <th className="py-3 px-2 text-center w-14">Genre</th>
@@ -1293,15 +1311,24 @@ export function BulletinsView({
             <tbody className="divide-y divide-slate-100 text-xs">
               {studentsWithGrades.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
                     Aucun élève trouvé dans la classe de {selectedClass}.
                   </td>
                 </tr>
               ) : (
                 (listVisible ? studentsWithGrades : studentsWithGrades.map(maskStudent)).map((stu) => (
                   <tr key={stu.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3.5 pl-4 pr-1 text-center print:hidden">
+                      <input
+                        type="checkbox"
+                        aria-label={`Sélectionner ${stu.fullName}`}
+                        checked={pickedIds.includes(stu.id)}
+                        onChange={() => togglePick(stu.id)}
+                        className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                      />
+                    </td>
                     {/* Rang */}
-                    <td className="py-3.5 pl-5 pr-2 text-center whitespace-nowrap">
+                    <td className="py-3.5 pl-2 pr-2 text-center whitespace-nowrap">
                       {stu.rank !== null ? (
                         <span
                           className={`inline-flex items-center justify-center min-w-[28px] h-6 px-1.5 rounded-lg font-mono font-bold text-[11px] ${
@@ -1347,7 +1374,7 @@ export function BulletinsView({
                         <span className="text-[11px] font-semibold text-slate-700 block truncate max-w-[160px]">
                           {stu.guardianName}
                         </span>
-                        <ParentContact phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} email={stu.guardianEmail} name={stu.guardianName} size="xs" />
+                        <ParentContact whatsappOnly phone={stu.guardianPhone} whatsapp={stu.whatsappPhone} name={stu.guardianName} size="xs" />
                       </div>
                     </td>
 
@@ -1410,16 +1437,6 @@ export function BulletinsView({
                           <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Bulletin</span>
                         </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenImagePreviewModal(stu)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 transition-all shadow-xs cursor-pointer"
-                          title="Voir le bulletin en image et copier / télécharger pour WhatsApp"
-                        >
-                          <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Voir Image</span>
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1448,16 +1465,6 @@ export function BulletinsView({
 
               {/* Boutons d'action */}
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleOpenImagePreviewModal(selectedStudentForBulletin)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-all cursor-pointer shadow-2xs"
-                  title="Afficher l'image du bulletin pour copie et téléchargement"
-                >
-                  <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Voir Image</span>
-                </button>
-
                 <button
                   type="button"
                   onClick={() => window.print()}
@@ -1604,7 +1611,7 @@ export function BulletinsView({
             <div className="flex items-center justify-between pb-2.5 border-b border-slate-200 print:hidden">
               <div>
                 <h3 className="font-black text-base text-slate-900 font-heading">
-                  Impression Groupée (1 Page Portrait par Élève) — Classe de {selectedClass} ({studentsWithGrades.length} Bulletins)
+                  Impression Groupée (1 Page Portrait par Élève) — Classe de {selectedClass} ({batchList.length} Bulletins)
                 </h3>
                 <p className="text-xs text-slate-500">
                   Chaque bulletin sortira automatiquement sur 1 seule page A4 Portrait sans aucune coupure
@@ -1617,7 +1624,7 @@ export function BulletinsView({
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-all shadow-xs cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Lancer l&apos;Impression ({studentsWithGrades.length} pages Portrait)</span>
+                  <span>Lancer l&apos;Impression ({batchList.length} pages Portrait)</span>
                 </button>
                 <button
                   type="button"
@@ -1631,7 +1638,7 @@ export function BulletinsView({
 
             {/* Liste de tous les bulletins avec saut de page strict */}
             <div className="space-y-6 print:space-y-0">
-              {studentsWithGrades.map((stu) => (
+              {batchList.map((stu) => (
                 <div key={stu.id} className="page-break-after-always">
                   <OfficialLandscapeBulletin
                     student={bulletinFor(stu)}

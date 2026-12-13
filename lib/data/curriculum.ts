@@ -187,4 +187,4 @@ export function distinctionFor(avg: number | null, scale: number): '' | 'Félici
 }
 
 export const rankLabel = (rank: number, exaequo: boolean, male: boolean) =>
-  rank === 1 ? (male ? '1er' : '1ère') + (exaequo ? ' ex æquo' : '') : `${rank}e${exaequo ? ' ex æquo' : ''}`;
+  rank === 1 ? (male ? '1er' : '1ère') + (exaequo ? ' ex' : '') : `${rank}e${exaequo ? ' ex' : ''}`;

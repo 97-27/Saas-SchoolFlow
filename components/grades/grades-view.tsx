@@ -22,7 +22,7 @@ import {
 import { GenderBadge } from '@/components/ui/badge';
 import { secondaryOverrideFor } from '@/lib/data/curriculum';
 import { WindowControl } from '@/components/grades/window-control';
-import { getTeacherScope, classAllowed, subjectAllowed, isConduite, isMainTeacherOf } from '@/lib/data/teacher-scope';
+import { getTeacherScope, classAllowed, subjectAllowed, isConduite, isMainTeacherOf, onlyActiveClasses } from '@/lib/data/teacher-scope';
 import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
 import { getGradesSubmission, setGradesSubmission, type GradesSubmission } from '@/lib/data/grades-submissions';
 import {
@@ -409,7 +409,7 @@ export function GradesView({
         label: 'Secondaire (6ème à Terminale)',
         sub: 'Saisie & gestion des notes trimestrielles',
         icon: GraduationCap,
-        classes: classesOfCycle(currentSchool, 'secondaire').filter((c) => classAllowed(teacherScope, c)),
+        classes: onlyActiveClasses(schoolSlug, classesOfCycle(currentSchool, 'secondaire')).filter((c) => classAllowed(teacherScope, c)),
       },
       pedagogie: {
         label: 'Pédagogie & Fiches de Cours',

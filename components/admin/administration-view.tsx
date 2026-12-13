@@ -46,7 +46,10 @@ import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/
 import { readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
 
 /** Cases à cocher des matières / classes d'un enseignant (valeur « A, B, C »). */
+const ALL_SUBJECTS_LABEL = 'Toutes les matières (Enseignant Titulaire / Polyvalent)';
+
 function TeachingChips({
+  allLabel,
   options,
   value,
   onChange,
@@ -59,6 +62,8 @@ function TeachingChips({
   onRename,
   onRemove,
 }: {
+  /** Choix unique « Toutes les matières » (enseignant polyvalent) : évite de tout cocher un à un. */
+  allLabel?: string;
   /** Modifier / supprimer un élément du catalogue de l'école (matières). */
   onRename?: (oldName: string, newName: string) => void;
   onRemove?: (name: string) => void;
@@ -90,7 +95,8 @@ function TeachingChips({
       if (!splitTeachingList(value).some((s) => s.toLowerCase() === n.toLowerCase())) onChange([...splitTeachingList(value), n].join(', '));
     }
   };
-  const selected = splitTeachingList(value);
+  const allOn = !!allLabel && /^toutes les mati/i.test(String(value || '').trim());
+  const selected = allOn ? [] : splitTeachingList(value);
   const customs = selected.filter((s) => !options.includes(s));
   const emit = (next: string[]) =>
     onChange([...options.filter((o) => next.includes(o)), ...next.filter((x) => !options.includes(x))].join(', '));
@@ -107,6 +113,16 @@ function TeachingChips({
   return (
     <div className="space-y-2">
     <div className={`${columns ? 'grid grid-cols-3 sm:grid-cols-4 gap-1.5' : 'flex flex-wrap gap-1.5'} p-2.5 rounded-xl bg-white border border-slate-300`}>
+      {allLabel && (
+        <button
+          type="button"
+          onClick={() => onChange(allOn ? '' : allLabel)}
+          className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-extrabold cursor-pointer inline-flex items-center gap-1 ${allOn ? 'bg-emerald-700 text-white border-emerald-800' : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'}`}
+        >
+          {allOn && <Check className="w-3 h-3 shrink-0" />}
+          <span>Toutes les matières</span>
+        </button>
+      )}
       {allowCustom &&
         customs.map((opt) => (
           <button
@@ -1642,12 +1658,13 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_SUBJECTS} value={newSubject} onChange={setNewSubject} onRename={canCreatePoste ? renameSubject : undefined} onRemove={canCreatePoste ? removeSubject : undefined} onCreate={canCreatePoste ? createSubject : undefined} createPlaceholder="Nouvelle matière (ex : Dessin, Informatique)" />
+                      <TeachingChips options={TEACHER_SUBJECTS} value={newSubject} onChange={setNewSubject} allLabel={ALL_SUBJECTS_LABEL} />
+                      <p className="text-[10px] text-slate-500">Les matières se créent dans « Matières & barème », les classes dans « Classes & Niveaux » : ici on les attribue seulement à ce profil.</p>
                     </div>
 
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Classes prises en charge * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_CLASSES} value={newClasses} onChange={setNewClasses} columns onCreate={canCreatePoste ? createClass : undefined} createPlaceholder="Nouvelle classe (ex : CM2 B)" cycleChoice />
+                      <TeachingChips options={TEACHER_CLASSES} value={newClasses} onChange={setNewClasses} columns />
                       <p className="text-[10px] text-slate-500">À la connexion, l’enseignant doit cocher exactement ces matières et ces classes.</p>
                     </div>
                   </div>
@@ -1903,12 +1920,12 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_SUBJECTS} value={editSubject} onChange={setEditSubject} onRename={canCreatePoste ? renameSubject : undefined} onRemove={canCreatePoste ? removeSubject : undefined} onCreate={canCreatePoste ? createSubject : undefined} createPlaceholder="Nouvelle matière (ex : Dessin, Informatique)" />
+                      <TeachingChips options={TEACHER_SUBJECTS} value={editSubject} onChange={setEditSubject} allLabel={ALL_SUBJECTS_LABEL} />
                     </div>
 
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Classes prises en charge * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_CLASSES} value={editClasses} onChange={setEditClasses} columns onCreate={canCreatePoste ? createClass : undefined} createPlaceholder="Nouvelle classe (ex : CM2 B)" cycleChoice />
+                      <TeachingChips options={TEACHER_CLASSES} value={editClasses} onChange={setEditClasses} columns />
                     </div>
                   </div>
 
