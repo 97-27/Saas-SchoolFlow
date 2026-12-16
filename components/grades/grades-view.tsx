@@ -1668,8 +1668,89 @@ export function GradesView({
             )}
 
 
-            {/* Tableau */}
-            <div className="overflow-x-auto scrollbar-top">
+            {/* Téléphone : une fiche par élève, sans défilement horizontal */}
+            <ul className="md:hidden divide-y divide-slate-100">
+              {filteredGrades.length === 0 && <li className="py-10 text-center text-xs text-slate-400">Aucun élève trouvé dans la classe {selectedClass}.</li>}
+              {filteredGrades.map((g) => {
+                const entry = g.grades;
+                const cell = (field: string, label: string) => (
+                  <label key={field} className="flex flex-col gap-0.5 min-w-0">
+                    <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">{label}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      maxLength={5}
+                      value={entry[field] ?? ''}
+                      placeholder="—"
+                      disabled={inputsLocked}
+                      onChange={(e) => handleNoteChange(g.studentId, field, e.target.value)}
+                      className="w-full min-w-0 px-1 py-2 rounded-lg border border-slate-300 bg-white text-center text-base font-mono font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-400"
+                    />
+                  </label>
+                );
+                const choice = sendChoice[g.studentId] || '';
+                const msg = canSendToParents && !conduite ? notesMessage(g.studentId, g.grades, g.fullName, g.grade, choice, averagesVisible ? g.moyenne : null) : null;
+                return (
+                  <li key={g.studentId} className="p-3 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 font-extrabold uppercase text-[13px] text-slate-900 leading-tight">{g.fullName}</p>
+                      {!conduite && averagesVisible && g.moyenne !== null && (
+                        <span className="shrink-0 px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-black text-emerald-900 whitespace-nowrap">
+                          {g.moyenne.toFixed(2)}{g.rank ? ` · ${g.rank}${g.rank === 1 ? 'er' : 'e'}` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {!conduite && interroShown.map((f, i) => cell(f, `Int. ${i + 1}`))}
+                      {!conduite && devoirFields.map((f, i) => cell(f, `Devoir ${i + 1}`))}
+                      {cell('comp', conduite ? 'Conduite /20' : 'Compo.')}
+                    </div>
+                    {!conduite && (
+                      <input
+                        type="text"
+                        value={entry.customAppreciation || (averagesVisible ? g.appreciation : '')}
+                        placeholder="Appréciation…"
+                        disabled={inputsLocked}
+                        onChange={(e) => handleNoteChange(g.studentId, 'customAppreciation', e.target.value)}
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 disabled:bg-slate-100"
+                      />
+                    )}
+                    {!conduite && canSendToParents && (
+                      <div className="flex items-center gap-1.5" data-no-sms>
+                        <select
+                          value={choice}
+                          onChange={(e) => setSendChoice((prev) => ({ ...prev, [g.studentId]: e.target.value }))}
+                          aria-label={`Que envoyer aux parents de ${g.fullName}`}
+                          className="flex-1 min-w-0 px-2 py-2 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-800"
+                        >
+                          <option value="">Envoyer aux parents…</option>
+                          {interroFields.map((f, i) => <option key={f} value={f}>Interrogation {i + 1}</option>)}
+                          {devoirFields.map((f, i) => <option key={f} value={f}>Devoir {i + 1}</option>)}
+                          <option value="comp">Composition</option>
+                          {averagesVisible && <option value="moy">Moyenne</option>}
+                        </select>
+                        {msg && (
+                          <a href={`https://wa.me/${msg.phone}?text=${encodeURIComponent(msg.text)}`} target="_blank" rel="noopener noreferrer" data-no-sms className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">
+                            WhatsApp
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+              {!conduite && canToggleInterros && (
+                <li className="p-3">
+                  <button type="button" onClick={() => setShowAllInterros((v) => !v)} className="w-full py-2 rounded-lg border border-blue-200 text-xs font-bold text-blue-900 cursor-pointer">
+                    {showAllInterros ? 'Réduire les interrogations' : `Afficher ${hiddenInterros} autres interrogations`}
+                  </button>
+                </li>
+              )}
+            </ul>
+
+            {/* Tableau (tablette et ordinateur) */}
+            <div className="hidden md:block overflow-x-auto scrollbar-top">
               <table className={`w-full text-left border-collapse ${conduite ? '' : 'min-w-[1050px]'}`}>
                 <thead>
                   <tr className="bg-slate-100/90 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
