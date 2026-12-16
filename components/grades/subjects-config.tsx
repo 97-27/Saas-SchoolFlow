@@ -7,7 +7,7 @@ import { defaultSubjectsForClass } from '@/components/grades/grades-view';
 import { getCurriculum, saveCurriculum, type Curriculum, type SecondaryGroup, type Subj } from '@/lib/data/curriculum';
 
 /** Liste de matières modifiable (nom + coefficient), partagée par les réglages du primaire et du secondaire. */
-export function SubjectEditor({ list, onChange, noCoeff = false }: { list: Subj[]; onChange: (l: Subj[]) => void; noCoeff?: boolean }) {
+export function SubjectEditor({ list, onChange, noCoeff = false, scale }: { list: Subj[]; onChange: (l: Subj[]) => void; noCoeff?: boolean; scale?: number }) {
   return (
     <div className="space-y-1.5">
       {list.map((s, i) => (
@@ -18,6 +18,22 @@ export function SubjectEditor({ list, onChange, noCoeff = false }: { list: Subj[
             placeholder="Nom de la matière"
             className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-900"
           />
+          {scale ? (
+            <>
+              <span className="text-[10px] font-bold text-slate-500 whitespace-nowrap">Sur</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="1000"
+                value={s.max ?? ''}
+                placeholder={String(scale)}
+                onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, max: e.target.value === '' ? undefined : Math.min(1000, Math.max(0, Math.round(Number(e.target.value) || 0))) || undefined } : x)))}
+                aria-label={`Barème de ${s.name || 'la matière'}`}
+                className="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-center text-slate-900"
+              />
+            </>
+          ) : null}
           {noCoeff ? null : (
             <>
               <span className="text-[10px] font-bold text-slate-500">Coef.</span>

@@ -5,7 +5,7 @@ import { Award, BookOpen, FileText, Plus, Printer, Settings2, Trash2, RotateCcw,
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import { addBulletinEvent, currentActor } from '@/lib/data/bulletin-publish';
-import { getTeacherScope, classAllowed, teachesPrimary, onlyActiveClasses } from '@/lib/data/teacher-scope';
+import { getTeacherScope, classAllowed, subjectAllowed, teachesPrimary, onlyActiveClasses } from '@/lib/data/teacher-scope';
 import { WindowControl } from '@/components/grades/window-control';
 import { serverNow, startServerClock } from '@/lib/client/server-clock';
 import {
@@ -17,10 +17,11 @@ import {
   getGradesPortalStatus,
   saveGradesPortalStatus,
   isBulletinValidationOpen,
+  isAveragesOpen,
   type GradesPortalStatus,
 } from '@/lib/data/live-store';
 import { defaultSchool, mockSchools } from '@/lib/data/mock-data';
-import { PRIMAIRE_CLASSES, extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
+import { MATERNELLE_CLASSES, PRIMAIRE_CLASSES, classesOfCycle, cycleActive, readClassEntries, refreshExtraClasses, saveExtraClasses } from '@/lib/data/school-structure';
 import { SubjectEditor } from '@/components/grades/subjects-config';
 import { PrintSchoolHeader } from '@/components/print/school-print-header';
 import { RESTRICTED_TERM_ROLES, TermLockNotice, TermUnlockRequests, isTermClosed, useTermUnlock } from '@/components/grades/term-lock';
@@ -33,6 +34,7 @@ import {
   num,
   primaryAverage,
   primarySubjectsFor,
+  primaryTotals,
   rankLabel,
   saveCurriculum,
   type Curriculum,
@@ -41,9 +43,9 @@ import {
 import type { School, Student } from '@/lib/data/types';
 
 /**
- * NOTES & BULLETINS DU PRIMAIRE (CP1 → CM2) — notes par matière, moyenne, rang, appréciation,
+ * NOTES & BULLETINS DE LA MATERNELLE ET DU PRIMAIRE — notes par matière, moyenne, rang, appréciation,
  * distinctions (félicitations, tableau d'honneur, encouragements) et bulletin A4 en PORTRAIT.
- * Les matières et le barème (sur 10 ou sur 20) sont réglés dans l'onglet « Matières & barème ».
+ * Chaque matière peut avoir son propre barème (sur 5, 30, 50, 100…) ; la moyenne est ramenée sur 10 ou 20.
  */
 
 const notesKey = (slug: string) => `schoolflow_primary_notes_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`;
@@ -60,10 +62,10 @@ const readNotes = (slug: string): NotesStore => {
 };
 
 /** Moyennes, rangs et statistiques d'une classe pour une période (partagé avec l'espace des parents). */
-export function computePrimary(classStudents: Student[], notes: NotesStore, term: string, subjects: Subj[]) {
+export function computePrimary(classStudents: Student[], notes: NotesStore, term: string, subjects: Subj[], scale: number) {
   const rows = classStudents.map((s) => {
     const marks = notes[`${term}|${s.id}`] || {};
-    return { s, marks, avg: primaryAverage(marks, subjects) };
+    return { s, marks, avg: primaryAverage(marks, subjects, scale) };
   });
   const ranked = rows.filter((r) => r.avg !== null).sort((a, b) => (b.avg as number) - (a.avg as number));
   const rankOf = new Map<string, { rank: number; ex: boolean }>();
@@ -94,7 +96,7 @@ export function primaryBulletinFor(slug: string, child: Student, allStudents: St
   if (!ignorePublish && notes[`pub|${term}|${child.grade}`]?.v !== '1') return null;
   const cur = getCurriculum(slug);
   const classStudents = sortStudentsAlpha(allStudents.filter((s) => s.grade === child.grade && s.status !== 'transferred'));
-  const r = computePrimary(classStudents, notes, term, primarySubjectsFor(cur, child.grade));
+  const r = computePrimary(classStudents, notes, term, primarySubjectsFor(cur, child.grade), cur.primaryScale);
   const row = r.rows.find((x) => x.s.id === child.id);
   if (!row) return null;
   return {
@@ -155,13 +157,14 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
   }, [schoolSlug]);
 
-  // CP1…CM2 + classes de primaire ajoutées par la Direction.
+  // Maternelle et primaire : seulement les classes avec des élèves ou ajoutées par la Direction.
   const primaryClasses = useMemo(() => {
     refreshExtraClasses(schoolSlug);
     const scope = getTeacherScope(schoolSlug);
-    return onlyActiveClasses(schoolSlug, [...PRIMAIRE_CLASSES, ...extraClassNames('primaire')]).filter((c) => classAllowed(scope, c));
+    const all = (['maternelle', 'primaire'] as const).flatMap((c) => (cycleActive(school, c) ? classesOfCycle(school, c) : []));
+    return onlyActiveClasses(schoolSlug, all).filter((c) => classAllowed(scope, c));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [schoolSlug, students]);
+  }, [schoolSlug, students, school]);
 
   useEffect(() => {
     if (primaryClasses.length > 0 && !primaryClasses.includes(cls)) setCls(primaryClasses[0]);
@@ -172,6 +175,12 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const canConfig = ['fondateur', 'fondateur_adjoint', 'directeur'].includes(role);
   const scale = cur.primaryScale;
   const subjects = useMemo(() => primarySubjectsFor(cur, cls), [cur, cls]);
+
+  // Un enseignant ne voit et ne saisit que ses matières ; la moyenne porte toujours sur toutes.
+  const scope = role === 'enseignant' ? getTeacherScope(schoolSlug) : null;
+  const mySubjects = subjects.filter((x) => subjectAllowed(scope, x.name));
+  const allSubjects = mySubjects.length === subjects.length;
+  const maxOf = (name: string) => subjects.find((x) => x.name === name)?.max || scale;
 
   const classStudents = useMemo(() => sortStudentsAlpha(students.filter((s) => s.grade === cls && s.status !== 'transferred')), [students, cls]);
 
@@ -216,8 +225,12 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const validated = notes[validKey]?.v === '1';
   const honKey = `hon|${term}|${cls}`;
   const honored = notes[honKey]?.v === '1';
-  // Moyennes et rangs : visibles par la Direction en permanence, par les enseignants une fois leurs notes validées.
-  const showResults = canConfigEarly(role) || validated;
+  // Moyennes et rangs : la Direction les voit toujours ; les enseignants quand elle les a ouvertes.
+  const averagesOpen = isAveragesOpen(portal, nowTick);
+  const showResults = canConfigEarly(role) || (allSubjects && averagesOpen);
+  // Bulletins : la Direction toujours ; l'enseignant de la classe quand elle les a activés.
+  const bulletinsShared = !!portal.primaryBulletinsForTeachers;
+  const showBulletins = canConfigEarly(role) || (role === 'enseignant' ? allSubjects && bulletinsShared : validated);
   const entryLocked = termUnlock.locked || (!canConfigEarly(role) && validated);
   const setMark = (studentId: string, field: string, value: string) => {
     if (entryLocked) return;
@@ -226,13 +239,13 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     if (field !== '_app') {
       v = value.replace(',', '.').replace(/[^0-9.]/g, '');
       const n = num(v);
-      if (n !== null && n > scale) v = String(scale);
+      if (n !== null && n > maxOf(field)) v = String(maxOf(field));
     }
     persistNotes({ ...notes, [k]: { ...(notes[k] || {}), [field]: v } });
   };
 
   // Moyennes + rangs de la classe pour le trimestre choisi.
-  const results = useMemo(() => computePrimary(classStudents, notes, term, subjects), [classStudents, notes, term, subjects]);
+  const results = useMemo(() => computePrimary(classStudents, notes, term, subjects, scale), [classStudents, notes, term, subjects, scale]);
 
   // Publication aux parents (par classe et par période) : sans elle, les parents ne voient pas le bulletin.
   const pubKey = `pub|${term}|${cls}`;
@@ -379,10 +392,13 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   useEffect(() => {
     setPicked([]);
   }, [cls, term]);
-  const shown = !showResults ? [] : picked.length > 0 ? results.rows.filter((r) => picked.includes(r.s.id)) : results.rows;
+  const shown = !showBulletins ? [] : picked.length > 0 ? results.rows.filter((r) => picked.includes(r.s.id)) : results.rows;
   const allPicked = results.rows.length > 0 && picked.length === results.rows.length;
   const togglePick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const subjectAvg = results.subjectAvg;
+  // Téléphone : bulletin d'un élève ouvert dans une fenêtre.
+  const [openId, setOpenId] = useState('');
+  const opened = shown.find((r) => r.s.id === openId);
   const sheet = (r: (typeof results.rows)[number]) => (
     <BulletinSheet
       school={school}
@@ -421,12 +437,12 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
       <div className="pn-screen space-y-4 print:hidden">
         <div>
           <h1 className="text-lg font-extrabold text-slate-900 font-heading">Notes & Bulletins du Primaire</h1>
-          <p className="text-xs text-slate-500">CP1 à CM2 — notes sur {scale}, moyenne, rang, appréciation et bulletin A4 portrait.</p>
+          <p className="text-xs text-slate-500">Maternelle à CM2 — barème par matière, moyenne sur {scale}, rang, appréciation et bulletin A4 portrait.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {tabBtn('saisie', 'Saisie des notes', BookOpen)}
-          {tabBtn('bulletins', 'Bulletins A4', FileText)}
+          {(role !== 'enseignant' || showBulletins) && tabBtn('bulletins', 'Bulletins A4', FileText)}
           {canConfig && tabBtn('config', 'Matières & barème', Settings2)}
         </div>
 
@@ -475,7 +491,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                   Notes de {cls} non validées{missingMarks > 0 ? ` — ${missingMarks} note(s) manquante(s)` : ' — toutes les notes sont saisies'}
                 </span>
               )}
-              {!validated && (
+              {!validated && (canConfig || allSubjects) && (
                 <button
                   type="button"
                   onClick={validateNotes}
@@ -492,28 +508,100 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                 </button>
               )}
             </div>
-            {!canConfig && !validated && <p className="text-[11px] text-slate-500">Saisissez toutes les notes de chaque élève, puis validez : les moyennes et rangs apparaissent alors sur les bulletins.</p>}
+            {!canConfig && !validated && (
+              <p className="text-[11px] text-slate-500">
+                {allSubjects ? 'Saisissez toutes les notes de chaque élève, puis validez.' : 'Saisissez vos matières : la classe est validée par son titulaire ou par la Direction.'}
+              </p>
+            )}
+          </div>
+        )}
+
+        {tab !== 'config' && canConfig && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-slate-900">Les enseignants peuvent consulter les bulletins</p>
+              <p className="text-[11px] text-slate-500">{bulletinsShared ? 'Autorisé : ils voient les bulletins de leurs classes.' : 'Non autorisé : ils ne voient que leurs notes.'}</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={bulletinsShared}
+              aria-label="Les enseignants peuvent consulter les bulletins"
+              onClick={() => updatePortal({ primaryBulletinsForTeachers: !bulletinsShared })}
+              className={`relative w-11 h-6 rounded-full shrink-0 transition-colors cursor-pointer ${bulletinsShared ? 'bg-emerald-600' : 'bg-slate-300'}`}
+            >
+              <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${bulletinsShared ? 'left-[22px]' : 'left-0.5'}`} />
+            </button>
+          </div>
+        )}
+        {tab !== 'config' && (
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+            <WindowControl
+              label="Moyennes (enseignants)"
+              mode={portal.averagesMode || 'closed'}
+              start={portal.averagesStart}
+              end={portal.averagesEnd}
+              isOpen={averagesOpen}
+              canEdit={canConfig}
+              openLabel="OUVERTES"
+              closedLabel="FERMÉES"
+              onChange={(p) => updatePortal({ ...(p.mode ? { averagesMode: p.mode } : {}), ...(p.start !== undefined ? { averagesStart: p.start } : {}), ...(p.end !== undefined ? { averagesEnd: p.end } : {}) })}
+            />
           </div>
         )}
 
         {/* ─── SAISIE ─── */}
         {tab === 'saisie' && (
-          <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+          <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
             {classStudents.length === 0 ? (
               <p className="p-6 text-center text-slate-400">Aucun élève inscrit en {cls}.</p>
+            ) : mySubjects.length === 0 ? (
+              <p className="p-6 text-center text-amber-800">Aucune de vos matières ne figure parmi celles de {cls}. La Direction peut l’ajouter dans « Matières & barème ».</p>
             ) : (
+              <>
+              <ul className="md:hidden divide-y divide-slate-100">
+                {results.rows.map((r) => {
+                  const rk = results.rankOf.get(r.s.id);
+                  return (
+                    <li key={r.s.id} className="p-3 space-y-2">
+                      <p className="font-extrabold text-slate-900 text-[13px]">{r.s.lastName} {r.s.firstName}</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {mySubjects.map((s) => (
+                          <label key={s.name} className="flex flex-col justify-between gap-1 min-w-0">
+                            <span className="text-[11px] font-bold text-slate-600 leading-tight">{s.name} <span className="text-slate-400">/{maxOf(s.name)}</span></span>
+                            <input
+                              value={r.marks[s.name] ?? ''}
+                              inputMode="decimal"
+                              disabled={entryLocked}
+                              onChange={(e) => setMark(r.s.id, s.name, e.target.value)}
+                              className="w-full min-w-0 px-2 py-2 rounded-lg border border-slate-300 text-center text-base font-bold text-slate-900 focus:border-emerald-600 disabled:bg-slate-100"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      {showResults && (
+                        <p className="flex justify-between rounded-lg bg-emerald-50 px-2.5 py-1.5 font-bold text-emerald-900">
+                          <span>Moyenne : {fmt(r.avg)} / {scale}</span>
+                          <span>Rang : {rk ? rankLabel(rk.rank, rk.ex, r.s.gender === 'male') : '—'}</span>
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full min-w-[640px]">
                 <thead>
                   <tr className="bg-slate-50 text-slate-600 text-left">
                     <th className="px-3 py-2 font-bold">Élève</th>
-                    {subjects.map((s) => (
-                      <th key={s.name} className="px-2 py-2 font-bold text-center">
+                    {mySubjects.map((s) => (
+                      <th key={s.name} className="px-2 py-2 font-bold text-center whitespace-nowrap">
                         {s.name}
-                        <span className="block text-[10px] font-semibold text-slate-400">/{scale}</span>
+                        <span className="block text-[10px] font-semibold text-slate-400">/{maxOf(s.name)}</span>
                       </th>
                     ))}
-                    <th className="px-2 py-2 font-bold text-center">Moyenne</th>
-                    <th className="px-2 py-2 font-bold text-center">Rang</th>
+                    <th className="px-2 py-2 font-bold text-center whitespace-nowrap">Moyenne</th>
+                    <th className="px-2 py-2 font-bold text-center whitespace-nowrap">Rang</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -522,7 +610,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                     return (
                       <tr key={r.s.id} className="border-t border-slate-100">
                         <td className="px-3 py-1.5 font-bold text-slate-900 whitespace-nowrap">{r.s.lastName} {r.s.firstName}</td>
-                        {subjects.map((s) => (
+                        {mySubjects.map((s) => (
                           <td key={s.name} className="px-1.5 py-1 text-center">
                             <input
                               value={r.marks[s.name] ?? ''}
@@ -540,9 +628,11 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                   })}
                 </tbody>
               </table>
+              </div>
+              </>
             )}
             <p className="px-3 py-2 text-[11px] text-slate-500 border-t border-slate-100">
-              Les notes s’enregistrent automatiquement.{showResults ? <> Moyenne de la classe : <b>{fmt(results.classAvg)}</b> / {scale}.</> : ' Moyennes et rangs disponibles après la validation des notes.'}
+              Les notes s’enregistrent automatiquement.{showResults ? <> Moyenne de la classe : <b>{fmt(results.classAvg)}</b> / {scale}.</> : ' Moyennes et rangs visibles quand la Direction les ouvre.'}
             </p>
           </div>
         )}
@@ -550,9 +640,9 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
         {/* ─── BULLETINS ─── */}
         {tab === 'bulletins' && (
           <div className="space-y-3">
-            {!showResults ? (
+            {!showBulletins ? (
               <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 font-semibold">
-                Les bulletins de {cls} seront disponibles dès que les notes auront été validées (onglet « Saisie des notes »).
+                {role === 'enseignant' ? 'Les bulletins s’afficheront quand la Direction les aura activés.' : `Les bulletins de ${cls} seront disponibles dès que les notes auront été validées (onglet « Saisie des notes »).`}
               </p>
             ) : (
               <>
@@ -595,9 +685,32 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
               </>
             )}
             <div className="space-y-4">
-              {showResults && shown.length === 0 && <p className="text-slate-400">Aucun élève dans cette classe.</p>}
+              {showBulletins && shown.length === 0 && <p className="text-slate-400">Aucun élève dans cette classe.</p>}
+              {shown.length > 0 && (
+                <ul className="md:hidden rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100">
+                  {shown.map((r) => (
+                    <li key={r.s.id}>
+                      <button type="button" onClick={() => setOpenId(r.s.id)} className="w-full flex items-center justify-between gap-3 px-3 py-3 text-left cursor-pointer">
+                        <span className="font-bold text-slate-900 min-w-0">{r.s.lastName} {r.s.firstName}</span>
+                        <span className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Voir</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {opened && (
+                <div className="md:hidden fixed inset-0 z-[100] bg-slate-900/70 p-2 flex items-center justify-center" role="dialog" aria-modal="true" onClick={() => setOpenId('')}>
+                  <div className="w-full max-w-lg max-h-[92dvh] flex flex-col rounded-2xl bg-white overflow-hidden" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-200">
+                      <p className="font-extrabold text-slate-900 truncate">{opened.s.lastName} {opened.s.firstName}</p>
+                      <button type="button" onClick={() => setOpenId('')} className="px-3 py-1.5 rounded-lg bg-slate-100 font-bold text-slate-700 cursor-pointer">Fermer</button>
+                    </div>
+                    <div className="overflow-y-auto overscroll-contain">{sheet(opened)}</div>
+                  </div>
+                </div>
+              )}
               {shown.map((r) => (
-                <div key={r.s.id} className="mx-auto w-full max-w-[210mm] rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
+                <div key={r.s.id} className="hidden md:block mx-auto w-full max-w-[210mm] rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
                   {sheet(r)}
                 </div>
               ))}
@@ -609,9 +722,37 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
         {tab === 'config' && canConfig && draft && (
           <div className="space-y-4 max-w-2xl">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-              <p className="font-extrabold text-slate-900">Primaire — barème et matières</p>
+              <p className="font-extrabold text-slate-900">Maternelle et primaire — barème et matières</p>
+              {cycleActive(school, 'maternelle') && (
+                <div className="space-y-1">
+                  <span className="font-bold text-slate-600 block">Ajouter la maternelle aux notes et bulletins</span>
+                  <div className="flex flex-wrap gap-3">
+                    {MATERNELLE_CLASSES.map((m) => {
+                      const enrolled = students.some((s) => s.grade === m);
+                      const added = readClassEntries(schoolSlug).some((e) => e.name === m && !e.hidden);
+                      return (
+                        <label key={m} className="inline-flex items-center gap-1.5 font-bold text-slate-800 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            className="w-4 h-4 accent-emerald-600"
+                            checked={enrolled || added}
+                            disabled={enrolled}
+                            onChange={() => {
+                              const rest = readClassEntries(schoolSlug).filter((e) => e.name !== m);
+                              saveExtraClasses(schoolSlug, added ? rest : [...rest, { name: m, cycle: 'maternelle' }]);
+                              setStudents(getLiveStudents([], schoolSlug));
+                              window.dispatchEvent(new Event(DATA_UPDATED_EVENT));
+                            }}
+                          />
+                          {m}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-600">Notes sur :</span>
+                <span className="font-bold text-slate-600">Moyenne sur :</span>
                 {[10, 20].map((n) => (
                   <button key={n} type="button" onClick={() => setDraft({ ...draft, primaryScale: n as 10 | 20 })} className={`px-3 py-1.5 rounded-lg font-bold border cursor-pointer ${draft.primaryScale === n ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}`}>
                     {n}
@@ -631,17 +772,18 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                   })}
                 </div>
                 <p className="text-[11px] text-slate-500">● = classe avec ses propres matières. Les autres classes suivent la liste commune.</p>
+                <p className="text-[11px] text-slate-500">« Sur » = barème de la matière (5, 10, 30, 50, 100…). Vide = sur {draft.primaryScale}. La moyenne = total des points ÷ total des barèmes, ramené sur {draft.primaryScale}.</p>
               </div>
               {cfgCls === '' ? (
                 <>
-                  <SubjectEditor noCoeff list={draft.primarySubjects} onChange={(l) => setDraft({ ...draft, primarySubjects: l })} />
+                  <SubjectEditor noCoeff scale={draft.primaryScale} list={draft.primarySubjects} onChange={(l) => setDraft({ ...draft, primarySubjects: l })} />
                   <button type="button" onClick={() => setDraft({ ...draft, primarySubjects: DEFAULT_PRIMARY_SUBJECTS.map((s) => ({ ...s })) })} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer">
                     <RotateCcw className="w-3 h-3" /> Remettre Français, Mathématiques, Éveil au milieu, EPS
                   </button>
                 </>
               ) : draft.primaryByClass?.[cfgCls] ? (
                 <>
-                  <SubjectEditor noCoeff
+                  <SubjectEditor noCoeff scale={draft.primaryScale}
                     list={draft.primaryByClass[cfgCls]}
                     onChange={(l) => setDraft({ ...draft, primaryByClass: { ...(draft.primaryByClass || {}), [cfgCls]: l } })}
                   />
@@ -677,7 +819,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
             <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 space-y-2">
               <p className="font-extrabold text-rose-900">Effacer des notes</p>
               {cfgCls === '' ? (
-                <p className="text-slate-600">Choisissez d’abord une classe ci-dessus (CP1, CP2…) pour effacer ses notes.</p>
+                <p className="text-slate-600">Choisissez d’abord une classe ci-dessus pour effacer ses notes.</p>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   <select value={term} onChange={(e) => setTerm(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 bg-white">
@@ -750,6 +892,7 @@ export function BulletinSheet(p: BulletinProps) {
   const male = s.gender === 'male';
   const appreciation = appreciationFor(p.avg, scale);
   const distinction = distinctionFor(p.avg, scale);
+  const totals = primaryTotals(p.marks, p.subjects, scale);
   return (
     <div className="p-4 sm:p-5 text-slate-900 bg-white text-[11px] leading-snug" style={{ aspectRatio: undefined }}>
       <PrintSchoolHeader school={school} showEmblem />
@@ -758,7 +901,7 @@ export function BulletinSheet(p: BulletinProps) {
         <p className="text-[10px] text-slate-600">Année scolaire {school.academicYear}</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border border-slate-300 p-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-x-4 gap-y-1 rounded-lg border border-slate-300 p-2">
         <p><span className="text-slate-500">Nom et prénoms : </span><b className="uppercase">{s.lastName} {s.firstName}</b></p>
         <p><span className="text-slate-500">Matricule : </span><b>{s.matricule || '—'}</b></p>
         <p><span className="text-slate-500">Classe : </span><b>{p.cls}</b> <span className="text-slate-500">· Effectif : </span><b>{p.total}</b></p>
@@ -769,9 +912,9 @@ export function BulletinSheet(p: BulletinProps) {
         <thead>
           <tr className="bg-slate-100">
             <th className="border border-slate-400 px-2 py-0.5 text-left">Matières</th>
-            <th className="border border-slate-400 px-1 py-0.5 w-20">Note /{scale}</th>
-            <th className="border border-slate-400 px-1 py-0.5 w-24">Moy. classe</th>
-            <th className="border border-slate-400 px-2 py-0.5 w-32">Appréciation</th>
+            <th className="border border-slate-400 px-1 py-0.5 sm:w-20 print:w-20">Note</th>
+            <th className="border border-slate-400 px-1 py-0.5 sm:w-24 print:w-24">Moy. classe</th>
+            <th className="border border-slate-400 px-1 sm:px-2 py-0.5 sm:w-32 print:w-32">Appréciation</th>
           </tr>
         </thead>
         <tbody>
@@ -780,12 +923,17 @@ export function BulletinSheet(p: BulletinProps) {
             return (
               <tr key={x.name}>
                 <td className="border border-slate-300 px-2 py-0.5 font-semibold">{x.name}</td>
-                <td className="border border-slate-300 px-1 py-0.5 text-center font-bold">{fmt(n)}</td>
+                <td className="border border-slate-300 px-1 py-0.5 text-center font-bold">{fmt(n)} <span className="font-semibold text-slate-500">/ {x.max || scale}</span></td>
                 <td className="border border-slate-300 px-1 py-0.5 text-center text-slate-600">{fmt(p.subjectAvg[x.name] ?? null)}</td>
-                <td className="border border-slate-300 px-2 py-0.5 text-center">{n === null ? '' : appreciationFor(n, scale)}</td>
+                <td className="border border-slate-300 px-2 py-0.5 text-center">{n === null ? '' : appreciationFor(n, x.max || scale)}</td>
               </tr>
             );
           })}
+          <tr className="bg-slate-100 font-black">
+            <td className="border border-slate-400 px-2 py-0.5">Total des points</td>
+            <td className="border border-slate-400 px-1 py-0.5 text-center">{totals.max ? `${fmt(totals.points)} / ${totals.max}` : '—'}</td>
+            <td className="border border-slate-400" colSpan={2} />
+          </tr>
         </tbody>
       </table>
 

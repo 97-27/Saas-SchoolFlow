@@ -141,8 +141,8 @@ export function teachersOfClass(slug: string, cls: string) {
 }
 
 /**
- * Classes réellement « actives » : au moins un élève inscrit, OU un enseignant à qui la fiche attribue
- * explicitement la classe, OU une classe créée par la Direction (Classes & Niveaux). Les autres (ex. 2nde,
+ * Classes réellement « actives » : au moins un élève inscrit, OU une classe ajoutée par la Direction
+ * (Classes & Niveaux). Les autres (ex. 2nde,
  * 1ère, Terminale quand l'école n'en a pas) sont masquées. Si aucune n'est active (école qui démarre),
  * la liste complète est conservée pour ne jamais laisser l'écran vide.
  */
@@ -151,14 +151,8 @@ export function onlyActiveClasses(slug: string, classes: string[]): string[] {
   try {
     const students = getLiveStudents([], slug).filter((s) => s.status !== 'transferred');
     const created = new Set(getExtraClasses().map((c) => c.name.toLowerCase()));
-    const assigned = getLiveStaffUsers(slug)
-      .filter((u) => u.roleId === 'enseignant')
-      .flatMap((u) => splitTeachingList(u.assignedClasses || '').filter((c) => !isAll(c)));
     const active = classes.filter(
-      (c) =>
-        created.has(c.toLowerCase()) ||
-        students.some((s) => String(s.grade || '').toLowerCase() === c.toLowerCase()) ||
-        assigned.some((a) => assignmentCovers(a, c))
+      (c) => created.has(c.toLowerCase()) || students.some((s) => String(s.grade || '').toLowerCase() === c.toLowerCase())
     );
     return active.length > 0 ? active : classes;
   } catch {

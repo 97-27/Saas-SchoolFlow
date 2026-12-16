@@ -24,7 +24,8 @@ export const SECONDAIRE_SERIES = ['2nde A', '2nde C', '1ère A', '1ère C', '1è
 export const MAX_SECTIONS = 10;
 
 // ─── Classes ajoutées par la Direction (en plus des classes standard du cycle) ───
-export type ExtraClass = { name: string; cycle: CycleId };
+/** hidden : classe standard que la Direction a supprimée (ou renommée) pour son école. */
+export type ExtraClass = { name: string; cycle: CycleId; hidden?: boolean };
 export const extraClassesKey = (slug: string) => `schoolflow_extra_classes_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`;
 let extraCache: ExtraClass[] = [];
 
@@ -34,17 +35,29 @@ const pathSlug = () => (typeof window === 'undefined' ? '' : window.location.pat
 export function refreshExtraClasses(slug?: string): ExtraClass[] {
   const s = slug || pathSlug();
   if (typeof window === 'undefined' || !s) return extraCache;
+  splitEntries(readClassEntries(s));
+  return extraCache;
+}
+
+let hiddenCache = new Set<string>();
+const splitEntries = (all: ExtraClass[]) => {
+  extraCache = all.filter((c) => !c.hidden);
+  hiddenCache = new Set(all.filter((c) => c.hidden).map((c) => c.name.toLowerCase()));
+};
+
+/** Tout ce que la Direction a enregistré : classes ajoutées ET classes standard masquées. */
+export function readClassEntries(slug: string): ExtraClass[] {
+  if (typeof window === 'undefined' || !slug) return [];
   try {
-    const p = JSON.parse(localStorage.getItem(extraClassesKey(s)) || '[]');
-    extraCache = Array.isArray(p)
+    const p = JSON.parse(localStorage.getItem(extraClassesKey(slug)) || '[]');
+    return Array.isArray(p)
       ? p
           .filter((x) => x && typeof x.name === 'string' && ['maternelle', 'primaire', 'secondaire'].includes(x.cycle))
-          .map((x) => ({ name: String(x.name).trim(), cycle: x.cycle as CycleId }))
+          .map((x) => ({ name: String(x.name).trim(), cycle: x.cycle as CycleId, ...(x.hidden ? { hidden: true } : {}) }))
       : [];
   } catch {
-    extraCache = [];
+    return [];
   }
-  return extraCache;
 }
 
 // ─── Classes créées DEPUIS UNE FICHE DU PERSONNEL : réservées à l'enseignement, jamais des classes d'élèves ───
@@ -83,7 +96,7 @@ export function saveExtraClasses(slug: string, list: ExtraClass[]): void {
   try {
     localStorage.setItem(extraClassesKey(slug), JSON.stringify(list));
   } catch {}
-  extraCache = list;
+  splitEntries(list);
   lastSignature = ''; // force la mise à jour des menus de classes
 }
 
@@ -109,10 +122,14 @@ export function classesOfLevel(school: Partial<School> | null | undefined, level
 }
 
 export function classesOfCycle(school: Partial<School> | null | undefined, cycle: CycleId): string[] {
-  const extra = extraClassNames(cycle);
-  if (cycle === 'maternelle') return [...MATERNELLE_CLASSES, ...extra];
-  if (cycle === 'primaire') return [...PRIMAIRE_CLASSES, ...extra];
-  return [...SECONDAIRE_LEVELS.flatMap((l) => classesOfLevel(school, l)), ...SECONDAIRE_SERIES, ...extra];
+  const standard =
+    cycle === 'maternelle'
+      ? MATERNELLE_CLASSES
+      : cycle === 'primaire'
+        ? PRIMAIRE_CLASSES
+        : [...SECONDAIRE_LEVELS.flatMap((l) => classesOfLevel(school, l)), ...SECONDAIRE_SERIES];
+  const all = [...standard.filter((c) => !hiddenCache.has(c.toLowerCase())), ...extraClassNames(cycle)];
+  return Array.from(new Set(all));
 }
 
 /** Toutes les classes des cycles activés, dans l'ordre. */

@@ -18,7 +18,7 @@ import {
 } from '@/lib/data/live-store';
 import { GenderBadge } from '@/components/ui/badge';
 import { ClassManager } from '@/components/classes/class-manager';
-import { extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
+import { classesForSchool, cycleOfGrade, refreshExtraClasses } from '@/lib/data/school-structure';
 import {
   School as SchoolIcon,
   Users,
@@ -159,56 +159,40 @@ export function ClassesView({
     return () => window.removeEventListener(DATA_UPDATED_EVENT, on);
   }, [schoolSlug]);
   const cyclesConfig = useMemo(() => {
-    const xm = extraClassNames('maternelle').concat(extraClassNames('primaire'));
-    const xs = extraClassNames('secondaire');
+    // Une classe n'apparaît que si elle compte au moins un élève inscrit.
+    const enrolled = new Set(students.map((s) => s.grade).filter(Boolean));
+    const ordered = [...classesForSchool(currentSchool).filter((c) => enrolled.has(c))];
+    enrolled.forEach((g) => !ordered.includes(g) && ordered.push(g));
+    const low = ordered.filter((c) => ['maternelle', 'primaire'].includes(cycleOfGrade(c) || ''));
+    const high = ordered.filter((c) => cycleOfGrade(c) === 'secondaire');
     return {
       all: {
         label: 'Toutes les Classes',
         sub: 'Vue globale de tous les élèves',
         icon: SchoolIcon,
-        classes: [
-          'Toutes les classes',
-          'Maternelle (P.S.)',
-          'Maternelle (M.S.)',
-          'Maternelle (G.S.)',
-          'CP1',
-          'CP2',
-          'CE1',
-          'CE2',
-          'CM1',
-          'CM2',
-          '6ème',
-          '5ème',
-          '4ème',
-          '3ème',
-          '2nde',
-          '1ère',
-          'Terminale',
-          ...xm,
-          ...xs,
-        ],
+        classes: ['Toutes les classes', ...ordered],
       },
       // Fusion Maternelle + Primaire en un seul bloc
       maternelle: {
         label: 'Maternelle & Primaire',
         sub: 'P.S., M.S., G.S. et du CP1 jusqu’au CM2',
         icon: Sparkles,
-        classes: ['Maternelle (P.S.)', 'Maternelle (M.S.)', 'Maternelle (G.S.)', 'CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2', ...xm],
+        classes: low,
       },
       // Fusion Collège + Lycée en un seul bloc
       college: {
         label: 'Collège & Lycée',
         sub: 'De la 6ème à la Terminale',
         icon: Building2,
-        classes: ['6ème', '5ème', '4ème', '3ème', '2nde', '1ère', 'Terminale', ...xs],
+        classes: high,
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extraTick]);
+  }, [extraTick, students, currentSchool]);
 
   const handleCycleChange = (cycle: 'all' | 'maternelle' | 'college') => {
     setSelectedCycle(cycle);
-    setSelectedClass(cyclesConfig[cycle].classes[0]);
+    setSelectedClass(cyclesConfig[cycle].classes[0] || 'Toutes les classes');
   };
 
   // Élèves selon le cycle et la classe choisie

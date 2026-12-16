@@ -29,6 +29,8 @@ type Props = {
   disabled?: boolean;
   id?: string;
   title?: string;
+  /** Toujours déplier la liste dans la page, sous le champ (tous écrans, aucune fenêtre). */
+  inline?: boolean;
 };
 
 /**
@@ -37,7 +39,7 @@ type Props = {
  *  - téléphone : la liste se déplie SOUS le champ et défile sur place (pas de fenêtre native
  *    qui redimensionne l'écran : plus de saut ni de zoom à l'ouverture du choix).
  */
-export function AdaptiveSelect({ value, onChange, className = '', children, disabled, id, title }: Props) {
+export function AdaptiveSelect({ value, onChange, className = '', children, disabled, id, title, inline = false }: Props) {
   const [mobile, setMobile] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -49,7 +51,7 @@ export function AdaptiveSelect({ value, onChange, className = '', children, disa
     return () => mq.removeEventListener('change', apply);
   }, []);
 
-  if (!mobile) {
+  if (!mobile && !inline) {
     return (
       <select id={id} title={title} disabled={disabled} value={value} onChange={onChange as any} className={className}>
         {children}
@@ -61,7 +63,10 @@ export function AdaptiveSelect({ value, onChange, className = '', children, disa
   const current = options.find((o) => o.value === value);
 
   return (
-    <div className="relative w-full">
+    <div
+      className="relative w-full"
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && !inline && setOpen(false)}
+    >
       <button
         type="button"
         id={id}
@@ -76,7 +81,7 @@ export function AdaptiveSelect({ value, onChange, className = '', children, disa
       {open && (
         <ul
           role="listbox"
-          className="absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto overscroll-contain rounded-2xl border border-emerald-200 bg-white shadow-lg divide-y divide-slate-100"
+          className={`${inline ? 'relative' : 'absolute left-0 right-0 top-full z-30'} mt-1 max-h-56 overflow-y-auto overscroll-contain rounded-2xl border border-emerald-200 bg-white shadow-lg divide-y divide-slate-100`}
         >
           {options.map((o) => {
             const active = o.value === value;

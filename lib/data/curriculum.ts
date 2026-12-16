@@ -8,7 +8,8 @@
  */
 import { TEACHER_SUBJECTS, DEFAULT_TEACHER_SUBJECTS, setTeacherSubjects } from '@/lib/data/teaching';
 
-export type Subj = { name: string; coeff: number };
+/** max = barème propre à la matière (primaire / maternelle) ; absent = barème général de l'école. */
+export type Subj = { name: string; coeff: number; max?: number };
 export type SecondaryGroup = 'g65' | 'g43' | 'lycee';
 export type Curriculum = {
   primaryScale: 10 | 20;
@@ -55,7 +56,8 @@ const cleanSubjects = (list: any): Subj[] => {
     const k = name.toLowerCase();
     if (!name || seen.has(k)) continue;
     seen.add(k);
-    out.push({ name, coeff });
+    const max = Math.min(1000, Math.round(Number(it?.max) || 0));
+    out.push(max >= 1 ? { name, coeff, max } : { name, coeff });
   }
   return out;
 };
@@ -150,17 +152,23 @@ export const num = (v: any): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** Moyenne sur le barème (pondérée par les coefficients), null si aucune note. */
-export function primaryAverage(marks: Record<string, any> | undefined, subjects: Subj[]): number | null {
-  let sum = 0;
-  let w = 0;
+/** Total des points obtenus et total possible, sur les matières déjà notées. */
+export function primaryTotals(marks: Record<string, any> | undefined, subjects: Subj[], scale: number) {
+  let points = 0;
+  let max = 0;
   for (const s of subjects) {
     const n = num(marks?.[s.name]);
     if (n === null) continue;
-    sum += n * s.coeff;
-    w += s.coeff;
+    points += n * s.coeff;
+    max += (s.max || scale) * s.coeff;
   }
-  return w > 0 ? sum / w : null;
+  return { points, max };
+}
+
+/** Moyenne ramenée au barème général : (points obtenus / total possible) × barème. null si aucune note. */
+export function primaryAverage(marks: Record<string, any> | undefined, subjects: Subj[], scale: number): number | null {
+  const t = primaryTotals(marks, subjects, scale);
+  return t.max > 0 ? (t.points / t.max) * scale : null;
 }
 
 /** Appréciation selon la part de la moyenne dans le barème. */

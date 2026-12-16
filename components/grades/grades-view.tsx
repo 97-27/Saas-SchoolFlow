@@ -42,11 +42,7 @@ import {
   Minus,
   BookOpen,
   Layers,
-  Building2,
-  Save,
-  Printer,
-  CheckCircle2,
-  Search,
+  Building2,  Printer,  Search,
   FileText,
   X,
   RotateCcw,
@@ -310,7 +306,6 @@ export function GradesView({
   const [selectedSubject, setSelectedSubject] = useState<string>('Français');
   const [selectedTerm, setSelectedTerm] = useState<'Trimestre 1' | 'Trimestre 2' | 'Trimestre 3'>('Trimestre 1');
   const [searchQuery, setSearchQuery] = useState('');
-  const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Le trimestre suit les dates de fin saisies dans Paramètres : passage automatique + message.
   const { notice: termNotice, dismiss: dismissTermNotice } = useActiveTerm(schoolSlug, currentSchool.currentTerm);
@@ -526,7 +521,7 @@ export function GradesView({
   }, []);
   const termClosedNow = isTermClosed(currentSchool.termEnds, selectedTerm, new Date(nowTick));
   const termUnlock = useTermUnlock(RESTRICTED_TERM_ROLES.includes(sessionRole), selectedTerm, termClosedNow);
-  const inputsLocked = !entryOpen || submittedLocked || termUnlock.locked;
+  const inputsLocked = (!entryOpen && !canEditGradesConfig) || submittedLocked || termUnlock.locked;
   const actorName = () => {
     try {
       const s = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null');
@@ -632,6 +627,15 @@ export function GradesView({
     }
   };
 
+  // Page fermée ou mise en arrière-plan juste après la frappe : on écrit sans attendre le délai.
+  useEffect(() => {
+    const flush = () => {
+      persistEditedGrades(storageKey);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [storageKey]);
+
   // Charger les notes depuis localStorage ou laisser complètement vide
   useEffect(() => {
     if (activeTab === 'pedagogie') return;
@@ -710,7 +714,7 @@ export function GradesView({
       },
     }));
     // Sauvegarde automatique (voir persistEditedGrades) : 0,8 s après la dernière frappe.
-    if (entryOpen) {
+    if (entryOpen || canEditGradesConfig) {
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
       const keyAtTyping = storageKey;
       autosaveTimer.current = setTimeout(() => {
@@ -743,7 +747,6 @@ export function GradesView({
         // Écrit une feuille vide (et non un effacement) pour que la remise à zéro parte en base.
         localStorage.setItem(storageKey, JSON.stringify(emptyMap));
       }
-      setSavedSuccess(false);
     }
   };
 
@@ -797,8 +800,15 @@ export function GradesView({
 
   // Affichage : 5 interrogations d'emblée, le reste sur demande (les notes comptent toutes).
   const [showAllInterros, setShowAllInterros] = useState(false);
-  const interroShown = showAllInterros || interroCols <= INTERROS_VISIBLE ? interroFields : interroFields.slice(0, INTERROS_VISIBLE);
+  // Replié : au moins 5 colonnes, sinon jusqu'à la dernière interrogation saisie. La largeur ne
+  // diminue pas pendant qu'on corrige une note de la même feuille.
+  const keptCols = useRef({ key: '', n: 0 });
+  if (keptCols.current.key !== storageKey) keptCols.current = { key: storageKey, n: 0 };
+  keptCols.current.n = Math.max(keptCols.current.n, highestFilledIndex(Object.values(gradesMap), 'int'));
+  const collapsedCols = Math.min(interroCols, Math.max(INTERROS_VISIBLE, keptCols.current.n));
+  const interroShown = showAllInterros ? interroFields : interroFields.slice(0, collapsedCols);
   const hiddenInterros = interroCols - interroShown.length;
+  const canToggleInterros = interroCols > collapsedCols;
 
   // Traitement et calcul des moyennes
   const processedGrades = useMemo(() => {
@@ -929,38 +939,6 @@ export function GradesView({
     };
   }, [processedGrades]);
 
-  // Enregistrer les notes dans localStorage
-  // Enregistrer les notes dans localStorage
-  const handleSaveGrades = () => {
-    if (!entryOpen) {
-      alert('Action impossible : Les portails de saisie des notes sont actuellement fermés par la Direction des Études.');
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      try {
-        // Fusionne avec la version la plus fraîche présente en stockage plutôt que d'écraser à
-        // l'aveugle avec la seule copie en mémoire — si un autre enseignant/appareil a ajouté un
-        // élève ou une entrée sur cette même classe/matière/trimestre depuis le dernier
-        // chargement de cette page, sa note n'est pas effacée par cette sauvegarde.
-        const raw = localStorage.getItem(storageKey);
-        const fresh: Record<string, GradeEntry> = raw ? JSON.parse(raw) : {};
-        // Élèves sans fiche dans la version fraîche : on garde la ligne affichée ; pour les
-        // autres, seules les cases modifiées sur cet écran remplacent la version fraîche.
-        const merged: Record<string, GradeEntry> = { ...gradesMap, ...fresh };
-        for (const [id, fields] of Object.entries(editedRef.current)) {
-          merged[id] = { ...(merged[id] || gradesMap[id]), ...fields } as GradeEntry;
-        }
-        localStorage.setItem(storageKey, JSON.stringify(merged));
-        editedRef.current = {};
-        setGradesMap(merged);
-      } catch (e) {
-        // ignore
-      }
-    }
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 5000);
-  };
-
   // Filtrage des fiches de cours pédagogiques
   const filteredLessonSheets = useMemo(() => {
     return mockLessonSheets.filter((sheet) => {
@@ -1017,28 +995,6 @@ export function GradesView({
               <span>Effacer / Réinitialiser</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleSaveGrades}
-              disabled={inputsLocked}
-              className={`inline-flex flex-1 sm:flex-none whitespace-nowrap items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white transition-all transform shadow-sm ${
-                entryOpen
-                  ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-emerald-600/30 hover:-translate-y-0.5 cursor-pointer'
-                  : 'bg-slate-400 opacity-60 cursor-not-allowed'
-              }`}
-            >
-              {entryOpen ? (
-                <>
-                  <Save className="w-4 h-4" />
-                  <span>Enregistrer les Notes</span>
-                </>
-              ) : (
-                <>
-                  <Lock className="w-4 h-4" />
-                  <span>Portail Fermé</span>
-                </>
-              )}
-            </button>
           </div>
         ) : (
           <div className="flex items-center gap-2 flex-wrap">
@@ -1159,12 +1115,12 @@ export function GradesView({
           >
             <span className={`w-2 h-2 rounded-full ${averagesOpenNow ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
             {averagesOpenNow ? 'OUVERTES' : 'FERMÉES'}
-            {(portalStatus.averagesMode || 'open') === 'scheduled' ? ' · programmées' : ''}
+            {(portalStatus.averagesMode || 'closed') === 'scheduled' ? ' · programmées' : ''}
           </span>
           {canEditGradesConfig && (
             <>
               <select
-                value={portalStatus.averagesMode || 'open'}
+                value={portalStatus.averagesMode || 'closed'}
                 onChange={(e) => updateAverages({ averagesMode: e.target.value as 'open' | 'closed' | 'scheduled' })}
                 className="px-2 py-1 rounded-lg border border-slate-300 text-[11px] font-bold text-slate-800 cursor-pointer"
                 aria-label="Mode des moyennes"
@@ -1173,7 +1129,7 @@ export function GradesView({
                 <option value="closed">Fermées</option>
                 <option value="scheduled">Programmées (dates)</option>
               </select>
-              {(portalStatus.averagesMode || 'open') === 'scheduled' && (
+              {(portalStatus.averagesMode || 'closed') === 'scheduled' && (
                 <>
                   <label className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
                     Début
@@ -1249,7 +1205,7 @@ export function GradesView({
       {activeTab !== 'pedagogie' && <TermUnlockRequests enabled={['fondateur', 'fondateur_adjoint', 'directeur'].includes(sessionRole)} />}
 
       {/* Alerte si le portail est fermé */}
-      {!entryOpen && activeTab !== 'pedagogie' && (
+      {!entryOpen && !canEditGradesConfig && activeTab !== 'pedagogie' && (
         <div className="bg-rose-50 border-2 border-rose-300 text-rose-950 p-4 rounded-2xl flex items-start sm:items-center justify-between gap-3 shadow-xs">
           <div className="flex items-start sm:items-center gap-3">
             <ShieldAlert className="w-6 h-6 text-rose-600 shrink-0 mt-0.5 sm:mt-0" />
@@ -1262,21 +1218,6 @@ export function GradesView({
               </p>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Alerte succès de sauvegarde */}
-      {savedSuccess && activeTab !== 'pedagogie' && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-2xl flex items-center justify-between text-xs font-semibold shadow-xs animate-in fade-in">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span>
-              Toutes les notes, moyennes et appréciations de la classe de <strong>{selectedClass}</strong> en <strong>{selectedSubject}</strong> ({selectedTerm}) ont été enregistrées avec succès !
-            </span>
-          </div>
-          <button type="button" onClick={() => setSavedSuccess(false)} className="text-emerald-700 font-bold hover:text-emerald-950">
-            ✕
-          </button>
         </div>
       )}
 
@@ -1585,7 +1526,7 @@ export function GradesView({
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Note Max / Min</span>
               <span className="text-xl font-black text-slate-900 font-heading">
-                {classStats.maxNote} / {classStats.minNote}
+                {averagesVisible ? `${classStats.maxNote} / ${classStats.minNote}` : '🔒'}
               </span>
               <span className="text-[10px] text-slate-500 block">Extrêmes calculés</span>
             </div>
@@ -1683,7 +1624,7 @@ export function GradesView({
                     {interroShown.map((f, i) => (
                       <th key={f} className="py-3 px-1.5 text-center bg-blue-50/40 text-blue-900 w-16">Int. {i + 1}</th>
                     ))}
-                    {interroCols > INTERROS_VISIBLE && (
+                    {canToggleInterros && (
                       <th className="py-2 px-1.5 text-center bg-blue-50/40">
                         <button
                           type="button"
@@ -1706,7 +1647,7 @@ export function GradesView({
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {filteredGrades.length === 0 ? (
                     <tr>
-                      <td colSpan={6 + interroShown.length + (interroCols > INTERROS_VISIBLE ? 1 : 0) + devoirCols} className="py-12 text-center text-slate-400">
+                      <td colSpan={6 + interroShown.length + (canToggleInterros ? 1 : 0) + devoirCols} className="py-12 text-center text-slate-400">
                         Aucun élève trouvé dans la classe {selectedClass}.
                       </td>
                     </tr>
@@ -1719,7 +1660,9 @@ export function GradesView({
                           <td className="py-2.5 pl-4 pr-2 text-center">
                             <span
                               className={`inline-flex items-center justify-center w-6 h-6 rounded-lg font-mono font-bold text-[11px] ${
-                                g.rank === 1
+                                !averagesVisible
+                                  ? 'text-slate-400 bg-slate-100'
+                                  : g.rank === 1
                                   ? 'bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs'
                                   : g.rank === 2
                                   ? 'bg-slate-200 text-slate-800'
@@ -1730,7 +1673,7 @@ export function GradesView({
                                   : 'text-slate-300'
                               }`}
                             >
-                              {g.rank ? `${g.rank}${g.rank === 1 ? 'er' : 'e'}` : (idx + 1).toString().padStart(2, '0')}
+                              {averagesVisible && g.rank ? `${g.rank}${g.rank === 1 ? 'er' : 'e'}` : (idx + 1).toString().padStart(2, '0')}
                             </span>
                           </td>
 
@@ -1762,7 +1705,7 @@ export function GradesView({
                               />
                             </td>
                           ))}
-                          {interroCols > INTERROS_VISIBLE && <td className="bg-blue-50/20" />}
+                          {canToggleInterros && <td className="bg-blue-50/20" />}
 
                           {devoirFields.map((f) => (
                             <td key={f} className="py-2 px-1 text-center bg-amber-50/30">
@@ -1817,7 +1760,7 @@ export function GradesView({
                           <td className="py-2 px-3">
                             <input
                               type="text"
-                              value={entry.customAppreciation || g.appreciation}
+                              value={entry.customAppreciation || (averagesVisible ? g.appreciation : '')}
                               placeholder="Appréciation du professeur..."
                               disabled={inputsLocked}
                               onChange={(e) => handleNoteChange(g.studentId, 'customAppreciation', e.target.value)}

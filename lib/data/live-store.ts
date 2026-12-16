@@ -2006,6 +2006,8 @@ export interface GradesPortalStatus {
   validationMode?: 'open' | 'closed' | 'scheduled';
   validationStart?: string;
   validationEnd?: string;
+  /** Primaire / maternelle : la Direction autorise les enseignants à consulter les bulletins. */
+  primaryBulletinsForTeachers?: boolean;
 }
 
 /** Fenêtre ouverte / fermée / programmée entre deux dates-heures (heure locale de l'appareil). */
@@ -2035,7 +2037,7 @@ export function isEntryOpen(status: GradesPortalStatus, now: number = Date.now()
 
 /** Les moyennes sont-elles ouvertes aux enseignants à l'instant donné ? */
 export function isAveragesOpen(status: GradesPortalStatus, now: number = Date.now()): boolean {
-  return isWindowOpen(status.averagesMode, status.averagesStart, status.averagesEnd, 'open', now);
+  return isWindowOpen(status.averagesMode, status.averagesStart, status.averagesEnd, 'closed', now);
 }
 
 /** La validation des bulletins est-elle ouverte aux enseignants ? (fermée par défaut) */

@@ -1102,7 +1102,7 @@ export function BulletinsView({
       <div className="bg-white rounded-xl border border-slate-200/90 px-3 py-2.5 shadow-xs space-y-2 print:hidden">
         <WindowControl
           label="Moyennes (enseignants)"
-          mode={portal.averagesMode || 'open'}
+          mode={portal.averagesMode || 'closed'}
           start={portal.averagesStart}
           end={portal.averagesEnd}
           isOpen={averagesOpen}

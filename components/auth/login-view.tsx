@@ -1449,8 +1449,9 @@ export function LoginView({
                     <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">11 Profils d'Accès</span>
                   </label>
                   <div className="relative">
-                    <Briefcase className="w-4 h-4 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Briefcase className="w-4 h-4 text-emerald-600 absolute left-3.5 top-[19px] -translate-y-1/2 pointer-events-none z-10" />
                     <AdaptiveSelect
+                      inline
                       value={selectedRole === 'autre' && selectedPoste ? `autre|${selectedPoste}` : selectedRole}
                       onChange={(e) => {
                         const raw = e.target.value;
@@ -1482,7 +1483,7 @@ export function LoginView({
                       <option value="parent">👨‍👩‍👧 Parent d'Élève (Espace Famille)</option>
                       <option value="eleve">🎒 Élève</option>
                     </AdaptiveSelect>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-[19px] -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
 
