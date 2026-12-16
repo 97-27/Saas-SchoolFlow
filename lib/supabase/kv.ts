@@ -98,7 +98,7 @@ export type MergeResult = { value: string } | { refused: string };
  *  - ne supprime que ce que l'appareil avait déjà vu (baseIds) et a retiré.
  * Sans baseIds (premier envoi depuis cet appareil), rien n'est supprimé : simple union.
  */
-export function mergeKvValue(currentRaw: string | null, incomingRaw: string, baseIds: string[] | null): MergeResult {
+export function mergeKvValue(currentRaw: string | null, incomingRaw: string, baseIds: string[] | null, deep = false): MergeResult {
   if (currentRaw === null || currentRaw === incomingRaw) return { value: incomingRaw };
   const current = parse(currentRaw);
   const incoming = parse(incomingRaw);
@@ -111,7 +111,28 @@ export function mergeKvValue(currentRaw: string | null, incomingRaw: string, bas
       if (base.has(k)) continue; // vu puis retiré par cet appareil
       result[k] = v; // ajouté par un autre appareil
     }
-    return { value: JSON.stringify({ ...result, ...incoming }) };
+    if (!deep) return { value: JSON.stringify({ ...result, ...incoming }) };
+    // Case par case : une case que l'appareil n'a pas modifiée (même valeur qu'avant sa saisie, ou
+    // vide sans avoir jamais été vue remplie) garde la valeur de la base.
+    const seen = new Map<string, string>();
+    for (const t of base) {
+      const i = t.indexOf('\u001f');
+      const j = t.indexOf('\u001f', i + 1);
+      if (j > 0) seen.set(t.slice(0, j), t.slice(j + 1));
+    }
+    for (const [k, v] of Object.entries(incoming)) {
+      const cur = (current as Record<string, any>)[k];
+      if (!isPlainObject(cur) || !isPlainObject(v)) {
+        result[k] = v;
+        continue;
+      }
+      const rec: Record<string, any> = { ...cur };
+      for (const [f, val] of Object.entries(v as Record<string, any>)) {
+        if (!(f in rec) || String(val ?? '') !== (seen.get(`${k}\u001f${f}`) ?? '')) rec[f] = val;
+      }
+      result[k] = rec;
+    }
+    return { value: JSON.stringify(result) };
   }
 
   if (isIdList(current) && isIdList(incoming)) {

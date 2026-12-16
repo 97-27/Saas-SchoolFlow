@@ -5,12 +5,12 @@ import { AlertTriangle, ChevronDown, UserCheck, Users } from 'lucide-react';
 import { DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { getSubjectsForClass } from '@/components/grades/grades-view';
 import { classesOfCycle } from '@/lib/data/school-structure';
-import { isConduite, readClassTeam, saveClassTeam, teacherNamesFor, teachersOfClass, type ClassTeam } from '@/lib/data/teacher-scope';
+import { onlyActiveClasses, isConduite, readClassTeam, saveClassTeam, teacherNamesFor, teachersOfClass, type ClassTeam } from '@/lib/data/teacher-scope';
 import type { School } from '@/lib/data/types';
 
 /**
- * ÉQUIPE PÉDAGOGIQUE (Direction) : le professeur principal de chaque classe (c'est lui qui note la
- * Conduite) et la trace des matières qui n'ont encore AUCUN professeur dans « Administration & Codes ».
+ * ÉQUIPE PÉDAGOGIQUE (Direction) : le professeur principal de chaque classe (la Conduite est notée
+ * par la Direction) et la trace des matières qui n'ont encore AUCUN professeur dans « Administration & Codes ».
  */
 export function ClassTeamPanel({ schoolSlug, school }: { schoolSlug: string; school: School }) {
   const [open, setOpen] = useState(false);
@@ -28,7 +28,7 @@ export function ClassTeamPanel({ schoolSlug, school }: { schoolSlug: string; sch
     return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
   }, [schoolSlug]);
 
-  const classes = useMemo(() => classesOfCycle(school, 'secondaire'), [school]);
+  const classes = useMemo(() => onlyActiveClasses(schoolSlug, classesOfCycle(school, 'secondaire')), [school, schoolSlug, tick]);
 
   // Trace : pour chaque classe, les matières sans professeur et l'absence de professeur principal.
   const gaps = useMemo(
@@ -54,7 +54,7 @@ export function ClassTeamPanel({ schoolSlug, school }: { schoolSlug: string; sch
     saveClassTeam(schoolSlug, next);
     setTeam(next);
     window.dispatchEvent(new Event(DATA_UPDATED_EVENT));
-    setMsg(t ? `✓ ${t.fullName} est professeur principal de ${cls} : il note la Conduite.` : `Professeur principal retiré pour ${cls}.`);
+    setMsg(t ? `✓ ${t.fullName} est professeur principal de ${cls}.` : `Professeur principal retiré pour ${cls}.`);
     window.setTimeout(() => setMsg(''), 3500);
   };
 
@@ -78,7 +78,7 @@ export function ClassTeamPanel({ schoolSlug, school }: { schoolSlug: string; sch
         <div className="space-y-2.5 text-xs">
           {msg && <p className="px-3 py-2 rounded-xl bg-white border border-emerald-200 font-bold text-emerald-900">{msg}</p>}
           <p className="text-slate-600 leading-snug">
-            Les professeurs viennent des fiches de « Administration & Codes » (classes et matières cochées). Le <b>professeur principal</b> note la <b>Conduite</b> de chaque élève de sa classe.
+            Les professeurs viennent des fiches de « Administration & Codes » (classes et matières cochées). La <b>Conduite</b> est notée par la Direction uniquement.
           </p>
           {gaps.map((g) => {
             const candidates = teachersOfClass(schoolSlug, g.cls);

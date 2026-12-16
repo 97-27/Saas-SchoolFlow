@@ -339,13 +339,13 @@ export function isServiceInvoice(inv: Invoice): boolean {
 
 let lastSaveAlertAt = 0;
 /** Prévient l'utilisateur qu'un enregistrement n'a pas été confirmé par la base (1 fois / 10 s). */
-export function notifySaveFailure(what: string): void {
+export function notifySaveFailure(what: string, reason = ''): void {
   if (typeof window === 'undefined') return;
   const now = Date.now();
   if (now - lastSaveAlertAt < 10000) return;
   lastSaveAlertAt = now;
   window.alert(
-    `Attention : ${what} n'a pas pu être enregistrée sur le serveur (connexion ou droits insuffisants). ` +
+    `Attention : ${what} n'a pas pu être enregistrée sur le serveur (${reason || 'connexion ou droits insuffisants'}). ` +
       'La modification risque de ne pas être visible sur les autres postes : vérifiez la connexion puis recommencez.'
   );
 }
@@ -3679,9 +3679,9 @@ export function saveLiveStaffUsers(
       if (u.id) pendingStaffSaves.set(u.id, { user: u, at: Date.now() });
       saveStaffUserToSupabase(u, slug, allowCodeChange)
         .then((ok) => {
-          if (ok === false) {
+          if (ok !== true) {
             if (u.id) pendingStaffSaves.delete(u.id);
-            notifySaveFailure(`le compte de ${u.fullName || 'ce membre'}`);
+            notifySaveFailure(`le compte de ${u.fullName || 'ce membre'}`, ok);
           } else setTimeout(() => syncSchoolDataWithServer(slug, true), 500);
         })
         .catch(() => {

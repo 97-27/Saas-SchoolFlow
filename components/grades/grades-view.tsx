@@ -22,7 +22,7 @@ import {
 import { GenderBadge } from '@/components/ui/badge';
 import { secondaryOverrideFor } from '@/lib/data/curriculum';
 import { WindowControl } from '@/components/grades/window-control';
-import { getTeacherScope, classAllowed, subjectAllowed, isConduite, isMainTeacherOf, onlyActiveClasses } from '@/lib/data/teacher-scope';
+import { getTeacherScope, classAllowed, subjectAllowedIn, isConduite, onlyActiveClasses } from '@/lib/data/teacher-scope';
 import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
 import { getGradesSubmission, setGradesSubmission, type GradesSubmission } from '@/lib/data/grades-submissions';
 import {
@@ -419,8 +419,7 @@ export function GradesView({
   const currentSubjects = useMemo(() => {
     const all = getSubjectsForClass(selectedClass);
     if (!teacherScope) return all;
-    const main = isMainTeacherOf(teacherScope, schoolSlug, selectedClass);
-    return all.filter((sub) => (isConduite(sub.name) ? main : subjectAllowed(teacherScope, sub.name)));
+    return all.filter((sub) => subjectAllowedIn(teacherScope, selectedClass, sub.name));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedClass, teacherScope, scopeTick]);
 
@@ -692,9 +691,12 @@ export function GradesView({
       if (firstDot >= 0) val = val.slice(0, firstDot + 1) + val.slice(firstDot + 1).replace(/\./g, '');
       if (val !== '' && Number(val) > 20) return;
     }
+    // Conduite : une seule note ; d'anciennes notes d'interrogation ou de devoir sont vidées.
+    const extra: Partial<GradeEntry> = {};
+    if (isConduite(selectedSubject)) Object.keys(gradesMap[studentId] || {}).filter((k) => /^(int|dev)\d+$/.test(k)).forEach((k) => (extra[k] = ''));
     editedRef.current = {
       ...editedRef.current,
-      [studentId]: { ...(editedRef.current[studentId] || {}), [field]: val },
+      [studentId]: { ...(editedRef.current[studentId] || {}), ...extra, [field]: val },
     };
     setGradesMap((prev) => ({
       ...prev,
@@ -710,6 +712,7 @@ export function GradesView({
           comp: '',
           customAppreciation: '',
         }),
+        ...extra,
         [field]: val,
       },
     }));
@@ -809,6 +812,46 @@ export function GradesView({
   const interroShown = showAllInterros ? interroFields : interroFields.slice(0, collapsedCols);
   const hiddenInterros = interroCols - interroShown.length;
   const canToggleInterros = interroCols > collapsedCols;
+
+  const conduite = isConduite(selectedSubject);
+
+  // Notes saisies dans la mauvaise matière : on les déplace vers une autre matière de la même classe.
+  const [moveTo, setMoveTo] = useState('');
+  const [moveMsg, setMoveMsg] = useState('');
+  const keyFor = (subject: string) => `schoolflow_grades_${schoolSlug}_${selectedClass}_${subject.replace(/\s+/g, '_')}_${selectedTerm.replace(/\s+/g, '_')}`;
+  const hasValue = (e: GradeEntry | undefined) => !!e && Object.values(e).some((v) => String(v ?? '').trim() !== '');
+  const moveTargets = currentSubjects.filter((s) => s.name !== selectedSubject && !isConduite(s.name));
+  const handleMoveNotes = async () => {
+    if (!moveTo || inputsLocked) return;
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    persistEditedGrades(storageKey);
+    const read = (k: string): Record<string, GradeEntry> => {
+      try {
+        return JSON.parse(localStorage.getItem(k) || '{}') || {};
+      } catch {
+        return {};
+      }
+    };
+    const source = read(storageKey);
+    const moved = classStudents.filter((s) => hasValue(source[s.id]));
+    if (moved.length === 0) return setMoveMsg('Aucune note à déplacer.');
+    if (!canEditGradesConfig && getGradesSubmission(schoolSlug, selectedClass, moveTo, selectedTerm)) return setMoveMsg(`Les notes de ${moveTo} sont clôturées.`);
+    const target = read(keyFor(moveTo));
+    if (moved.some((s) => hasValue(target[s.id]))) return setMoveMsg(`Impossible : il y a déjà des notes en ${moveTo}. Effacez-les d’abord pour ne rien écraser.`);
+    if (!(await askConfirm(`Déplacer les notes de ${moved.length} élève(s) de ${selectedSubject} vers ${moveTo} (${selectedClass}, ${selectedTerm}) ?`, { confirmLabel: 'Déplacer' }))) return;
+    const nextSource = { ...source };
+    for (const s of moved) {
+      target[s.id] = { ...source[s.id] };
+      nextSource[s.id] = Object.fromEntries(Object.keys(source[s.id]).map((k) => [k, ''])) as GradeEntry;
+    }
+    localStorage.setItem(keyFor(moveTo), JSON.stringify(target));
+    localStorage.setItem(storageKey, JSON.stringify(nextSource));
+    setGradesMap(nextSource);
+    setSelectedSubject(moveTo);
+    setMoveTo('');
+    setMoveMsg(`✓ Notes déplacées vers ${moveTo}.`);
+    window.setTimeout(() => setMoveMsg(''), 5000);
+  };
 
   // Traitement et calcul des moyennes
   const processedGrades = useMemo(() => {
@@ -1573,6 +1616,18 @@ export function GradesView({
               </div>
             </div>
 
+            {!conduite && !inputsLocked && moveTargets.length > 0 && (
+              <div className="px-4 py-2.5 border-b border-slate-100 bg-white flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-bold text-slate-600">Mauvaise matière ? Déplacer ces notes vers</span>
+                <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} aria-label="Matière de destination" className="px-2 py-1.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white max-w-full">
+                  <option value="">Choisir la matière…</option>
+                  {moveTargets.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+                </select>
+                <button type="button" onClick={handleMoveNotes} disabled={!moveTo} className="px-3 py-1.5 rounded-lg font-bold text-white bg-slate-900 disabled:opacity-40 cursor-pointer">Déplacer</button>
+                {moveMsg && <span className="font-bold text-emerald-800">{moveMsg}</span>}
+              </div>
+            )}
+
             {showGradesSettings && (
               <div className="p-4 border-b border-slate-100 bg-white flex flex-col sm:flex-row sm:items-center gap-4">
                 {([
@@ -1615,16 +1670,16 @@ export function GradesView({
 
             {/* Tableau */}
             <div className="overflow-x-auto scrollbar-top">
-              <table className="w-full text-left border-collapse min-w-[1050px]">
+              <table className={`w-full text-left border-collapse ${conduite ? '' : 'min-w-[1050px]'}`}>
                 <thead>
                   <tr className="bg-slate-100/90 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
                     <th className="py-3 pl-4 pr-2 text-center w-12">Rang</th>
                     <th className="py-3 px-3 min-w-[180px]">Matricule & Élève</th>
                     <th className="py-3 px-2 text-center w-12">Genre</th>
-                    {interroShown.map((f, i) => (
+                    {!conduite && interroShown.map((f, i) => (
                       <th key={f} className="py-3 px-1.5 text-center bg-blue-50/40 text-blue-900 w-16">Int. {i + 1}</th>
                     ))}
-                    {canToggleInterros && (
+                    {!conduite && canToggleInterros && (
                       <th className="py-2 px-1.5 text-center bg-blue-50/40">
                         <button
                           type="button"
@@ -1635,13 +1690,13 @@ export function GradesView({
                         </button>
                       </th>
                     )}
-                    {devoirFields.map((f, i) => (
+                    {!conduite && devoirFields.map((f, i) => (
                       <th key={f} className="py-3 px-2 text-center bg-amber-50/50 text-amber-900 whitespace-nowrap min-w-[75px]">Devoir {i + 1}</th>
                     ))}
-                    <th className="py-3 px-1.5 text-center bg-emerald-50/60 text-emerald-950 w-20">Composition</th>
-                    <th className="py-3 px-2 text-center bg-emerald-100/80 text-emerald-950 font-black w-24">Moyenne Finale</th>
-                    <th className="py-3 px-3 min-w-[220px]">Appréciation du Professeur</th>
-                    {canSendToParents && <th className="py-3 pr-4 px-3 min-w-[250px] bg-emerald-50/60 text-emerald-900">Envoi aux parents</th>}
+                    <th className="py-3 px-1.5 text-center bg-emerald-50/60 text-emerald-950 w-20">{conduite ? 'Conduite /20' : 'Composition'}</th>
+                    {!conduite && <th className="py-3 px-2 text-center bg-emerald-100/80 text-emerald-950 font-black w-24">Moyenne Finale</th>}
+                    {!conduite && <th className="py-3 px-3 min-w-[220px]">Appréciation du Professeur</th>}
+                    {!conduite && canSendToParents && <th className="py-3 pr-4 px-3 min-w-[250px] bg-emerald-50/60 text-emerald-900">Envoi aux parents</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -1690,7 +1745,7 @@ export function GradesView({
                             <GenderBadge gender={g.gender} />
                           </td>
 
-                          {interroShown.map((f) => (
+                          {!conduite && interroShown.map((f) => (
                             <td key={f} className="py-2 px-1 text-center bg-blue-50/20">
                               <input
                                 type="text"
@@ -1705,9 +1760,9 @@ export function GradesView({
                               />
                             </td>
                           ))}
-                          {canToggleInterros && <td className="bg-blue-50/20" />}
+                          {!conduite && canToggleInterros && <td className="bg-blue-50/20" />}
 
-                          {devoirFields.map((f) => (
+                          {!conduite && devoirFields.map((f) => (
                             <td key={f} className="py-2 px-1 text-center bg-amber-50/30">
                               <input
                                 type="text"
@@ -1737,7 +1792,7 @@ export function GradesView({
                             />
                           </td>
 
-                          <td className="py-2.5 px-2 text-center bg-emerald-50/50 font-mono font-black text-xs">
+                          {!conduite && <td className="py-2.5 px-2 text-center bg-emerald-50/50 font-mono font-black text-xs">
                             {!averagesVisible ? (
                               <span className="text-slate-400 text-[10px] font-semibold" title="Moyennes fermées par la Direction">🔒</span>
                             ) : g.moyenne !== null ? (
@@ -1755,9 +1810,9 @@ export function GradesView({
                             ) : (
                               <span className="text-slate-300 font-mono font-normal">—</span>
                             )}
-                          </td>
+                          </td>}
 
-                          <td className="py-2 px-3">
+                          {!conduite && <td className="py-2 px-3">
                             <input
                               type="text"
                               value={entry.customAppreciation || (averagesVisible ? g.appreciation : '')}
@@ -1766,9 +1821,9 @@ export function GradesView({
                               onChange={(e) => handleNoteChange(g.studentId, 'customAppreciation', e.target.value)}
                               className="w-full px-2.5 py-1 text-xs text-slate-800 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                             />
-                          </td>
+                          </td>}
 
-                          {canSendToParents && (() => {
+                          {!conduite && canSendToParents && (() => {
                             const choice = sendChoice[g.studentId] || '';
                             const msg = notesMessage(g.studentId, g.grades, g.fullName, g.grade, choice, averagesVisible ? g.moyenne : null);
                             const smsUrl = msg ? `sms:+${msg.phone}?&body=${encodeURIComponent(msg.text)}` : '';

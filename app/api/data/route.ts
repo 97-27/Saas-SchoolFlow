@@ -256,6 +256,20 @@ export async function POST(request: NextRequest) {
             }
           } catch {}
         }
+        if (!saved) {
+          const others = (await getStaffUsersFromSupabase(slug)).filter((s: any) => s.id !== staff.id);
+          const same = (a: unknown, b: unknown) => !!a && String(a).trim().toUpperCase() === String(b || '').trim().toUpperCase();
+          const byCode: any = others.find((s: any) => same(s.authCode, rawCode));
+          const byMat: any = others.find((s: any) => same(s.matricule, staff.matricule));
+          return jsonError(
+            byCode
+              ? `Le code ${rawCode} est déjà utilisé par ${byCode.fullName}. Générez un autre code.`
+              : byMat
+                ? `Le matricule ${staff.matricule} est déjà attribué à ${byMat.fullName}.`
+                : 'La base a refusé cette fiche.',
+            409
+          );
+        }
         return ok(saved);
       }
       // Un membre non administrateur ne peut modifier que SES coordonnées, jamais son rôle,

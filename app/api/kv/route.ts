@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   for (const change of changes) {
     const key = typeof change?.key === 'string' ? change.key : '';
     const value = typeof change?.value === 'string' ? change.value : null;
-    const baseIds = Array.isArray(change?.baseIds) ? change.baseIds.map(String).slice(0, 100000) : null;
+    const baseIds = Array.isArray(change?.baseIds) ? change.baseIds.map(String).slice(0, 300000) : null;
 
     const fam = kvFamilyForKey(key, slug);
     if (!fam || value === null) {
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
       results.push({ key, ok: false, error: 'Lecture impossible pour le moment.' });
       continue;
     }
-    const merged = mergeKvValue(current ? current.value : null, value, baseIds);
+    const merged = mergeKvValue(current ? current.value : null, value, baseIds, !!fam.deep);
     if ('refused' in merged) {
       results.push({ key, ok: false, refused: true, error: merged.refused, value: current?.value ?? null, updatedAt: current?.updatedAt ?? null, ids: kvIds(current?.value) });
       continue;

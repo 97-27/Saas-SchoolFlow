@@ -1,7 +1,7 @@
 'use client';
 
 import { DATA_UPDATED_EVENT } from '@/lib/data/live-store';
-import { kvFamilyForKey, kvIdsOf } from '@/lib/data/cloud-kv-keys';
+import { kvFamilyForKey, kvIdsOf, kvFieldTokens } from '@/lib/data/cloud-kv-keys';
 import { reportClientError } from '@/lib/client/error-report';
 
 /**
@@ -64,6 +64,16 @@ function canPush(key: string): boolean {
   if (!activeSlug) return false;
   const fam = kvFamilyForKey(key, activeSlug);
   return !!fam && fam.write.includes(currentRole());
+}
+
+/** Valeur d'une donnée « case par case » juste avant la première modification non envoyée. */
+const prevStoreKey = (slug: string) => `schoolflow_kv_prev_v1_${slug}`;
+const loadPrev = () => readJson<Record<string, string>>(prevStoreKey(activeSlug), {});
+function savePrev(key: string, value: string | null): void {
+  const prev = loadPrev();
+  if (value === null) delete prev[key];
+  else prev[key] = value;
+  rawSet(prevStoreKey(activeSlug), JSON.stringify(prev));
 }
 
 function loadBases(): Record<string, string[] | null> {
@@ -141,7 +151,9 @@ export async function flushCloudKv(keepalive = false): Promise<void> {
       continue;
     }
     sentVersions.set(key, editVersion.get(key) || 0);
-    changes.push({ key, value, baseIds: key in bases ? bases[key] : null });
+    const ids = key in bases ? bases[key] : null;
+    const before = kvFamilyForKey(key, activeSlug)?.deep ? loadPrev()[key] : undefined;
+    changes.push({ key, value, baseIds: before === undefined ? ids : [...(ids || []), ...kvFieldTokens(before)] });
   }
   if (dropped.length) saveDirty(loadDirty().filter((k) => !dropped.includes(k)));
   if (!changes.length) {
@@ -173,14 +185,19 @@ export async function flushCloudKv(keepalive = false): Promise<void> {
       if (r.ok) {
         if (!editedSince) {
           done.push(key);
+          savePrev(key, null);
           if (typeof r.value === 'string' && applyServerValue(key, r.value)) updated.push(key);
-        } else if (Array.isArray(r.ids)) {
-          saveBase(key, r.ids);
+        } else {
+          if (Array.isArray(r.ids)) saveBase(key, r.ids);
+          // Modifiée pendant l'envoi : ce qui vient d'être envoyé devient la référence.
+          const sent = changes.find((c) => c.key === key);
+          if (sent && kvFamilyForKey(key, slug)?.deep) savePrev(key, sent.value);
         }
       } else if (r.refused || r.forbidden) {
         // Envoi refusé : la base reste la référence, l'écran est remis à jour avec elle.
         refusedCount++;
         done.push(key);
+        savePrev(key, null);
         if (typeof r.value === 'string' && applyServerValue(key, r.value)) updated.push(key);
       } else {
         done.push(key); // donnée non reconnue ou trop grosse : inutile de réessayer en boucle
@@ -260,7 +277,7 @@ export async function pullCloudKv(full = false): Promise<void> {
     }
     if (maxUpdated) {
       // 2 s de recouvrement pour ne rien manquer d'une écriture simultanée.
-      const t = new Date(Date.parse(maxUpdated) - 2000).toISOString();
+      const t = new Date(Date.parse(maxUpdated) - 60000).toISOString();
       rawSet(cursorStoreKey(slug, role), t);
     }
     if (!migrated) rawSet(migratedStoreKey(slug, role), 'true');
@@ -325,6 +342,9 @@ function patchLocalStorage(): void {
   proto.setItem = function (this: Storage, key: string, value: string) {
     const isLocal = typeof window !== 'undefined' && this === window.localStorage;
     const synced = isLocal && !!activeSlug && canPush(String(key));
+    if (synced && !applyingRemote && kvFamilyForKey(String(key), activeSlug)?.deep && !(String(key) in loadPrev())) {
+      savePrev(String(key), this.getItem(String(key)) ?? '{}');
+    }
     try {
       original.call(this, key, value);
       if (synced) memoryOnly.delete(String(key));

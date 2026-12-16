@@ -226,7 +226,7 @@ export function ServiceMonthsTracker({ service, schoolSlug, schoolName }: { serv
                       <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{r.grade}</td>
                       <td className="px-3 py-2 text-slate-600">
                         <div>{r.guardian}</div>
-                        <div className="mt-1"><ParentContact phone={r.phone} email={emails[r.id]} name={r.guardian} message={message} subject={`Rappel ${label}`} size="xs" /></div>
+                        <div className="mt-1"><ParentContact full phone={r.phone} email={emails[r.id]} name={r.guardian} message={message} subject={`Rappel ${label}`} size="xs" /></div>
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap gap-1">

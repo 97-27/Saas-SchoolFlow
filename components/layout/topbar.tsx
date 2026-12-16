@@ -15,6 +15,7 @@ import {
 } from '@/lib/data/live-store';
 import { uploadAvatarToSupabase } from '@/lib/supabase/remote';
 import { NotificationCenter } from '@/components/layout/notification-center';
+import { CoverScreen } from '@/components/layout/cover-screen';
 import { YearSwitcher } from '@/components/layout/year-switcher';
 import { DeviceDiagnostic } from '@/components/layout/device-diagnostic';
 import {
@@ -57,6 +58,15 @@ export function Topbar({
   breadcrumbs = ['Tableau de bord', "Vue d'ensemble"],
 }: TopbarProps) {
   const router = useRouter();
+  // Écran d'accueil : masque les chiffres ; conservé si la page est rechargée.
+  const [cover, setCoverState] = useState(false);
+  useEffect(() => {
+    setCoverState(sessionStorage.getItem('schoolflow_cover_open') === '1');
+  }, []);
+  const setCover = (on: boolean) => {
+    sessionStorage.setItem('schoolflow_cover_open', on ? '1' : '0');
+    setCoverState(on);
+  };
   // École pilote : clé historique non suffixée. Toute autre école : clé dédiée — le repli
   // précédent vers la clé globale non suffixée faisait que la cloche de notifications de cette
   // barre supérieure (active sur toutes les pages admin) pouvait afficher les messages parents
@@ -683,14 +693,15 @@ export function Topbar({
           </button>
 
           {/* Mobile School Title Dynamique */}
-          <div className="flex items-center gap-1.5 sm:hidden truncate max-w-[200px]">
+          <button type="button" onClick={() => setCover(true)} title="Écran d’accueil" className="flex items-center gap-1.5 sm:hidden truncate max-w-[200px] cursor-pointer">
             <span className="text-xs font-bold text-slate-900 truncate">
               {currentSchool.shortName || currentSchool.name}
             </span>
             <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 shrink-0">
               {currentSchool.academicYear}
             </span>
-          </div>
+          </button>
+          {cover && <CoverScreen schoolSlug={schoolSlug} school={currentSchool} roleId={activeSession.roleId} onClose={() => setCover(false)} />}
 
           {/* Breadcrumb (Pandhowan style) */}
           <nav className="hidden sm:flex items-center gap-1.5 text-xs text-slate-500 font-medium">
@@ -701,15 +712,13 @@ export function Topbar({
                   {idx > 0 && (
                     <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
                   )}
-                  <span
-                    className={
-                      isLast
-                        ? 'text-slate-900 font-bold'
-                        : 'text-slate-500 hover:text-slate-700'
-                    }
-                  >
-                    {crumb}
-                  </span>
+                  {crumb === 'Administration' ? (
+                    <button type="button" onClick={() => setCover(true)} title="Masquer la page : écran d’accueil" className="font-bold text-emerald-700 hover:underline cursor-pointer">
+                      {crumb}
+                    </button>
+                  ) : (
+                    <span className={isLast ? 'text-slate-900 font-bold' : 'text-slate-500 hover:text-slate-700'}>{crumb}</span>
+                  )}
                 </React.Fragment>
               );
             })}

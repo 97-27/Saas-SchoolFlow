@@ -5,7 +5,7 @@ import { Award, BookOpen, FileText, Plus, Printer, Settings2, Trash2, RotateCcw,
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import { addBulletinEvent, currentActor } from '@/lib/data/bulletin-publish';
-import { getTeacherScope, classAllowed, subjectAllowed, teachesPrimary, onlyActiveClasses } from '@/lib/data/teacher-scope';
+import { isForeignLanguage, getTeacherScope, classAllowed, subjectAllowedIn, teachesPrimary, onlyActiveClasses } from '@/lib/data/teacher-scope';
 import { WindowControl } from '@/components/grades/window-control';
 import { serverNow, startServerClock } from '@/lib/client/server-clock';
 import {
@@ -178,8 +178,9 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
 
   // Un enseignant ne voit et ne saisit que ses matières ; la moyenne porte toujours sur toutes.
   const scope = role === 'enseignant' ? getTeacherScope(schoolSlug) : null;
-  const mySubjects = subjects.filter((x) => subjectAllowed(scope, x.name));
-  const allSubjects = mySubjects.length === subjects.length;
+  const mySubjects = subjects.filter((x) => subjectAllowedIn(scope, cls, x.name));
+  // Titulaire : note toutes les matières de la classe (les langues étrangères ne comptent pas).
+  const allSubjects = subjects.every((x) => isForeignLanguage(x.name) || mySubjects.includes(x));
   const maxOf = (name: string) => subjects.find((x) => x.name === name)?.max || scale;
 
   const classStudents = useMemo(() => sortStudentsAlpha(students.filter((s) => s.grade === cls && s.status !== 'transferred')), [students, cls]);
@@ -222,7 +223,15 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     saveGradesPortalStatus(schoolSlug, next);
   };
   const validKey = `val|${term}|${cls}`;
-  const validated = notes[validKey]?.v === '1';
+  const meId = scope?.staffId || '';
+  const myValidKey = `valt|${term}|${cls}|${meId}`;
+  const myValidated = notes[myValidKey]?.v === '1';
+  const teacherVals = Object.entries(notes)
+    .filter(([k, v]) => k.startsWith(`valt|${term}|${cls}|`) && v.v === '1')
+    .map(([, v]) => ({ by: v.by || 'Enseignant', subjects: String(v.subjects || '').split('|') }));
+  const pendingSubjects = subjects.filter((x) => !teacherVals.some((t) => t.subjects.includes(x.name)));
+  // Classe validée : par la Direction, ou parce que chaque matière a été validée par son enseignant.
+  const validated = notes[validKey]?.v === '1' || (subjects.length > 0 && pendingSubjects.length === 0);
   const honKey = `hon|${term}|${cls}`;
   const honored = notes[honKey]?.v === '1';
   // Moyennes et rangs : la Direction les voit toujours ; les enseignants quand elle les a ouvertes.
@@ -231,7 +240,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   // Bulletins : la Direction toujours ; l'enseignant de la classe quand elle les a activés.
   const bulletinsShared = !!portal.primaryBulletinsForTeachers;
   const showBulletins = canConfigEarly(role) || (role === 'enseignant' ? allSubjects && bulletinsShared : validated);
-  const entryLocked = termUnlock.locked || (!canConfigEarly(role) && validated);
+  const entryLocked = termUnlock.locked || (!canConfigEarly(role) && (myValidated || notes[validKey]?.v === '1'));
   const setMark = (studentId: string, field: string, value: string) => {
     if (entryLocked) return;
     const k = `${term}|${studentId}`;
@@ -241,7 +250,8 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
       const n = num(v);
       if (n !== null && n > maxOf(field)) v = String(maxOf(field));
     }
-    persistNotes({ ...notes, [k]: { ...(notes[k] || {}), [field]: v } });
+    const latest = readNotes(schoolSlug);
+    persistNotes({ ...latest, [k]: { ...(latest[k] || {}), [field]: v } });
   };
 
   // Moyennes + rangs de la classe pour le trimestre choisi.
@@ -282,17 +292,17 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     let n = 0;
     for (const s of classStudents) {
       const m = notes[`${term}|${s.id}`] || {};
-      for (const x of subjects) if (num(m[x.name]) === null) n++;
+      for (const x of mySubjects) if (num(m[x.name]) === null) n++;
     }
     return n;
-  }, [classStudents, notes, term, subjects]);
+  }, [classStudents, notes, term, mySubjects]);
 
   // L'enseignant valide ses notes (la Direction doit avoir ouvert la validation) : moyennes et rangs
   // apparaissent alors sur les bulletins. La Direction peut rouvrir la saisie.
   const validateNotes = () => {
     if (canConfig) {
       const actor = currentActor();
-      persistNotes({ ...notes, [validKey]: { v: '1', by: actor.name } });
+      persistNotes({ ...readNotes(schoolSlug), [validKey]: { v: '1', by: actor.name } });
       say(`✓ Notes de ${cls} (${term}) validées.`);
       return;
     }
@@ -300,12 +310,13 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     if (classStudents.length === 0) return say('Aucun élève dans cette classe.');
     if (missingMarks > 0) return say(`Impossible de valider : il manque ${missingMarks} note(s). Saisissez toutes les notes de chaque élève.`);
     const actor = currentActor();
-    persistNotes({ ...notes, [validKey]: { v: '1', by: actor.name } });
-    say(`✓ Notes de ${cls} (${term}) validées : les moyennes et rangs sont disponibles sur les bulletins.`);
+    persistNotes({ ...readNotes(schoolSlug), [myValidKey]: { v: '1', by: actor.name, subjects: mySubjects.map((x) => x.name).join('|') } });
+    say(`✓ Vos notes de ${cls} (${term}) sont validées. La Direction en est informée sur cette page.`);
   };
   const reopenNotes = () => {
     if (!canConfig) return;
-    const next = { ...notes, [validKey]: { v: '0' }, [pubKey]: { v: '0' }, [honKey]: { v: '0' } };
+    const next = { ...readNotes(schoolSlug), [validKey]: { v: '0' }, [pubKey]: { v: '0' }, [honKey]: { v: '0' } };
+    Object.keys(next).filter((k) => k.startsWith(`valt|${term}|${cls}|`)).forEach((k) => (next[k] = { ...next[k], v: '0' }));
     persistNotes(next);
     clearValidatedClassRankings(cls, term, schoolSlug);
     say('Saisie rouverte : les notes redeviennent modifiables par l’enseignant. Publication et tableau d’honneur retirés.');
@@ -317,7 +328,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     if (!published && !validated) return say('Les notes de cette classe ne sont pas encore validées.');
     const actor = currentActor();
     if (!published) addBulletinEvent(schoolSlug, { by: actor.name, roleLabel: actor.roleLabel, cls, term, kind: 'validated' });
-    persistNotes({ ...notes, [pubKey]: { v: published ? '0' : '1' } });
+    persistNotes({ ...readNotes(schoolSlug), [pubKey]: { v: published ? '0' : '1' } });
     say(published ? 'Bulletins retirés de l’espace des parents.' : `✓ Bulletins de ${cls} publiés aux parents (${term}).`);
   };
 
@@ -326,14 +337,14 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     if (!canConfig) return;
     if (!honored && !validated) return say('Les notes de cette classe ne sont pas encore validées.');
     if (honored) {
-      persistNotes({ ...notes, [honKey]: { v: '0' } });
+      persistNotes({ ...readNotes(schoolSlug), [honKey]: { v: '0' } });
       clearValidatedClassRankings(cls, term, schoolSlug);
       say('Tableau d’honneur retiré.');
       return;
     }
     const list = laureateList();
     if (list.length === 0) return say('Aucun lauréat : aucune moyenne calculée.');
-    persistNotes({ ...notes, [honKey]: { v: '1' } });
+    persistNotes({ ...readNotes(schoolSlug), [honKey]: { v: '1' } });
     saveValidatedClassRankings(cls, term, list, schoolSlug);
     say(`✓ Tableau d’honneur de ${cls} validé : les diplômes sont disponibles.`);
   };
@@ -482,7 +493,9 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
               onChange={(p) => updatePortal({ ...(p.mode ? { validationMode: p.mode } : {}), ...(p.start !== undefined ? { validationStart: p.start } : {}), ...(p.end !== undefined ? { validationEnd: p.end } : {}) })}
             />
             <div className="flex flex-wrap items-center gap-2">
-              {validated ? (
+              {!canConfig && myValidated ? (
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">✓ Vos notes de {cls} sont validées</span>
+              ) : validated ? (
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
                   ✓ Notes de {cls} validées{notes[validKey]?.by ? ` par ${notes[validKey].by}` : ''}
                 </span>
@@ -491,7 +504,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                   Notes de {cls} non validées{missingMarks > 0 ? ` — ${missingMarks} note(s) manquante(s)` : ' — toutes les notes sont saisies'}
                 </span>
               )}
-              {!validated && (canConfig || allSubjects) && (
+              {!validated && !myValidated && mySubjects.length > 0 && (
                 <button
                   type="button"
                   onClick={validateNotes}
@@ -510,7 +523,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
             </div>
             {!canConfig && !validated && (
               <p className="text-[11px] text-slate-500">
-                {allSubjects ? 'Saisissez toutes les notes de chaque élève, puis validez.' : 'Saisissez vos matières : la classe est validée par son titulaire ou par la Direction.'}
+                Saisissez toutes les notes de vos matières pour chaque élève, puis validez.
               </p>
             )}
           </div>
@@ -547,6 +560,23 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
               closedLabel="FERMÉES"
               onChange={(p) => updatePortal({ ...(p.mode ? { averagesMode: p.mode } : {}), ...(p.start !== undefined ? { averagesStart: p.start } : {}), ...(p.end !== undefined ? { averagesEnd: p.end } : {}) })}
             />
+          </div>
+        )}
+
+        {tab !== 'config' && canConfig && (
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-1">
+            <p className="font-extrabold text-slate-900">Validations des enseignants — {cls}, {term}</p>
+            {teacherVals.length === 0 ? <p className="text-slate-500">Aucun enseignant n’a encore validé.</p> : teacherVals.map((t, i) => (
+              <p key={i} className="text-emerald-800"><b>✓ {t.by}</b> a validé : {t.subjects.join(', ')}</p>
+            ))}
+            {teacherVals.length > 0 && pendingSubjects.length > 0 && <p className="text-amber-800">En attente : {pendingSubjects.map((x) => x.name).join(', ')}</p>}
+            <details>
+              <summary className="cursor-pointer font-bold text-slate-600">Toutes les classes validées ce trimestre</summary>
+              {Array.from(Object.entries(notes)
+                .filter(([k, v]) => k.startsWith(`valt|${term}|`) && v.v === '1')
+                .reduce((m, [k, v]) => m.set(v.by || 'Enseignant', [...(m.get(v.by || 'Enseignant') || []), k.split('|')[2]]), new Map<string, string[]>()))
+                .map(([by, list]) => <p key={by} className="text-slate-700"><b>{by}</b> : {list.join(', ')}</p>)}
+            </details>
           </div>
         )}
 
@@ -829,9 +859,10 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                     type="button"
                     onClick={async () => {
                       if (!(await askConfirm(`Effacer TOUTES les notes du primaire de ${cfgCls} pour ${term} ? Cette action est définitive.`, { confirmLabel: 'Tout effacer' }))) return;
-                      const next = { ...notes };
+                      const next = { ...readNotes(schoolSlug) };
                       students.filter((s) => s.grade === cfgCls).forEach((s) => delete next[`${term}|${s.id}`]);
                       next[`val|${term}|${cfgCls}`] = { v: '0' };
+                      Object.keys(next).filter((k) => k.startsWith(`valt|${term}|${cfgCls}|`)).forEach((k) => (next[k] = { ...next[k], v: '0' }));
                       next[`pub|${term}|${cfgCls}`] = { v: '0' };
                       next[`hon|${term}|${cfgCls}`] = { v: '0' };
                       persistNotes(next);

@@ -16,6 +16,8 @@ export type KvFamily = {
   read: string[];
   /** Rôles autorisés à modifier. */
   write: string[];
+  /** Fusion case par case (et non fiche par fiche) : un appareil n'efface pas ce qu'un autre a saisi. */
+  deep?: boolean;
 };
 
 // Postes : voir lib/auth/roles.ts. L'Informaticien lit tout (consultation), n'écrit rien.
@@ -29,20 +31,21 @@ const ALL_STAFF = ['fondateur', 'fondateur_adjoint', 'directeur', 'informaticien
 const PEDAGOGIE = ['fondateur', 'fondateur_adjoint', 'directeur', 'enseignant', 'secretaire'];
 
 export const KV_FAMILIES: KvFamily[] = [
-  { base: 'schoolflow_grades', label: 'Notes', read: [...ALL_STAFF, 'parent', 'eleve'], write: PEDAGOGIE },
+  { base: 'schoolflow_cover_v1', label: 'Écran d’accueil (photos, vidéo)', read: ALL_STAFF, write: DIRECTION },
+  { base: 'schoolflow_grades', label: 'Notes', read: [...ALL_STAFF, 'parent', 'eleve'], write: PEDAGOGIE, deep: true },
   { base: 'schoolflow_announcements_v1', label: 'Annonces dans l’application', read: [...ALL_STAFF, 'parent', 'eleve'], write: [...DIRECTION, 'secretaire', 'comptable', 'informaticien'] },
   { base: 'schoolflow_extra_classes_v1', label: 'Classes ajoutées par l’école', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
   { base: 'schoolflow_bulletin_pub_v1', label: 'Bulletins publiés aux parents', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
   { base: 'schoolflow_bulletin_events_v1', label: 'Journal de validation des bulletins', read: ALL_STAFF, write: DIRECTION },
   { base: 'schoolflow_class_team_v1', label: 'Professeur principal par classe', read: ALL_STAFF, write: DIRECTION },
   { base: 'schoolflow_curriculum_v1', label: 'Matières et barème', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
-  { base: 'schoolflow_primary_notes_v1', label: 'Notes du primaire', read: [...ALL_STAFF, 'parent', 'eleve'], write: PEDAGOGIE },
+  { base: 'schoolflow_primary_notes_v1', label: 'Notes du primaire', read: [...ALL_STAFF, 'parent', 'eleve'], write: PEDAGOGIE, deep: true },
   { base: 'schoolflow_grades_config_v1', label: 'Paramètres des notes', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
   { base: 'schoolflow_grades_portal_status_v1', label: 'Portail des notes', read: [...ALL_STAFF, 'parent', 'eleve'], write: DIRECTION },
   { base: 'schoolflow_grades_submit_v1', label: 'Clôture des notes par matière', read: ALL_STAFF, write: PEDAGOGIE },
   { base: 'schoolflow_validated_class_bulletins_v1', label: 'Bulletins validés', read: [...ALL_STAFF, 'parent', 'eleve'], write: PEDAGOGIE },
   { base: 'schoolflow_attendance_records_v1', label: 'Appel de présence', read: ALL_STAFF, write: [...PEDAGOGIE, 'educateur'] },
-  { base: 'schoolflow_arrival_scans_v1', label: 'Arrivées scannées (carte scolaire)', read: ALL_STAFF, write: ['fondateur', 'fondateur_adjoint', 'directeur', 'secretaire', 'assistant_direction', 'educateur', 'comptable', 'informaticien'] },
+  { base: 'schoolflow_arrival_scans_v1', label: 'Arrivées scannées (carte scolaire)', deep: true, read: ALL_STAFF, write: ['fondateur', 'fondateur_adjoint', 'directeur', 'secretaire', 'assistant_direction', 'educateur', 'comptable', 'informaticien'] },
   { base: 'schoolflow_teacher_scans_v1', label: 'Arrivées des enseignants (badge professionnel)', read: ALL_STAFF, write: ['fondateur', 'fondateur_adjoint', 'directeur', 'secretaire', 'assistant_direction', 'educateur', 'comptable', 'informaticien'] },
   { base: 'schoolflow_teacher_photos_v1', label: 'Photos d’identité des enseignants (badge)', read: ALL_STAFF, write: ['fondateur', 'fondateur_adjoint', 'directeur', 'secretaire', 'assistant_direction', 'comptable', 'informaticien'] },
   { base: 'schoolflow_staff_badges_v1', label: 'Badges du personnel : comptes ajoutés ou retirés', read: ALL_STAFF, write: ['fondateur', 'fondateur_adjoint', 'directeur', 'secretaire', 'assistant_direction', 'comptable', 'informaticien'] },
@@ -92,6 +95,26 @@ export function kvIdsOf(raw: string | null | undefined): string[] | null {
     return ids;
   }
   return null;
+}
+
+/** Cases remplies d'une valeur { fiche: { case: valeur } }, telles que l'appareil les avait vues avant
+ *  de les modifier : le serveur sait ainsi quelles cases ont vraiment changé. */
+export function kvFieldTokens(raw: string | null | undefined): string[] {
+  let v: any;
+  try {
+    v = JSON.parse(raw || '');
+  } catch {
+    return [];
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const [id, rec] of Object.entries(v)) {
+    if (!rec || typeof rec !== 'object') continue;
+    for (const [f, val] of Object.entries(rec as Record<string, unknown>)) {
+      if (val !== '' && val !== null && val !== undefined) out.push(`${id}\u001f${f}\u001f${String(val)}`);
+    }
+  }
+  return out;
 }
 
 /** epc-manoi est aussi connu sous son ancien nom college-excellence. */

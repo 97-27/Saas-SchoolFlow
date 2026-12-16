@@ -13,7 +13,7 @@ function intl(raw?: string): string {
 const validEmail = (v?: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim());
 
 /**
- * Les QUATRE moyens de joindre un parent, partout dans l'application :
+ * Moyens de joindre un parent : Appeler et WhatsApp dans les listes ; les quatre avec « full » (rappels) :
  *  - Appeler (bleu)  : ouvre directement l'application Téléphone et lance l'appel ;
  *  - WhatsApp (vert) : ouvre la conversation ;
  *  - SMS (gris foncé): ouvre l'application SMS avec le numéro ;
@@ -31,6 +31,7 @@ export function ParentContact({
   showNumber = true,
   size = 'sm',
   whatsappOnly = false,
+  full = false,
 }: {
   phone?: string;
   whatsapp?: string;
@@ -42,11 +43,13 @@ export function ParentContact({
   size?: 'xs' | 'sm';
   /** Bulletins : seul WhatsApp est proposé (ni appel, ni SMS, ni Gmail). */
   whatsappOnly?: boolean;
+  /** Rappels et messages : ajoute SMS et Gmail. */
+  full?: boolean;
 }) {
   const call = intl(phone || whatsapp);
   const wa = intl(whatsapp || phone);
   const mail = validEmail(email) ? String(email).trim() : '';
-  if (!call && !mail) return <span className="text-[11px] font-semibold text-rose-600">Aucun contact</span>;
+  if (!call && !(full && mail)) return <span className="text-[11px] font-semibold text-rose-600">Aucun contact</span>;
   if (whatsappOnly) {
     if (!wa) return <span className="text-[11px] font-semibold text-rose-600">Aucun numéro WhatsApp</span>;
     const t = message ? `?text=${encodeURIComponent(message)}` : '';
@@ -83,12 +86,12 @@ export function ParentContact({
           <a href={`https://wa.me/${wa}${text ? `?text=${text}` : ''}`} target="_blank" rel="noopener noreferrer" title={`WhatsApp${label}`} className={`${btn} bg-[#25D366] hover:bg-[#1ebe5b]`}>
             <MessageCircle className="w-3 h-3" /> WhatsApp
           </a>
-          <a href={`sms:+${call}${text ? `?&body=${text}` : ''}`} title={`SMS${label}`} className={`${btn} bg-slate-700 hover:bg-slate-800`}>
+          {full && <a href={`sms:+${call}${text ? `?&body=${text}` : ''}`} title={`SMS${label}`} className={`${btn} bg-slate-700 hover:bg-slate-800`}>
             <MessageSquareText className="w-3 h-3" /> SMS
-          </a>
+          </a>}
         </>
       )}
-      {mail ? (
+      {!full ? null : mail ? (
         <a
           href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(mail)}${subject ? `&su=${encodeURIComponent(subject)}` : ''}${text ? `&body=${text}` : ''}`}
           target="_blank"

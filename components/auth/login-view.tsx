@@ -67,6 +67,7 @@ import { homePage } from '@/lib/auth/roles';
 import { markSessionVerified } from '@/lib/client/session-flag';
 import { installCloudKv } from '@/lib/data/cloud-kv';
 import { syncYearEpoch } from '@/lib/client/year-reset';
+import { teacherByClassKey } from '@/lib/data/teacher-scope';
 import { TEACHER_SUBJECTS, setTeacherSubjects as setTeachingSubjectCatalog, TEACHER_CLASSES, setTeacherClasses as setTeachingClassCatalog, TEACHING_GROUP_LABELS } from '@/lib/data/teaching';
 import { startCrossDeviceSync } from '@/lib/data/live-store';
 
@@ -340,6 +341,8 @@ export function LoginView({
   // Plusieurs matières et plusieurs classes possibles (cases à cocher).
   const [teacherSubjects, setTeacherSubjects] = useState<string[]>([]);
   const [teacherClasses, setTeacherClasses] = useState<string[]>([]);
+  // Matières décochées classe par classe (par défaut : toutes les matières cochées dans chaque classe).
+  const [teacherSkip, setTeacherSkip] = useState<Record<string, string[]>>({});
   const [teacherOtherSubject, setTeacherOtherSubject] = useState('');
   const [teacherPin, setTeacherPin] = useState('');
   // Personnel : matricule d'embauche (retenu par ce navigateur pour chaque poste, jamais le code).
@@ -358,6 +361,11 @@ export function LoginView({
   const teacherSubject = [...teacherSubjects, ...(teacherOtherSubject.trim() ? [teacherOtherSubject.trim()] : [])].join(', ');
   const teacherClass = teacherClasses.join(', ');
   const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  useEffect(() => {
+    try {
+      setTeacherSkip(JSON.parse(localStorage.getItem(`${TEACHER_LOGIN_MEMORY_KEY}_skip`) || '{}') || {});
+    } catch {}
+  }, []);
   useEffect(() => {
     if (selectedRole !== 'enseignant') return;
     try {
@@ -810,6 +818,11 @@ export function LoginView({
     // L'enseignant n'a plus qu'à vérifier ses informations la prochaine fois.
     if (isTeacherLogin) {
       try {
+        const all = [...teacherSubjects, ...(teacherOtherSubject.trim() ? [teacherOtherSubject.trim()] : [])];
+        const byClass = Object.fromEntries(teacherClasses.map((c) => [c, all.filter((s) => !(teacherSkip[c] || []).includes(s))]));
+        if (teacherClasses.some((c) => (teacherSkip[c] || []).length)) localStorage.setItem(teacherByClassKey(cleanAuthCode), JSON.stringify(byClass));
+        else localStorage.removeItem(teacherByClassKey(cleanAuthCode));
+        localStorage.setItem(`${TEACHER_LOGIN_MEMORY_KEY}_skip`, JSON.stringify(teacherSkip));
         localStorage.setItem(
           TEACHER_LOGIN_MEMORY_KEY,
           // Jamais le code à 4 chiffres : seulement les matières et les classes.
@@ -1799,6 +1812,38 @@ export function LoginView({
                         })}
                       </div>
                     </div>
+
+                    {teacherClasses.length > 1 && teacherSubjects.length > 1 && (
+                      <details className="rounded-2xl border border-slate-300 bg-slate-50">
+                        <summary className="px-3 py-2.5 text-xs font-bold text-slate-800 cursor-pointer select-none">
+                          Matières différentes selon la classe ? <span className="text-emerald-700">Préciser</span>
+                        </summary>
+                        <div className="px-3 pb-3 space-y-2">
+                          <p className="text-[11px] text-slate-500">Touchez une matière pour la retirer d’une classe.</p>
+                          {teacherClasses.map((c) => (
+                            <div key={c} className="space-y-1">
+                              <p className="text-[11px] font-extrabold text-slate-900">{c}</p>
+                              <div className="flex flex-wrap gap-1">
+                                {teacherSubjects.map((s) => {
+                                  const on = !(teacherSkip[c] || []).includes(s);
+                                  return (
+                                    <button
+                                      key={s}
+                                      type="button"
+                                      aria-pressed={on}
+                                      onClick={() => setTeacherSkip((m) => ({ ...m, [c]: toggleIn(m[c] || [], s) }))}
+                                      className={`px-2 py-1 rounded-md border text-[11px] font-bold cursor-pointer ${on ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-slate-400 border-slate-200 line-through'}`}
+                                    >
+                                      {s}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
 
                     <div className="space-y-1.5">
                       <label className="font-bold text-slate-800 block text-xs flex items-center justify-between">

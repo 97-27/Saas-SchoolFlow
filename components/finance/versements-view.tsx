@@ -491,7 +491,7 @@ export function VersementsView({ school, schoolSlug }: VersementsViewProps) {
                       <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{r.grade}</td>
                       <td className="px-3 py-2 text-slate-600">
                         <div>{r.guardian}</div>
-                        <div className="mt-1"><ParentContact phone={r.phone} email={r.email} name={r.guardian} message={complete ? message : undefined} subject="Rappel de versement" size="xs" /></div>
+                        <div className="mt-1"><ParentContact full phone={r.phone} email={r.email} name={r.guardian} message={complete ? message : undefined} subject="Rappel de versement" size="xs" /></div>
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap gap-1">

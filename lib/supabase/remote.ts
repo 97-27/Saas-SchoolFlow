@@ -185,8 +185,20 @@ export function saveStaffUserToSupabase(
   schoolSlug: string,
   /** true seulement quand le code a été volontairement modifié (fiche du membre). */
   allowCodeChange: boolean = false
-): Promise<boolean> {
-  return callData('saveStaffUser', [staff, schoolSlug, allowCodeChange], false);
+): Promise<true | string> {
+  // true = enregistré ; sinon la raison du refus, à montrer telle quelle.
+  return fetch('/api/data', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'saveStaffUser', args: [staff, schoolSlug, allowCodeChange] }),
+  })
+    .then(async (res) => {
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json.result) return true as const;
+      if (res.status === 413) return 'La photo de la fiche est trop lourde : choisissez une image plus petite.';
+      return String(json?.error || `Refus du serveur (code ${res.status}).`);
+    })
+    .catch(() => 'Connexion impossible avec le serveur. Vérifiez internet et réessayez.');
 }
 
 export function deleteStaffUserFromSupabase(authCode: string, schoolSlug: string): Promise<boolean> {

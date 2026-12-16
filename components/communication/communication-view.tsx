@@ -1584,7 +1584,7 @@ export function CommunicationView({
 
                   {/* Les quatre moyens de joindre le parent : Appeler, WhatsApp, SMS, Gmail */}
                   <div className="pt-1">
-                    <ParentContact phone={parent.phone} whatsapp={parent.whatsapp} email={parent.children.find((c) => c.guardianEmail)?.guardianEmail} name={parent.guardianName} showNumber={false} size="xs" />
+                    <ParentContact full phone={parent.phone} whatsapp={parent.whatsapp} email={parent.children.find((c) => c.guardianEmail)?.guardianEmail} name={parent.guardianName} showNumber={false} size="xs" />
                   </div>
                   <div className="pt-1">
                     <a

@@ -1101,7 +1101,7 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
                           `${tx.invoiceNumber ? ` (dossier ${tx.invoiceNumber})` : ''}.` +
                           (tx.prestation.includes('Scolarité') && Number.isFinite(rest) ? (rest > 0 ? ` Reste à payer : ${formatFCFA(rest)}.` : ' La scolarité est entièrement soldée.') : '') +
                           ' Merci.';
-                        return <ParentContact phone={st.guardianPhone} whatsapp={st.whatsappPhone} email={st.guardianEmail} name={st.guardianName} message={msg} subject={`Reçu de versement — ${tx.studentName}`} size="xs" showNumber={false} />;
+                        return <ParentContact full phone={st.guardianPhone} whatsapp={st.whatsappPhone} email={st.guardianEmail} name={st.guardianName} message={msg} subject={`Reçu de versement — ${tx.studentName}`} size="xs" showNumber={false} />;
                       })()}
                     </td>
                   </tr>

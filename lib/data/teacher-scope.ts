@@ -20,7 +20,13 @@ export type TeacherScope = {
   name: string;
   classes: string[]; // vide = toutes
   subjects: string[]; // vide = toutes
+  /** La fiche comporte « Toutes les matières ». */
+  all: boolean;
+  /** Matières précisées classe par classe à la connexion. */
+  byClass: Record<string, string[]>;
 };
+
+export const teacherByClassKey = (authCode: string) => `schoolflow_teacher_byclass_v1_${String(authCode || '').toUpperCase()}`;
 
 const isAll = (v: string) => /^toutes?\b/i.test(v.trim());
 
@@ -40,6 +46,8 @@ export function getTeacherScope(slug: string): TeacherScope | null {
       name: me?.fullName || String(session.fullName || ''),
       classes: splitTeachingList(me?.assignedClasses || '').filter((c) => !isAll(c)),
       subjects: splitTeachingList(me?.subjectOrGrade || '').filter((c) => !isAll(c)),
+      all: splitTeachingList(me?.subjectOrGrade || '').some(isAll),
+      byClass: JSON.parse(localStorage.getItem(teacherByClassKey(session.authCode)) || '{}') || {},
     };
   } catch {
     return null;
@@ -79,6 +87,22 @@ export function subjectMatches(assigned: string, subjectName: string): boolean {
 }
 
 export const isConduite = (name: string) => norm(name).startsWith('conduite');
+
+/** Langues étrangères : jamais comprises dans « Toutes les matières » du primaire / de la maternelle. */
+export const isForeignLanguage = (name: string) => /^(arabe|anglais|espagnol|allemand|langue)/.test(norm(name));
+
+/** Cet enseignant note-t-il cette matière dans cette classe ? (null = Direction : tout) */
+export function subjectAllowedIn(scope: TeacherScope | null, cls: string, subjectName: string): boolean {
+  if (!scope) return true;
+  if (isConduite(subjectName)) return false; // la Conduite est réservée à la Direction
+  const own = scope.byClass[cls] || Object.entries(scope.byClass).find(([a]) => assignmentCovers(a, cls))?.[1];
+  const list = own ? own.filter((s) => !isAll(s)) : scope.subjects;
+  const all = own ? own.some(isAll) : scope.all;
+  if (list.some((s) => subjectMatches(s, subjectName))) return true;
+  const cycle = cycleOfGrade(cls);
+  if (cycle === 'primaire' || cycle === 'maternelle') return (all || list.length === 0) && !isForeignLanguage(subjectName);
+  return list.length === 0;
+}
 
 export function subjectAllowed(scope: TeacherScope | null, subjectName: string): boolean {
   if (!scope || scope.subjects.length === 0) return true;

@@ -1113,6 +1113,8 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
       setOpenedAt(new Date().toISOString());
       setPendingTeacher(null);
       setPending(s);
+      // Relit la base : l'arrivée a pu être scannée sur un autre téléphone.
+      void pullCloudKv(true);
     },
     [stop]
   );
@@ -1237,8 +1239,9 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
   const saveExit = (s: Student, reason: string) => {
     const fresh = readScans();
     const key = `${todayIso()}_${s.id}`;
-    const existing = fresh[key];
-    if (!existing || existing.exitAt) return;
+    // Arrivée introuvable : la sortie est tout de même enregistrée (marquée « sans arrivée »).
+    const existing = fresh[key] || { at: openedAt || new Date().toISOString(), by: sessionName(), noArrival: true };
+    if (existing.exitAt) return;
     const next = { ...fresh, [key]: { ...existing, exitAt: openedAt || new Date().toISOString(), exitBy: sessionName(), exitReason: reason } };
     sessionScans.current[key] = next[key];
     try {
@@ -1295,7 +1298,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
           {info ? ` • ${info}` : ''}
         </p>
       </div>
-      <ParentContact phone={s.guardianPhone} whatsapp={s.whatsappPhone} email={s.guardianEmail} name={s.guardianName} message={text} subject={subject} showNumber={false} size="xs" />
+      <ParentContact phone={s.guardianPhone} whatsapp={s.whatsappPhone} email={s.guardianEmail} name={s.guardianName} full message={text} subject={subject} showNumber={false} size="xs" />
     </div>
   );
 
@@ -1394,7 +1397,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
                 </div>
               ) : null}
 
-              {mode !== 'arrivee' && !already && <p className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-sm font-semibold text-rose-700">Cet élève n’a pas été scanné à l’arrivée aujourd’hui : enregistrez d’abord son arrivée (mode « Arrivée »).</p>}
+              {mode !== 'arrivee' && !already && <p className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-sm font-semibold text-rose-700">Aucune arrivée trouvée aujourd’hui pour cet élève. Vous pouvez quand même enregistrer sa sortie.</p>}
               {mode !== 'arrivee' && already?.exitAt && <p className="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-sm font-bold text-amber-800">Sortie déjà enregistrée à {hhmm(already.exitAt)}.</p>}
 
               <div className="mt-auto grid grid-cols-2 gap-3 pt-2">
@@ -1403,7 +1406,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
                 </button>
                 <button
                   type="button"
-                  disabled={mode === 'arrivee' ? !status || !!already : !already || !!already?.exitAt}
+                  disabled={mode === 'arrivee' ? !status || !!already : !!already?.exitAt}
                   onClick={() => (mode === 'arrivee' ? saveArrival(s) : saveExit(s, mode === 'sortie' ? 'fin_classes' : exitReason))}
                   className="py-4 rounded-2xl text-base font-black text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 cursor-pointer"
                 >
