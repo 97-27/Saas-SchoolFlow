@@ -37,7 +37,7 @@ export function TeachingCatalogCard({
   const clean = (v: string) => v.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
   const input = 'flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white focus:border-emerald-600';
   const addBtn = 'shrink-0 px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer inline-flex items-center gap-1';
-  const icon = 'p-2 rounded-lg cursor-pointer hover:bg-slate-100';
+  const icon = 'p-1.5 rounded-lg cursor-pointer hover:bg-slate-100';
 
   const rename = (old: string) => {
     const n = clean(text);
@@ -46,23 +46,23 @@ export function TeachingCatalogCard({
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full p-4 sm:p-5 flex items-center gap-3 text-left cursor-pointer">
-        <span className="w-10 h-10 shrink-0 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-          <BookOpen className="w-5 h-5" />
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full px-3 py-2.5 flex items-center gap-2.5 text-left cursor-pointer">
+        <span className="w-8 h-8 shrink-0 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+          <BookOpen className="w-4 h-4" />
         </span>
         <span className="flex-1 min-w-0">
-          <span className="block text-sm font-extrabold text-slate-900 font-heading">Matières &amp; classes des enseignants</span>
+          <span className="block text-xs font-extrabold text-slate-900 font-heading">Matières &amp; classes des enseignants</span>
           <span className="block text-[11px] text-slate-500">Ce qui est proposé à la connexion, pour tous les profils</span>
         </span>
         <ChevronDown className={`w-5 h-5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
-        <div className="px-4 pb-4 sm:px-5 sm:pb-5 grid gap-5 lg:grid-cols-2">
+        <div className="px-3 pb-3 grid gap-5 lg:grid-cols-2">
           <section className="space-y-2">
             <p className="text-xs font-extrabold text-slate-900">Matières</p>
-            <ul className="space-y-1">
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1 max-h-64 overflow-y-auto">
               {subjects.map((s) => (
                 <li key={s} className="flex items-center gap-1 pl-3 pr-1 rounded-xl border border-slate-200 text-xs font-bold text-slate-800">
                   {editing === s ? (
@@ -73,7 +73,7 @@ export function TeachingCatalogCard({
                     </>
                   ) : (
                     <>
-                      <span className="flex-1 min-w-0 py-2 break-words">{s}</span>
+                      <span className="flex-1 min-w-0 py-1.5 break-words">{s}</span>
                       <button type="button" onClick={() => { setEditing(s); setText(s); }} aria-label={`Modifier ${s}`} className={`${icon} text-slate-500`}><Pencil className="w-4 h-4" /></button>
                       <button type="button" onClick={() => onRemoveSubject(s)} aria-label={`Supprimer ${s}`} className={`${icon} text-rose-600`}><Trash2 className="w-4 h-4" /></button>
                     </>

@@ -82,6 +82,30 @@ function schoolCards(school: School, about: string): Card[] {
   return cards.filter((c) => c.lines.length > 0);
 }
 
+const QUALITIES: [string, string][] = [
+  ['Simple', 'Sur ordinateur, tablette et téléphone, sans formation compliquée.'],
+  ['En FCFA', 'Inscriptions, scolarité, versements et reçus clairs.'],
+  ['Bulletins', 'Notes, moyennes et rangs calculés automatiquement.'],
+  ['Protégé', 'Chaque poste a son code et ne voit que ce qui le concerne.'],
+  ['Suivi', 'Arrivées, sorties et présences des élèves.'],
+  ['Proche des parents', 'Messages et informations envoyés rapidement.'],
+];
+
+/** Colonne « SchoolFlow Africa » : occupe l'espace libre à côté du contenu (grands écrans seulement). */
+function Side({ items, delay }: { items: [string, string][]; delay: number }) {
+  return (
+    <aside className="hidden xl:flex w-60 shrink-0 flex-col justify-center gap-3 py-6">
+      <p className="text-[11px] font-black uppercase tracking-widest text-amber-300">SchoolFlow Africa</p>
+      {items.map(([title, text], i) => (
+        <div key={title} data-sf-move className="rounded-2xl bg-white/10 p-3.5 text-left" style={{ animation: `sfRise .6s ease-out ${delay + i * 0.2}s both` }}>
+          <p className="text-sm font-black font-heading">✓ {title}</p>
+          <p className="text-xs text-emerald-100 mt-0.5">{text}</p>
+        </div>
+      ))}
+    </aside>
+  );
+}
+
 export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }: { schoolSlug: string; school: School; roleId: string; closeLabel: string; onClose: () => void }) {
   const [cover, setCover] = useState<Cover>(() => read(schoolSlug));
   const [index, setIndex] = useState(0);
@@ -154,7 +178,9 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
         @keyframes sfZoom { from { transform: scale(1); } to { transform: scale(1.08); } }
         @media (prefers-reduced-motion: reduce) { [data-sf-move] { animation: none !important; } }
       `}</style>
-      <div className="min-h-full w-full max-w-3xl mx-auto p-4 sm:p-6 flex flex-col justify-center gap-4 text-center">
+      <div className="min-h-full flex justify-center gap-6 xl:px-6">
+      <Side items={QUALITIES.slice(0, 3)} delay={0.1} />
+      <div className="w-full max-w-3xl p-4 sm:p-6 flex flex-col justify-center gap-4 text-center">
         <div className="relative">
           <div className={canEdit ? 'px-11' : ''}>
             <p className="text-lg sm:text-3xl font-black font-heading leading-tight">{school.name}</p>
@@ -265,6 +291,8 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
         <button type="button" onClick={onClose} className="self-center inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white text-emerald-900 font-black cursor-pointer">
           <LayoutDashboard className="w-5 h-5" /> {closeLabel}
         </button>
+      </div>
+      <Side items={QUALITIES.slice(3)} delay={0.7} />
       </div>
     </div>,
     document.body

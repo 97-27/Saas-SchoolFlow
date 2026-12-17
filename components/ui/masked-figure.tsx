@@ -144,19 +144,19 @@ export function FiguresPolicyCard({ schoolSlug }: { schoolSlug: string }) {
   };
 
   return (
-    <div className={`rounded-3xl border shadow-xs ${openToComptable ? 'bg-emerald-50/70 border-emerald-200' : 'bg-white border-slate-200/80'}`}>
-    <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className={`rounded-2xl border shadow-xs ${openToComptable ? 'bg-emerald-50/70 border-emerald-200' : 'bg-white border-slate-200/80'}`}>
+    <div className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
       <div className="flex items-start gap-3">
         <div
-          className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
             openToComptable ? 'bg-emerald-600 text-white' : 'bg-rose-50 text-rose-600'
           }`}
         >
           {openToComptable ? <Eye className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-900 font-heading">Chiffres globaux du Comptable</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h2 className="text-xs font-extrabold text-slate-900 font-heading">Chiffres globaux du Comptable</h2>
+          <p className="text-[11px] text-slate-500">
             {openToComptable
               ? 'OUVERTS : le Comptable voit les totaux, recettes et rapports sans code.'
               : 'FERMÉS : chiffres masqués « •••••• » chez le Comptable (code du Fondateur demandé).'}
@@ -168,7 +168,7 @@ export function FiguresPolicyCard({ schoolSlug }: { schoolSlug: string }) {
         type="button"
         onClick={toggle}
         disabled={busy}
-        className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white shadow-sm transition-all cursor-pointer disabled:opacity-50 shrink-0 ${
+        className={`self-start sm:self-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-white shadow-sm transition-all cursor-pointer disabled:opacity-50 shrink-0 ${
           openToComptable ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
         }`}
       >
@@ -179,16 +179,16 @@ export function FiguresPolicyCard({ schoolSlug }: { schoolSlug: string }) {
 
     {/* Code des Archives des années (6 chiffres) : demandé au Comptable à chaque ouverture des Archives.
         (Les chiffres globaux, eux, s'ouvrent seulement avec l'interrupteur ci-dessus : plus de code.) */}
-    <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-4 border-t border-slate-200/70 space-y-2.5">
+    <div className="px-3 py-2.5 border-t border-slate-200/70 space-y-1.5">
       <div>
         <p className="text-[11px] font-bold text-slate-900">Code des Archives (6 chiffres)</p>
-        <p className="text-[10px] text-slate-500">
+        <p className="hidden sm:block text-[10px] text-slate-500">
           Demandé au Comptable à chaque ouverture des Archives. Sans code dédié, le Comptable ne peut pas les ouvrir.
         </p>
       </div>
-      <div className="flex flex-col sm:flex-row gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {/* Le code est affiché DANS la case : masqué par défaut, œil pour le voir ou le refermer. */}
-        <div className="relative flex-1 min-w-0">
+        <div className="relative w-full sm:w-64">
           <input
             type={showArch || archInput ? 'text' : 'password'}
             inputMode="numeric"
@@ -196,7 +196,7 @@ export function FiguresPolicyCard({ schoolSlug }: { schoolSlug: string }) {
             value={archInput !== '' ? archInput : archivesCode}
             onChange={(e) => setArchInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
             placeholder={archivesCode ? '' : 'Aucun code — saisissez-en un'}
-            className="w-full pl-3 pr-10 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold tracking-widest text-slate-900 focus:outline-none focus:border-emerald-500"
+            className="w-full pl-3 pr-10 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold tracking-widest text-slate-900 focus:outline-none focus:border-emerald-500"
           />
           <button
             type="button"
@@ -224,7 +224,7 @@ export function FiguresPolicyCard({ schoolSlug }: { schoolSlug: string }) {
           type="button"
           disabled={archBusy || archInput.length !== 6}
           onClick={() => saveArchives(archInput)}
-          className="px-3 py-2 rounded-xl text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+          className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
         >
           Enregistrer
         </button>
@@ -232,7 +232,7 @@ export function FiguresPolicyCard({ schoolSlug }: { schoolSlug: string }) {
           type="button"
           disabled={archBusy}
           onClick={() => saveArchives('generate')}
-          className="px-3 py-2 rounded-xl text-[11px] font-bold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+          className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
         >
           {archBusy ? '…' : 'Générer'}
         </button>
@@ -241,7 +241,7 @@ export function FiguresPolicyCard({ schoolSlug }: { schoolSlug: string }) {
             type="button"
             disabled={archBusy}
             onClick={() => saveArchives('')}
-            className="px-3 py-2 rounded-xl text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
           >
             Retirer
           </button>

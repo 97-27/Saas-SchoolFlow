@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
       const ex = await kvGet(schoolId, `schoolflow_extra_classes_v1_${keySlug}`);
       if (ex?.value) {
         const p = JSON.parse(ex.value);
-        if (Array.isArray(p)) teaching.classes = p.map((x: any) => String(x?.name || '').trim()).filter(Boolean).slice(0, 80);
+        if (Array.isArray(p)) teaching.classes = p.filter((x: any) => !x?.hidden).map((x: any) => String(x?.name || '').trim()).filter(Boolean).slice(0, 80);
       }
       // Classes réservées à l'enseignement (créées depuis une fiche du personnel).
       const tc = await kvGet(schoolId, `schoolflow_teaching_classes_v1_${keySlug}`);

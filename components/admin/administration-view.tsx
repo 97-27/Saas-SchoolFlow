@@ -7,6 +7,7 @@ import {
   StaffUser,
   getLiveStaffUsers,
   saveLiveStaffUsers,
+  getLiveStudents,
   updateStaffAuthCode,
   updateFullStaffUser,
   addLiveStaffUser,
@@ -42,10 +43,9 @@ import { FiguresPolicyCard } from '@/components/ui/masked-figure';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { AdaptiveSelect } from '@/components/ui/adaptive-select';
 import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList, teacherRoleTitle, cleanTeacherTitle, isPrimaryLevel, isSpecialistSubject, isAllSubjects, groupCycleOf } from '@/lib/data/teaching';
-import { onlyActiveClasses } from '@/lib/data/teacher-scope';
 import { TeachingCatalogCard } from '@/components/admin/teaching-catalog-card';
 import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
-import { readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
+import { getExtraClasses, readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
 
 /** Cases à cocher des matières / classes d'un enseignant (valeur « A, B, C »). */
 const ALL_SUBJECTS_LABEL = 'Toutes les matières (Enseignant Titulaire / Polyvalent)';
@@ -336,9 +336,15 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   // dans les fiches des enseignants ET dans l'espace de connexion de l'enseignant (lien /api/auth/directory).
   const [, setCatalogTick] = useState(0);
   useEffect(() => {
-    applyCurriculumToTeaching(getCurriculum(schoolSlug));
-    syncClassCatalog(getLiveSchool(schoolSlug));
-    setCatalogTick((t) => t + 1);
+    const load = () => {
+      applyCurriculumToTeaching(getCurriculum(schoolSlug));
+      syncClassCatalog(getLiveSchool(schoolSlug));
+      setCatalogTick((t) => t + 1);
+    };
+    load();
+    // Une modification faite sur un autre appareil est reprise ici dès son arrivée.
+    window.addEventListener(DATA_UPDATED_EVENT, load);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
   }, [schoolSlug]);
   // Les matières sont celles de l'école : toute matière (même « Français ») peut être renommée ou supprimée.
   const saveCatalog = (next: string[]) => {
@@ -400,10 +406,14 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   // Classes réellement présentes dans l'école (élèves inscrits), plus celles créées par la Direction.
   const teachingExtra = readTeachingClasses(schoolSlug).map((c) => c.name);
   const concrete = TEACHER_CLASSES.filter((c) => !groupCycleOf(c) && !teachingExtra.includes(c));
-  const activeNames = onlyActiveClasses(schoolSlug, concrete);
+  const fromStudents = Array.from(new Set(getLiveStudents([], schoolSlug).map((x) => String(x.grade || '')).filter(Boolean)));
+  const activeNames = fromStudents.length
+    ? Array.from(new Set([...fromStudents, ...getExtraClasses().map((c) => c.name)])).filter((c) => !teachingExtra.includes(c))
+    : concrete;
   const classOptions = (value: string) => {
     const chosen = splitTeachingList(value);
-    return TEACHER_CLASSES.filter((c) => groupCycleOf(c) || teachingExtra.includes(c) || activeNames.includes(c) || chosen.includes(c));
+    // Même liste qu'à la connexion ; un ancien choix groupé reste visible pour pouvoir le décocher.
+    return Array.from(new Set([...activeNames, ...teachingExtra, ...chosen]));
   };
 
   /** Applique un changement de matière / classe à toutes les fiches enseignants concernées. */
@@ -610,7 +620,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     );
     setEditDiploma(staff.diplomaOrExperience || '');
     setEditAddress(staff.address || '');
-    
+
     // Si l'email est une valeur par défaut fictive, le laisser vide pour que l'utilisateur renseigne son vrai email
     const currentMail = staff.email && !staff.email.includes('etablissement.ci') && !staff.email.includes('epc-manoi.ci')
       ? staff.email
@@ -891,7 +901,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
 
     addLiveStaffUser(newStaffMember, schoolSlug);
     showToast(`Compte créé pour ${newStaffMember.fullName} — Matricule ${matricule}, Code ${newStaffMember.authCode}`);
-    
+
     // Reset
     setNewFullName('');
     setNewMatricule('');
@@ -936,14 +946,14 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   const activeCount = staffList.filter((s) => s.status === 'Actif').length;
 
   return (
-    <div className="space-y-6">
-      
+    <div className="space-y-3">
+
       {/* ================= EN-TÊTE DE PAGE ================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 sm:p-6 rounded-3xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-white px-3 py-2.5 rounded-2xl border border-slate-200/80 shadow-xs">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shadow-xs">
-              <KeyRound className="w-5 h-5" />
+            <div className="w-8 h-8 shrink-0 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <KeyRound className="w-4 h-4" />
             </div>
             <div>
               <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight font-heading">
@@ -966,7 +976,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               setNewClasses('');
               setIsAddModalOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-sm shadow-emerald-600/30 transition-all cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 shadow-sm shadow-emerald-600/30 transition-all cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Ajouter un membre</span>
@@ -991,8 +1001,8 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       {(viewer.roleId === 'fondateur' || viewer.roleId === 'fondateur_adjoint') && <FiguresPolicyCard schoolSlug={schoolSlug} />}
 
       {/* ================= 4 CARTES KPI STATISTIQUES ================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 [&>div]:!p-2.5 [&>div>div]:!mb-0 [&>div>div>div:first-child]:!w-8 [&>div>div>div:first-child]:!h-8 [&>div>div]:!gap-2 [&_h3]:!text-[10px] [&_h3]:!leading-tight [&_span]:!text-lg [&>div>p]:hidden">
+
         {/* Total Utilisateurs */}
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/70 shadow-xs flex flex-col justify-between">
           <div className="flex items-center gap-3 mb-2">
@@ -1110,7 +1120,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
 
       {/* ================= TABLEAU DE GESTION DU PERSONNEL & CODES SANS BARRE DE DÉFILEMENT PARASITE ================= */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-        
+
         {/* BARRE D'OUTILS & FILTRES */}
         <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50">
           <div className="relative w-full sm:w-88">
@@ -1166,7 +1176,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               ) : (
                 filteredStaff.map((member) => (
                   <tr key={member.id} className="hover:bg-emerald-50/40 transition-colors">
-                    
+
                     {/* 1. Nom, Avatar & Adresse */}
                     <td className="py-3 px-3.5">
                       <div className="flex items-center gap-2.5">
@@ -1373,7 +1383,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       {selectedStaffDetail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 sm:p-7 space-y-4 animate-in zoom-in-95">
-            
+
             <div className="flex items-start justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 font-black text-lg flex items-center justify-center shadow-xs">
@@ -1400,7 +1410,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
 
             {/* Corps de la fiche */}
             <div className="space-y-3 text-xs">
-              
+
               {/* Informations Spécifiques selon le Rôle (Fondateur, Directeur, Enseignant, Personnel) */}
               {selectedStaffDetail.roleId === 'fondateur' ? (
                 <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2">
@@ -1565,7 +1575,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-3 sm:pt-6 pb-3 bg-slate-950/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-3.5 animate-in zoom-in-95 max-h-[94vh] overflow-y-auto">
-            
+
             <div className="flex items-start justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -1593,7 +1603,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
             {/* autoComplete="off" : sans cela, Chrome prend « Nom + Matricule » pour un numéro de
                 voyageur et propose de l'enregistrer dans ses adresses. */}
             <form onSubmit={handleAddStaffSubmit} autoComplete="off" className="space-y-3 text-xs">
-              
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="font-bold text-slate-700 block">Nom & Prénoms du Membre *</label>
@@ -1828,7 +1838,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       {editingStaff && (
         <div className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-3 sm:pt-6 pb-3 bg-slate-950/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full p-5 sm:p-6 space-y-3.5 animate-in zoom-in-95 max-h-[94vh] overflow-y-auto">
-            
+
             <div className="flex items-start justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">

@@ -207,14 +207,11 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
       {saved && <p className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-bold">{saved}</p>}
 
       {canEdit && (
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
-          <div>
-            <p className="text-sm font-extrabold text-slate-900 font-heading">Créer un poste</p>
-            <p className="text-xs text-slate-500">
-              Ex. « Assistante de classe », « Surveillant ». Le poste est en consultation seule : il voit les pages que vous cochez, sans rien modifier. Créez ensuite ses membres dans Administration & Codes.
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
+        <div className="max-w-xl bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3 space-y-2">
+          <p className="text-xs font-extrabold text-slate-900 font-heading">
+            Créer un poste <span className="font-medium text-slate-500">(consultation seule)</span>
+          </p>
+          <div className="flex gap-2">
             <input
               type="text"
               value={newPosteName}
@@ -222,22 +219,22 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
               onKeyDown={(e) => e.key === 'Enter' && createPoste()}
               placeholder="Nom du poste"
               maxLength={40}
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:border-emerald-600"
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 focus:border-emerald-600"
             />
-            <button type="button" onClick={createPoste} className="px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
-              Créer le poste
+            <button type="button" onClick={createPoste} className="shrink-0 px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
+              Créer
             </button>
           </div>
         </div>
       )}
 
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-x-auto">
-        <table className="w-full text-xs min-w-[760px]">
-          <thead className="bg-slate-50">
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-auto max-h-[70vh]">
+        <table className="w-max min-w-full text-xs">
+          <thead className="bg-slate-50 sticky top-0 z-20">
             <tr>
-              <th className="text-left py-3 px-4 font-extrabold text-slate-700 sticky left-0 bg-slate-50 z-10">Page</th>
+              <th className="text-left py-2.5 px-3 font-extrabold text-slate-700 sticky left-0 bg-slate-50 z-30">Page</th>
               {columns.map((r) => (
-                <th key={r} className="py-3 px-2 text-center font-bold text-slate-700 align-bottom">
+                <th key={r} className="w-28 min-w-[7rem] py-2.5 px-2 text-center text-[11px] font-bold text-slate-700 align-bottom whitespace-normal">
                   {renamingId === r ? (
                     <span className="block space-y-1">
                       <input
@@ -257,7 +254,7 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
                       </span>
                     </span>
                   ) : (
-                    <span className="block leading-tight">{labelOf(r).replace(/ \(.*\)/, '')}</span>
+                    <span className="block leading-snug break-words">{labelOf(r).replace(/ \(.*\)/, '')}</span>
                   )}
                   {isCustomRole(r) ? (
                     <span className="mt-1 flex items-center justify-center gap-2">
@@ -287,7 +284,7 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
           </thead>
           <tbody className="divide-y divide-slate-100">
             <tr className="bg-emerald-50/50">
-              <td className="py-2 px-4 font-extrabold text-emerald-900 sticky left-0 bg-emerald-50 z-10 whitespace-nowrap">
+              <td className="w-40 min-w-[9rem] max-w-[14rem] py-2 px-3 font-extrabold text-emerald-900 sticky left-0 bg-emerald-50 z-10">
                 ✏️ Peut modifier
                 <span className="block text-[10px] font-semibold text-emerald-700">élèves, photos, fiches (pas les encaissements)</span>
               </td>
@@ -312,10 +309,10 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
               const locked = FOUNDER_ONLY_PAGES.includes(p);
               return (
                 <tr key={p} className="hover:bg-slate-50/60">
-                  <td className="py-2 px-4 font-semibold text-slate-800 sticky left-0 bg-white z-10 whitespace-nowrap">
+                  <td className="w-40 min-w-[9rem] max-w-[14rem] py-2 px-3 font-semibold text-slate-800 sticky left-0 bg-white z-10 leading-snug">
                     {PAGE_LABELS[p] || p}
                     {locked && (
-                      <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
                         <Lock className="w-3 h-3" /> Fondateur / DGA
                       </span>
                     )}
