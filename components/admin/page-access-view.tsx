@@ -3,11 +3,11 @@ import { askConfirm } from '@/components/ui/confirm-dialog';
 
 import React, { useEffect, useState } from 'react';
 import { KeyRound, Lock, RotateCcw } from 'lucide-react';
-import { ALL_PAGES, ASSIGNABLE_ROLES, CUSTOM_ROLE_PAGES, CUSTOM_ROLE_PREFIX, FOUNDER_ONLY_PAGES, ROLE_LABELS, allowedPages, customRoles, effectivePages, isCustomRole, isFounderRole, roleCanWrite, type PageOverrides } from '@/lib/auth/roles';
+import { ALL_PAGES, ASSIGNABLE_ROLES, CUSTOM_ROLE_PAGES, CUSTOM_ROLE_PREFIX, ROLE_BLOCKED_PAGES, FOUNDER_ONLY_PAGES, ROLE_LABELS, allowedPages, customRoles, effectivePages, isCustomRole, isFounderRole, roleCanWrite, type PageOverrides } from '@/lib/auth/roles';
 import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
 import { DATA_UPDATED_EVENT, getLiveStaffUsers, updateFullStaffUser } from '@/lib/data/live-store';
 
-const PAGE_LABELS: Record<string, string> = {
+export const PAGE_LABELS: Record<string, string> = {
   dashboard: 'Tableau de bord',
   administration: 'Administration & Codes',
   inscriptions: 'Inscriptions',
@@ -234,7 +234,7 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
             <tr>
               <th className="text-left py-2.5 px-3 font-extrabold text-slate-700 sticky left-0 bg-slate-50 z-30">Page</th>
               {columns.map((r) => (
-                <th key={r} className="w-28 min-w-[7rem] py-2.5 px-2 text-center text-[11px] font-bold text-slate-700 align-bottom whitespace-normal">
+                <th key={r} className="py-2.5 px-3 text-center text-[11px] font-bold text-slate-700 align-bottom whitespace-nowrap">
                   {renamingId === r ? (
                     <span className="block space-y-1">
                       <input
@@ -254,7 +254,7 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
                       </span>
                     </span>
                   ) : (
-                    <span className="block leading-snug break-words">{labelOf(r).replace(/ \(.*\)/, '')}</span>
+                    <span className="block whitespace-nowrap">{labelOf(r).replace(/ \(.*\)/, '')}</span>
                   )}
                   {isCustomRole(r) ? (
                     <span className="mt-1 flex items-center justify-center gap-2">
@@ -321,7 +321,7 @@ export function PageAccessView({ schoolSlug }: { schoolSlug: string }) {
                     const on = effectivePages(r, overrides).includes(p);
                     const custom = isCustomRole(r);
                     const changed = !custom && on !== allowedPages(r).includes(p);
-                    const notForCustom = custom && !CUSTOM_ROLE_PAGES.includes(p);
+                    const notForCustom = (custom && !CUSTOM_ROLE_PAGES.includes(p)) || (ROLE_BLOCKED_PAGES[r] || []).includes(p);
                     return (
                       <td key={r} className={`py-2 px-2 text-center ${changed ? 'bg-amber-50' : ''}`}>
                         {locked || notForCustom ? (

@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { CUSTOM_ROLE_PREFIX, customRoles, isCustomRole, isFounderRole } from '@/lib/auth/roles';
+import { CUSTOM_ROLE_PREFIX, effectivePages, customRoles, isCustomRole, isFounderRole } from '@/lib/auth/roles';
 import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
 import React, { useState, useEffect } from 'react';
 import {
@@ -43,6 +43,7 @@ import { FiguresPolicyCard } from '@/components/ui/masked-figure';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { AdaptiveSelect } from '@/components/ui/adaptive-select';
 import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList, teacherRoleTitle, cleanTeacherTitle, isPrimaryLevel, isSpecialistSubject, isAllSubjects, groupCycleOf } from '@/lib/data/teaching';
+import { PAGE_LABELS } from '@/components/admin/page-access-view';
 import { TeachingCatalogCard } from '@/components/admin/teaching-catalog-card';
 import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
 import { getExtraClasses, readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
@@ -268,12 +269,36 @@ const HIERARCHY_RANK: Record<string, number> = {
 const ROLE_OPTIONS: { value: string; label: string }[] = [
   { value: 'fondateur_adjoint', label: '🏛️ Fondateur adjoint (DGA)' },
   { value: 'secretaire', label: '📝 Secrétaire de Direction' },
-  { value: 'comptable', label: '💼 Comptable / Gestionnaire' },
+  { value: 'comptable', label: '💼 Comptable' },
   { value: 'assistant_direction', label: '📋 Assistant(e) de Direction' },
   { value: 'informaticien', label: '💻 Informaticien' },
-  { value: 'educateur', label: '🛡️ Éducateur / Conseiller d’Éducation' },
+  { value: 'educateur', label: '🛡️ Éducateur' },
   { value: 'enseignant', label: '👨‍🏫 Enseignant (primaire) / Professeur (secondaire)' },
 ];
+
+/** Les pages que ce profil peut ouvrir, telles qu'elles apparaîtront dans son menu. */
+function ProfilePages({ schoolSlug, roleId, classes }: { schoolSlug: string; roleId: string; classes: string }) {
+  const list = splitTeachingList(classes).filter((c) => !isAllSubjects(c));
+  const pages = effectivePages(roleId, readPageOverrides(schoolSlug)).filter((p) => {
+    if (roleId !== 'enseignant' || !list.length) return true;
+    if (p === 'primaire') return list.some(isPrimaryLevel);
+    if (p === 'notes') return !list.every(isPrimaryLevel);
+    return true;
+  });
+  return (
+    <div className="p-3 rounded-2xl bg-white border border-slate-200 space-y-1.5">
+      <p className="text-[11px] font-bold text-slate-900">Pages que ce profil peut ouvrir ({pages.length})</p>
+      <div className="flex flex-wrap gap-1">
+        {pages.map((p) => (
+          <span key={p} className="px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-900">
+            {PAGE_LABELS[p] || p}
+          </span>
+        ))}
+      </div>
+      <p className="text-[10px] text-slate-500">Pour changer : page « Accès par poste » (le réglage vaut pour tout le poste).</p>
+    </div>
+  );
+}
 
 export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   const [staffList, setStaffList] = useState<StaffUser[]>(() => getLiveStaffUsers(schoolSlug));
@@ -745,8 +770,8 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       directeur: 'Directeur des Études (Contrôle)',
       informaticien: 'Informaticien',
       assistant_direction: 'Assistant(e) de Direction',
-      educateur: 'Éducateur / Conseiller d’Éducation',
-      comptable: 'Comptable / Gestionnaire',
+      educateur: 'Éducateur',
+      comptable: 'Comptable',
       secretaire: 'Secrétaire de Direction',
       enseignant: teacherRoleTitle(editClasses),
       parent: 'Parent d’Élève (Espace Famille)',
@@ -872,8 +897,8 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       fondateur_adjoint: 'Fondateur adjoint (DGA)',
       informaticien: 'Informaticien',
       assistant_direction: 'Assistant(e) de Direction',
-      educateur: 'Éducateur / Conseiller d’Éducation',
-      comptable: 'Comptable / Gestionnaire',
+      educateur: 'Éducateur',
+      comptable: 'Comptable',
       secretaire: 'Secrétaire de Direction',
       enseignant: teacherRoleTitle(newClasses),
     };
@@ -1146,7 +1171,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               <option value="comptable">Comptables</option>
               <option value="assistant_direction">Assistant(e) Direction</option>
               <option value="informaticien">Informaticiens</option>
-              <option value="educateur">Éducateurs / Conseillers d’Éducation</option>
+              <option value="educateur">Éducateurs</option>
               <option value="enseignant">Enseignants / Professeurs</option>
             </select>
           </div>
@@ -2000,6 +2025,8 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   />
                 </div>
               </div>
+
+              <ProfilePages schoolSlug={schoolSlug} roleId={editRole} classes={editRole === 'enseignant' ? editClasses : ''} />
 
               {/* Attributions Pédagogiques STRICTEMENT réservées au profil Enseignant */}
               {editRole === 'enseignant' && (

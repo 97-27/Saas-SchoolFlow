@@ -161,8 +161,8 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
   },
   educateur: {
     id: 'educateur',
-    title: 'Éducateur / Conseiller d’Éducation',
-    badge: '🛡️ Éducateur / Conseiller d’Éducation',
+    title: 'Éducateur',
+    badge: '🛡️ Éducateur',
     department: 'Vie Scolaire & Discipline',
     defaultAuthCode: 'EDU-2026',
     defaultUserName: '',
@@ -171,7 +171,7 @@ export const ROLE_CONFIGS: Record<UserRole, RoleConfig> = {
   },
   comptable: {
     id: 'comptable',
-    title: 'Comptable / Gestionnaire Financier',
+    title: 'Comptable',
     badge: '💼 Comptable',
     department: 'Comptabilité & Caisse',
     defaultAuthCode: 'CPT-2026',
@@ -1248,7 +1248,7 @@ export function LoginView({
 
       {/* Conteneur Principal en Carte 2 Volets */}
       <div className="w-full max-w-xl lg:max-w-5xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col lg:grid lg:grid-cols-12 border border-white/20 my-2 sm:my-4 lg:my-auto shrink-0 transition-all">
-        
+
         {/* ================= VOLET GAUCHE (5 COLONNES) : IDENTITÉ UNIVERSELLE & FORFAITS ================= */}
         <div className="lg:col-span-5 bg-gradient-to-br from-[#064e3b] via-[#047857] to-[#022c1b] p-5 sm:p-7 lg:p-8 text-white flex flex-col justify-between relative overflow-hidden shrink-0">
           {/* Lueur d'arrière plan */}
@@ -1315,7 +1315,7 @@ export function LoginView({
                 <span className="bg-gradient-to-r from-amber-300 via-amber-200 to-white bg-clip-text text-transparent">
                   <RotatingLoginText />
                 </span>
-                
+
               </div>
             </div>
 
@@ -1368,7 +1368,7 @@ export function LoginView({
         {/* ================= VOLET DROIT (7 COLONNES) : FORMULAIRE PRINCIPAL ================= */}
         <div className="lg:col-span-7 p-5 sm:p-7 lg:p-8 bg-white flex flex-col justify-between shrink-0">
           <div className="space-y-4">
-            
+
             {/* Onglets Bascule : Se Connecter vs Nouveau Compte & Abonnement */}
             <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-2xl border border-slate-200/80">
               <button
@@ -1478,8 +1478,8 @@ export function LoginView({
                       <option value="fondateur_adjoint">🏛️ Fondateur adjoint (DGA)</option>
                       <option value="directeur">👑 Directeur des Études (Contrôle)</option>
                       <option value="assistant_direction">📋 Assistant(e) de Direction</option>
-                      <option value="educateur">🛡️ Éducateur / Conseiller d’Éducation</option>
-                      <option value="comptable">💼 Comptable / Gestionnaire Financier</option>
+                      <option value="educateur">🛡️ Éducateur</option>
+                      <option value="comptable">💼 Comptable</option>
                       <option value="secretaire">📝 Secrétaire de Direction</option>
                       <option value="informaticien">💻 Informaticien</option>
                       {postes.map((po) => (
@@ -1909,7 +1909,7 @@ export function LoginView({
             {/* ═══════════════════════════════════════════════════════════════ */}
             {authMode === 'signup' && (
               <form onSubmit={handleSignupSubmit} autoComplete="off" className="space-y-3.5 animate-in fade-in pb-2">
-                
+
                 {/* 1. Responsable & Fondateur */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">

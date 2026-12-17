@@ -2112,7 +2112,11 @@ export function saveLiveSchool(school: School, targetSlug?: string): void {
     }
 
     // Synchronisation en arrière-plan avec Supabase Cloud & API Serveur SchoolFlow
-    saveSchoolToSupabase(activeSlug !== school.slug ? { ...school, slug: activeSlug } : school).catch(() => {});
+    saveSchoolToSupabase(activeSlug !== school.slug ? { ...school, slug: activeSlug } : school)
+      .then((ok) => {
+        if (ok !== true) notifySaveFailure('la configuration de l’école');
+      })
+      .catch(() => notifySaveFailure('la configuration de l’école'));
     if (typeof fetch !== 'undefined') {
       fetch('/api/sync', {
         method: 'POST',
@@ -2255,7 +2259,7 @@ export function getLiveStudents(initialStudents: Student[] = [], schoolSlug?: st
         (stu.matricule && deletedIds.has(stu.matricule))
       )
         continue;
-      
+
       if (
         (stu.studentNumber && /^ID-2026\d+$/i.test(stu.studentNumber)) ||
         (stu.id && /^ID-2026\d+$/i.test(stu.id)) ||
@@ -3064,7 +3068,7 @@ export function updateRegisteredStudent(
 
     const rawInvoices = localStorage.getItem(INVOICES_STORAGE_KEY);
     const prevInvoices: Invoice[] = rawInvoices ? JSON.parse(rawInvoices) : [];
-    
+
     // Le reçu de SCOLARITÉ de l'élève (jamais un reçu d'internat, de cantine ou de transport :
     // avant, la « première facture trouvée » pouvait être un reçu de service, qui était alors
     // réécrit avec les montants de scolarité).
@@ -3527,7 +3531,7 @@ export function getLiveStaffUsers(schoolSlug: string = 'epc-manoi'): StaffUser[]
         if (!u || !u.authCode) continue;
         if (isSystemStaffRow(u)) continue;
         if (LEGACY_MOCK_STAFF_IDS.has(u.id) || LEGACY_MOCK_STAFF_IDS.has(u.authCode)) continue; // Purger les mocks par défaut
-        
+
         // Purger les adresses email génériques/fictives antérieures
         let sanitizedEmail = u.email;
         if (sanitizedEmail === 'direction@epc-manoi.ci' || sanitizedEmail === 'direction@etablissement.ci') {
@@ -4073,9 +4077,9 @@ export function verifyUserAuthCodeForLogin(
   // 3. Profils Membres du Personnel (Secrétaire, Comptable, Assistant(e), Éducateur, Enseignant) :
   const roleNameMap: Record<string, string> = {
     secretaire: 'Secrétaire de Direction',
-    comptable: 'Comptable / Gestionnaire',
+    comptable: 'Comptable',
     assistant_direction: 'Assistant(e) de Direction',
-    educateur: 'Éducateur / Conseiller d’Éducation',
+    educateur: 'Éducateur',
     enseignant: 'Enseignant / Professeur',
   };
 

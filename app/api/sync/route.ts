@@ -663,7 +663,7 @@ export async function POST(request: NextRequest) {
       const savePromises: Promise<any>[] = [];
 
       if (mergedSettings) {
-        savePromises.push(saveSchoolToSupabase(mergedSettings));
+        savePromises.push(saveSchoolToSupabase(schoolSettings as any));
       }
       // Élèves PUIS factures : la facture d'un nouvel élève ne peut être rattachée qu'une fois
       // l'élève enregistré.

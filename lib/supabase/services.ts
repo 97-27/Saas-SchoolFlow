@@ -42,6 +42,20 @@ async function getSchoolId(slug: string): Promise<string | null> {
 }
 
 // 1. GESTION DES ÉCOLES (SCHOOLS)
+/** Anciens intitulés longs remplacés par le nom court du poste (un titre libre est gardé). */
+const shortRoleTitle = (roleId: string, title: string) =>
+  roleId === 'comptable' && /^comptable\s*\//i.test(title || '') ? 'Comptable' : roleId === 'educateur' && /^[ée]ducateur\s*\//i.test(title || '') ? 'Éducateur' : title;
+
+/** Champs qui ont leur colonne (ou qui ne doivent pas venir d'un appareil) : tout le RESTE des Paramètres
+ *  est gardé avec la ligne du cachet, sinon il ne restait que sur l'appareil qui l'avait saisi. */
+const SCHOOL_COLUMN_FIELDS = new Set([
+  'id', 'slug', 'name', 'shortName', 'motto', 'slogan', 'logoColor', 'city', 'country', 'district', 'phone', 'whatsappPhone', 'email',
+  'website', 'academicYear', 'currentTerm', 'founderName', 'directorName', 'logoUrl', 'countryEmblemUrl', 'stampUrl',
+  'subscriptionPlan', 'subscriptionPrice', 'subscriptionActive', 'subscriptionEndDate', 'status', 'createdAt',
+]);
+const schoolSettingsOnly = (source: Record<string, any>) =>
+  Object.fromEntries(Object.entries(source || {}).filter(([k, v]) => !SCHOOL_COLUMN_FIELDS.has(k) && v !== undefined));
+
 export async function getSchoolFromSupabase(slug: string, opts: { stamp?: boolean } = {}): Promise<School | null> {
   if (!isSupabaseConfigured) return null;
   const withStamp = opts.stamp !== false;
@@ -87,6 +101,7 @@ export async function getSchoolFromSupabase(slug: string, opts: { stamp?: boolea
     } catch (e) {}
 
     return {
+      ...(schoolSettingsOnly(schoolExtra) as Partial<School>),
       id: data.id,
       slug: data.slug,
       name: data.name,
@@ -224,55 +239,39 @@ export async function saveSchoolToSupabase(school: School): Promise<boolean> {
     // synthétique "school_stamp" déjà utilisée pour le cachet, comme le fait le reste du code
     // pour les données système sans colonne propre — ex: notes diverses, messages parents).
     const schoolId = upsertedSchool?.id;
-    const hasStamp = school.stampUrl && school.stampUrl.trim() !== '';
-    const hasMinistryCode = school.ministryCode && school.ministryCode.trim() !== '';
-    const hasApprovalNumber = school.approvalNumber && school.approvalNumber.trim() !== '';
-    const hasExtraPhones = !!((school.phone2 && school.phone2.trim()) || (school.phone3 && school.phone3.trim()));
-    if (schoolId && (hasStamp || hasMinistryCode || hasApprovalNumber || hasExtraPhones)) {
+    const hasStamp = !!(school.stampUrl && school.stampUrl.trim() !== '');
+    const settings = schoolSettingsOnly(school as unknown as Record<string, any>);
+    if (schoolId && (hasStamp || Object.keys(settings).length)) {
+      const { data: existing, error: readErr } = await supabase
+        .from('staff_users')
+        .select('id, department')
+        .eq('school_id', schoolId)
+        .eq('role_id', 'school_stamp')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      // Lecture impossible : on n'écrit pas à l'aveugle (les réglages déjà enregistrés seraient perdus).
+      if (readErr) return false;
+      let stored: Record<string, any> = {};
       try {
-        const extraInfo = JSON.stringify({
-          ministryCode: school.ministryCode || '',
-          approvalNumber: school.approvalNumber || '',
-          phone2: school.phone2 || '',
-          phone3: school.phone3 || '',
-          hasMaternelle: school.hasMaternelle ?? true,
-          hasPrimaire: school.hasPrimaire ?? true,
-          hasCollege: school.hasCollege ?? true,
-          hasLycee: school.hasLycee ?? false,
-          hasSecondaire: school.hasSecondaire ?? ((school.hasCollege ?? true) || (school.hasLycee ?? false)),
-        });
-
-        const { data: existingStamp } = await supabase
-          .from('staff_users')
-          .select('id')
-          .eq('school_id', schoolId)
-          .eq('role_id', 'school_stamp')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        const updatePayload: Record<string, any> = { department: extraInfo };
-        if (hasStamp) updatePayload.avatar_url = school.stampUrl;
-
-        if (existingStamp?.id) {
-          await supabase
-            .from('staff_users')
-            .update(updatePayload)
-            .eq('id', existingStamp.id);
-        } else {
-          await supabase.from('staff_users').insert({
+        stored = existing?.department ? JSON.parse(existing.department) : {};
+      } catch (e) {}
+      const updatePayload: Record<string, any> = { department: JSON.stringify({ ...stored, ...settings }) };
+      if (hasStamp) updatePayload.avatar_url = school.stampUrl;
+      const { error: writeErr } = existing?.id
+        ? await supabase.from('staff_users').update(updatePayload).eq('id', existing.id)
+        : await supabase.from('staff_users').insert({
             school_id: schoolId,
             role_id: 'school_stamp',
             role_title: 'Cachet Officiel',
             full_name: 'Cachet & Tampon Établissement',
             auth_code: 'STAMP-2026',
             is_active: true,
-            department: extraInfo,
-            ...(hasStamp ? { avatar_url: school.stampUrl } : {}),
+            ...updatePayload,
           });
-        }
-      } catch (stampErr) {
-        console.warn('Erreur sauvegarde stamp/infos école dans Supabase:', stampErr);
+      if (writeErr) {
+        console.error('Erreur sauvegarde des réglages école:', writeErr.message);
+        return false;
       }
     }
 
@@ -1649,7 +1648,7 @@ export async function getStaffUsersFromSupabase(schoolSlug: string): Promise<any
       email: d.email || '',
       phone: d.phone || '',
       roleId: d.role_id,
-      role: d.role_id === 'enseignant' ? cleanTeacherTitle(d.role_title, d.assigned_classes) : d.role_title,
+      role: d.role_id === 'enseignant' ? cleanTeacherTitle(d.role_title, d.assigned_classes) : shortRoleTitle(d.role_id, d.role_title),
       authCode: d.auth_code,
       status: d.is_active ? 'Actif' : 'Verrouillé',
       avatarUrl: d.avatar_url,
@@ -1714,7 +1713,7 @@ export async function getStaffAuthRecords(schoolSlug: string): Promise<
     email: d.email || '',
     phone: d.phone || '',
     roleId: d.role_id,
-    role: d.role_title,
+    role: shortRoleTitle(d.role_id, d.role_title),
     authCode: d.auth_code,
     status: d.is_active ? 'Actif' : 'Verrouillé',
     subjectOrGrade: String(d.subject_or_grade || ''),

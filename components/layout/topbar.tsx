@@ -917,7 +917,7 @@ export function Topbar({
             {/* FENÊTRE POPUP PROFIL UTILISATEUR */}
             {isProfileOpen && (
               <div className="absolute right-0 mt-2 w-80 sm:w-88 bg-white rounded-3xl border border-slate-200/90 shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-                
+
                 {/* Header Profil avec Photo, Bouton Caméra & Rôle */}
                 <div className="p-5 bg-gradient-to-br from-emerald-950 via-slate-900 to-emerald-900 text-white relative text-center">
                   <button
@@ -942,7 +942,7 @@ export function Topbar({
                           {activeSession.fullName.slice(0, 2).toUpperCase()}
                         </div>
                       )}
-                      
+
                       {/* Bouton Caméra pour changer la photo */}
                       <button
                         type="button"
@@ -961,7 +961,7 @@ export function Topbar({
                       {activeSession.roleId === 'directeur'
                         ? 'Directeur des Études (Contrôle)'
                         : activeSession.roleId === 'comptable'
-                        ? 'Comptable / Gestionnaire'
+                        ? 'Comptable'
                         : activeSession.roleId === 'secretaire'
                         ? 'Secrétaire de Direction'
                         : activeSession.roleId === 'assistant_direction'

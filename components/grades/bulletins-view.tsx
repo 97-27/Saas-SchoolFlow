@@ -15,7 +15,6 @@ import { ClassTeamPanel } from '@/components/grades/class-team-panel';
 import { getSubjectsForClass } from '@/components/grades/grades-view';
 import { teacherNamesFor, getTeacherScope, classAllowed, teachesSecondary, onlyActiveClasses } from '@/lib/data/teacher-scope';
 import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
-import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
 import { getLiveStaffUsers,type StaffUser, getLiveSchool, getLiveStudents, DATA_UPDATED_EVENT, saveValidatedClassRankings, getValidatedClassRankings, getGradesPortalStatus, saveGradesPortalStatus, isAveragesOpen, isBulletinValidationOpen, type GradesPortalStatus } from '@/lib/data/live-store';
 import { WindowControl } from '@/components/grades/window-control';
 import { useActiveTerm, TermChangeNotice } from '@/components/grades/use-active-term';
@@ -760,25 +759,6 @@ export function BulletinsView({
     setToastMessage(published ? 'Bulletins retirés de l’espace des parents.' : `✓ Bulletins de ${selectedClass} publiés : chaque parent voit désormais ceux de ses enfants.`);
     setTimeout(() => setToastMessage(null), 4500);
   };
-  const [teachersSeeBulletins, setTeachersSeeBulletins] = useState(false);
-  useEffect(() => {
-    const load = () => setTeachersSeeBulletins((readPageOverrides(schoolSlug).enseignant?.add || []).includes('bulletins'));
-    load();
-    window.addEventListener(DATA_UPDATED_EVENT, load);
-    return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
-  }, [schoolSlug]);
-  const toggleTeacherAccess = () => {
-    if (!canDirect) return;
-    const all = readPageOverrides(schoolSlug);
-    const cur = all.enseignant || {};
-    const add = new Set(cur.add || []);
-    if (teachersSeeBulletins) add.delete('bulletins');
-    else add.add('bulletins');
-    savePageOverrides(schoolSlug, { ...all, enseignant: { ...cur, add: Array.from(add) } });
-    setTeachersSeeBulletins(!teachersSeeBulletins);
-    setToastMessage(!teachersSeeBulletins ? '✓ Les enseignants peuvent maintenant consulter les bulletins.' : 'Les enseignants ne voient plus les bulletins.');
-    setTimeout(() => setToastMessage(null), 4000);
-  };
   const handleValidateBulletins = () => {
     // Seuls le Fondateur, le DGA et le Directeur valident les bulletins.
     if (!canDirect) {
@@ -1080,21 +1060,6 @@ export function BulletinsView({
         <div className="space-y-3 print:hidden">
           <SecondarySubjectsPanel schoolSlug={schoolSlug} />
           <ClassTeamPanel schoolSlug={schoolSlug} school={currentSchool} />
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5">
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold text-slate-900">Les enseignants peuvent consulter les bulletins</p>
-              <p className="text-[11px] text-slate-500">{teachersSeeBulletins ? 'Autorisé : la page Bulletins Secondaires apparaît dans leur menu.' : 'Non autorisé : les enseignants ne voient pas cette page.'}</p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={teachersSeeBulletins}
-              onClick={toggleTeacherAccess}
-              className={`relative w-11 h-6 rounded-full shrink-0 transition-colors cursor-pointer ${teachersSeeBulletins ? 'bg-emerald-600' : 'bg-slate-300'}`}
-            >
-              <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${teachersSeeBulletins ? 'left-[22px]' : 'left-0.5'}`} />
-            </button>
-          </div>
         </div>
       )}
 
@@ -1503,7 +1468,7 @@ export function BulletinsView({
       {isImageModalOpen && selectedStudentForBulletin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/85 backdrop-blur-xs overflow-y-auto animate-in fade-in print:hidden">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-5xl w-full p-4 sm:p-5 space-y-3 my-4 max-h-[94vh] flex flex-col relative">
-            
+
             {/* 🔴 BANNIÈRE DE CONFIRMATION EN TOUT PREMIER EN HAUT */}
             {copiedSuccess && (
               <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-sm z-[100] shadow-2xl p-3.5 bg-emerald-600 border-2 border-emerald-400 text-white rounded-xl flex items-center justify-between text-xs sm:text-sm font-black shadow-lg animate-in slide-in-from-top-2 shrink-0">

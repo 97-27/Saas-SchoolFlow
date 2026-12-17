@@ -36,9 +36,9 @@ export const ROLE_LABELS: Record<string, string> = {
   informaticien: 'Informaticien',
   assistant_direction: 'Assistant(e) de Direction',
   secretaire: 'Secrétaire de Direction',
-  comptable: 'Comptable / Gestionnaire',
+  comptable: 'Comptable',
   enseignant: 'Enseignant / Professeur',
-  educateur: 'Éducateur / Conseiller d’Éducation',
+  educateur: 'Éducateur',
   parent: 'Parent / Tuteur',
   eleve: 'Élève',
 };
@@ -110,6 +110,11 @@ export function customRoles(overrides?: PageOverrides | null): { id: string; lab
     .map(([id, o]) => ({ id, label: String(o.label || id.slice(CUSTOM_ROLE_PREFIX.length)) }));
 }
 
+/** Pages qu'aucun réglage ne peut ouvrir à un poste (elles montrent TOUTES les classes). */
+export const ROLE_BLOCKED_PAGES: Record<string, string[]> = {
+  enseignant: ['bulletins', 'distinctions', 'classes', 'bulletins-parents'],
+};
+
 /** Pages d'un poste = droits par défaut + réglages de l'école (clair : Fondateurs inchangés). */
 export function effectivePages(roleId: string | undefined | null, overrides?: PageOverrides | null): string[] {
   const role = String(roleId || '');
@@ -125,6 +130,7 @@ export function effectivePages(roleId: string | undefined | null, overrides?: Pa
   const set = new Set(base);
   for (const p of o.add || []) if (ALL_PAGES.includes(p) && !FOUNDER_ONLY_PAGES.includes(p)) set.add(p);
   for (const p of o.remove || []) set.delete(p);
+  for (const p of ROLE_BLOCKED_PAGES[role] || []) set.delete(p);
   return Array.from(set);
 }
 

@@ -167,7 +167,8 @@ export function teachesSecondary(scope: TeacherScope | null): boolean {
 export function teacherPageHidden(scope: TeacherScope | null, page: string): boolean {
   if (!scope) return false;
   if (page === 'primaire') return !teachesPrimary(scope);
-  if (page === 'notes' || page === 'bulletins') return !teachesSecondary(scope);
+  if (page === 'bulletins') return true; // jamais pour un enseignant : tous les bulletins y sont
+  if (page === 'notes') return !teachesSecondary(scope);
   return false;
 }
 
