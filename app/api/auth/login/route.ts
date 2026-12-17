@@ -268,6 +268,14 @@ async function handleLogin(
     const badClasses = teachingMismatches(t.assignedClasses, chosenClasses).filter(
       (c) => !ficheClasses.some((a) => (groupCycleOf(a) ? groupCycleOf(a) === (isPrimaryLevel(c) ? (/^maternelle/i.test(c) ? 'maternelle' : 'primaire') : 'secondaire') : c.startsWith(a + ' ')))
     );
+    // Matières réglées classe par classe par la Direction : la coche doit y figurer.
+    const sent = body?.teachingByClass && typeof body.teachingByClass === 'object' ? (body.teachingByClass as Record<string, unknown>) : {};
+    for (const c of chosenClasses) {
+      const allowed = t.teachingByClass?.[c];
+      if (!allowed?.length || !Array.isArray(sent[c])) continue;
+      const bad = teachingMismatches(allowed.join(', '), (sent[c] as unknown[]).map(String));
+      if (bad.length) return refuse(`❌ En ${c}, « ${bad.join(', ')} » ne figure pas sur votre fiche. Matières enregistrées : ${allowed.join(', ')}.`);
+    }
     if (badSubjects.length || badClasses.length) {
       const parts: string[] = [];
       if (badSubjects.length) parts.push(`matière${badSubjects.length > 1 ? 's' : ''} « ${badSubjects.join(', ')} »`);

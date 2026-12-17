@@ -3399,6 +3399,8 @@ export async function saveStudentPhoto(student: Student, avatarUrl: string, scho
    ========================================================================== */
 
 export interface StaffUser {
+  /** Matières de chaque classe du secondaire, réglées par la Direction (fiche). */
+  teachingByClass?: Record<string, string[]>;
   id: string;
   fullName: string;
   role: string;
@@ -3650,7 +3652,8 @@ const pendingStaffSaves = new Map<string, { user: any; at: number }>();
 const PENDING_STAFF_TTL_MS = 30000;
 const STAFF_CONFIRM_KEYS = ['fullName', 'email', 'phone', 'roleId', 'matricule', 'subjectOrGrade', 'assignedClasses', 'status'];
 const sameStaffFields = (a: any, b: any) =>
-  STAFF_CONFIRM_KEYS.every((k) => String(a?.[k] ?? '').trim() === String(b?.[k] ?? '').trim());
+  STAFF_CONFIRM_KEYS.every((k) => String(a?.[k] ?? '').trim() === String(b?.[k] ?? '').trim()) &&
+  JSON.stringify(a?.teachingByClass || {}) === JSON.stringify(b?.teachingByClass || {});
 
 /** Remplace une fiche de la synchronisation par la version enregistrée tant que la base ne l'a pas confirmée. */
 function applyPendingStaff(u: any): any {

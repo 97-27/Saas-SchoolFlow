@@ -43,7 +43,7 @@ async function getSchoolId(slug: string): Promise<string | null> {
 
 // 1. GESTION DES ÉCOLES (SCHOOLS)
 /** Adresse et diplôme d'un membre (aucune colonne dédiée : gardés dans « department »). */
-const staffExtra = (raw: unknown): { address?: string; diploma?: string } => {
+const staffExtra = (raw: unknown): { address?: string; diploma?: string; byClass?: Record<string, string[]> } => {
   try {
     const p = JSON.parse(String(raw || '{}'));
     return p && typeof p === 'object' ? p : {};
@@ -1669,6 +1669,7 @@ export async function getStaffUsersFromSupabase(schoolSlug: string): Promise<any
       assignedClasses: d.assigned_classes || 'Toutes',
       address: staffExtra(d.department).address || d.address || 'Abidjan, Côte d’Ivoire',
       diplomaOrExperience: staffExtra(d.department).diploma || undefined,
+      teachingByClass: staffExtra(d.department).byClass,
       joinDate: '01/09/2026',
       lastLogin: 'Récemment',
     }));
@@ -1697,6 +1698,7 @@ export async function getStaffAuthRecords(schoolSlug: string): Promise<
     matricule: string;
     subjectOrGrade: string;
     assignedClasses: string;
+    teachingByClass?: Record<string, string[]>;
   }[]
 > {
   if (!isSupabaseConfigured || !schoolSlug) return [];
@@ -1713,7 +1715,8 @@ export async function getStaffAuthRecords(schoolSlug: string): Promise<
   const base = 'id, full_name, email, phone, role_id, role_title, auth_code, is_active, created_at';
   // Colonnes ajoutées par les migrations 010 (matricule) et 013 (matières, classes). Si l'une
   // manque encore dans la base, on relit sans elle : la connexion ne doit jamais tomber en panne.
-  let { data, error } = await query(`${base}, matricule, subject_or_grade, assigned_classes`);
+  let { data, error } = await query(`${base}, matricule, subject_or_grade, assigned_classes, department`);
+  if (error) ({ data, error } = await query(`${base}, matricule, subject_or_grade, assigned_classes`));
   if (error) ({ data, error } = await query(`${base}, matricule`));
   if (error) ({ data, error } = await query(base));
   if (error || !data) return [];
@@ -1729,6 +1732,7 @@ export async function getStaffAuthRecords(schoolSlug: string): Promise<
     status: d.is_active ? 'Actif' : 'Verrouillé',
     subjectOrGrade: String(d.subject_or_grade || ''),
     assignedClasses: String(d.assigned_classes || ''),
+    teachingByClass: staffExtra(d.department).byClass,
   }));
 }
 
@@ -1832,10 +1836,6 @@ export async function saveStaffUserToSupabase(staff: {
     // connexion des enseignants.
     if (typeof staff.subjectOrGrade === 'string') payload.subject_or_grade = staff.subjectOrGrade.trim().slice(0, 400);
     if (typeof staff.assignedClasses === 'string') payload.assigned_classes = staff.assignedClasses.trim().slice(0, 400);
-    const info = staff as { address?: string; diplomaOrExperience?: string };
-    if (typeof info.address === 'string' || typeof info.diplomaOrExperience === 'string') {
-      payload.department = JSON.stringify({ address: String(info.address || '').slice(0, 200), diploma: String(info.diplomaOrExperience || '').slice(0, 200) });
-    }
     const withoutTeaching = (p: Record<string, any>) => {
       const { subject_or_grade: _s, assigned_classes: _a, ...rest } = p;
       return rest;
@@ -1870,6 +1870,21 @@ export async function saveStaffUserToSupabase(staff: {
         .order('created_at', { ascending: true })
         .limit(1);
       existingStaff = data;
+    }
+
+    const info = staff as { address?: string; diplomaOrExperience?: string; teachingByClass?: Record<string, string[]> };
+    if (info.address !== undefined || info.diplomaOrExperience !== undefined || info.teachingByClass !== undefined) {
+      let stored: ReturnType<typeof staffExtra> = {};
+      if (existingStaff && existingStaff.length > 0) {
+        const { data: row, error: readErr } = await supabase.from('staff_users').select('department').eq('id', existingStaff[0].id).maybeSingle();
+        if (readErr) return false;
+        stored = staffExtra((row as { department?: string } | null)?.department);
+      }
+      payload.department = JSON.stringify({
+        address: String(info.address ?? stored.address ?? '').slice(0, 200),
+        diploma: String(info.diplomaOrExperience ?? stored.diploma ?? '').slice(0, 200),
+        byClass: info.teachingByClass ?? stored.byClass,
+      });
     }
 
     if (existingStaff && existingStaff.length > 0) {

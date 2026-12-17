@@ -24,6 +24,8 @@ export type TeacherScope = {
   all: boolean;
   /** Matières précisées classe par classe à la connexion. */
   byClass: Record<string, string[]>;
+  /** Matières par classe réglées par la Direction dans la fiche : elles priment. */
+  ficheByClass?: Record<string, string[]>;
 };
 
 export const teacherByClassKey = (authCode: string) => `schoolflow_teacher_byclass_v1_${String(authCode || '').toUpperCase()}`;
@@ -47,7 +49,8 @@ export function getTeacherScope(slug: string): TeacherScope | null {
     const fiche = splitTeachingList(me?.assignedClasses || '').filter((c) => !isAll(c));
     const picked = splitTeachingList(String(session.teachingClass || '')).filter((c) => !isAll(c));
     const inFiche = picked.filter((p) => !fiche.length || fiche.some((a) => assignmentCovers(a, p)));
-    const classes = inFiche.length ? inFiche : fiche;
+    const ficheByClass = me?.teachingByClass && Object.keys(me.teachingByClass).length ? me.teachingByClass : undefined;
+    const classes = ficheByClass && fiche.length ? fiche : inFiche.length ? inFiche : fiche;
     const subjectsRaw = me?.subjectOrGrade || String(session.teachingSubject || '');
     return {
       staffId: me?.id || String(session.staffId || ''),
@@ -55,6 +58,7 @@ export function getTeacherScope(slug: string): TeacherScope | null {
       classes,
       subjects: splitTeachingList(subjectsRaw).filter((c) => !isAll(c)),
       all: splitTeachingList(subjectsRaw).some(isAll),
+      ficheByClass,
       byClass: JSON.parse(localStorage.getItem(teacherByClassKey(session.authCode)) || '{}') || {},
     };
   } catch {
@@ -130,6 +134,8 @@ export function subjectAllowedIn(scope: TeacherScope | null, cls: string, subjec
     const specialist = !scope.all && scope.subjects.length > 0 && scope.subjects.every(isSpecialistSubject);
     return !specialist && !isForeignLanguage(subjectName);
   }
+  const direction = scope.ficheByClass?.[cls] || Object.entries(scope.ficheByClass || {}).find(([a]) => assignmentCovers(a, cls))?.[1];
+  if (direction?.length) return direction.some((s) => subjectMatches(s, subjectName));
   // Secondaire : les matières choisies pour CETTE classe à la connexion, parmi celles de la fiche.
   const own = scope.byClass[cls] || Object.entries(scope.byClass).find(([a]) => assignmentCovers(a, cls))?.[1] || [];
   const chosen = own.filter((p) => !isAll(p) && (!scope.subjects.length || scope.subjects.some((f) => subjectMatches(f, p))));
@@ -233,7 +239,7 @@ export function onlyActiveClasses(slug: string, classes: string[]): string[] {
 export function teacherNamesFor(slug: string, cls: string, subjectName: string): string {
   if (isConduite(subjectName)) return readClassTeam(slug)[cls]?.mainName || '';
   const names = teachersOfClass(slug, cls)
-    .filter((u) => splitTeachingList(u.subjectOrGrade || '').some((s) => !isAll(s) && subjectMatches(s, subjectName)))
+    .filter((u) => (u.teachingByClass?.[cls]?.length ? u.teachingByClass[cls] : splitTeachingList(u.subjectOrGrade || '')).some((s) => !isAll(s) && subjectMatches(s, subjectName)))
     .map((u) => u.fullName);
   return names.join(' / ');
 }

@@ -760,6 +760,7 @@ export function LoginView({
           email: cleanEmail,
           subject: isTeacherLogin ? teacherSubject.trim() : undefined,
           teachingClass: isTeacherLogin ? teacherClass : undefined,
+          teachingByClass: isTeacherLogin ? Object.fromEntries(secondaryPicked.map((c) => [c, teacherByClass[c] || []])) : undefined,
           matricule: isStudentLogin ? studentMatricule.trim().toUpperCase() : selectedRole !== 'parent' ? staffMatricule.trim().toUpperCase() : undefined,
           grade: isStudentLogin ? studentGrade : undefined,
         }),

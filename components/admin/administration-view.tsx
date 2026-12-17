@@ -46,6 +46,7 @@ import { AdaptiveSelect } from '@/components/ui/adaptive-select';
 import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList, teacherRoleTitle, cleanTeacherTitle, isPrimaryLevel, isSpecialistSubject, isAllSubjects, groupCycleOf } from '@/lib/data/teaching';
 import { ProfileAccess, grantablePages } from '@/components/admin/profile-access';
 import { PostesCard } from '@/components/admin/postes-card';
+import { SubjectsByClass, TeachingSummary, type ByClass } from '@/components/admin/teaching-by-class';
 import { TeachingCatalogCard } from '@/components/admin/teaching-catalog-card';
 import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
 import { getExtraClasses, readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
@@ -427,7 +428,12 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       const list = splitTeachingList(s[field] || '');
       if (!list.some((x) => x.toLowerCase() === oldName.toLowerCase())) return s;
       const value = list.flatMap((x) => (x.toLowerCase() !== oldName.toLowerCase() ? [x] : newName ? [newName] : [])).join(', ');
-      const u = { ...s, [field]: value };
+      const u: StaffUser = { ...s, [field]: value };
+      if (field === 'subjectOrGrade' && s.teachingByClass) {
+        u.teachingByClass = Object.fromEntries(
+          Object.entries(s.teachingByClass).map(([cls, subs]) => [cls, subs.flatMap((x) => (x.toLowerCase() !== oldName.toLowerCase() ? [x] : newName ? [newName] : []))])
+        );
+      }
       changed.push(u);
       return u;
     });
@@ -535,6 +541,12 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   const [editAuthCodeValue, setEditAuthCodeValue] = useState('');
   const [editStatus, setEditStatus] = useState<'Actif' | 'En attente' | 'Verrouillé'>('Actif');
 
+  const [editByClass, setEditByClass] = useState<ByClass>({});
+  const [newByClass, setNewByClass] = useState<ByClass>({});
+  const [byClassTouched, setByClassTouched] = useState(false);
+  const secondaryOf = (classes: string) => splitTeachingList(classes).filter((c) => !isAllSubjects(c) && !isPrimaryLevel(c));
+  const unionByClass = (byClass: ByClass, classes: string) => Array.from(new Set(secondaryOf(classes).flatMap((c) => byClass[c] || []))).join(', ');
+  const pickByClass = (byClass: ByClass, classes: string): ByClass => Object.fromEntries(secondaryOf(classes).map((c) => [c, byClass[c] || []]));
   const [editGender, setEditGender] = useState<'H' | 'F'>('H');
   const [newGender, setNewGender] = useState<'H' | 'F'>('H');
   const [editPages, setEditPages] = useState<string[]>([]);
@@ -681,6 +693,13 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     setEditAuthCodeValue(staff.authCode || (staff.roleId === 'fondateur' ? 'FND-2026' : 'DIR-2026'));
     setEditStatus(staff.status);
     const overrides = readPageOverrides(schoolSlug);
+    const known = splitTeachingList(staff.subjectOrGrade || '').filter((s) => !isAllSubjects(s));
+    setEditByClass(
+      staff.teachingByClass && Object.keys(staff.teachingByClass).length
+        ? staff.teachingByClass
+        : Object.fromEntries(secondaryOf(staff.assignedClasses || '').map((c) => [c, known]))
+    );
+    setByClassTouched(false);
     setEditGender(genderOf(staff));
     setEditPages(effectivePages(staff.roleId, overrides, staff.id));
     setEditWrite(roleCanWrite(staff.roleId, overrides, staff.id));
@@ -827,6 +846,10 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     if (mat && staffList.some((s) => s.id !== editingStaff.id && String(s.matricule || '').trim().toUpperCase() === mat)) {
       return refuse(`⚠️ Le matricule ${mat} est déjà attribué à un autre membre.`);
     }
+    if (editRole === 'enseignant' && byClassTouched) {
+      const empty = secondaryOf(editClasses).find((c) => !(editByClass[c] || []).length);
+      if (empty) return refuse(`⚠️ Cochez au moins une matière pour la classe ${empty}.`);
+    }
     if (editRole === 'enseignant' && (!splitTeachingList(editSubject).length || !splitTeachingList(editClasses).length)) {
       return refuse('⚠️ Cochez au moins une matière ET une classe pour cet enseignant.');
     }
@@ -869,8 +892,14 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               ? 'Direction Générale des Études'
               : 'Administration Générale'),
       assignedClasses: editRole === 'enseignant' ? editClasses.trim() : 'Toutes',
-      diplomaOrExperience: editDiploma.trim() || undefined,
-      address: editAddress.trim() || undefined,
+      diplomaOrExperience: editDiploma.trim(),
+      address: editAddress.trim(),
+      teachingByClass:
+        editRole !== 'enseignant' || !secondaryOf(editClasses).length
+          ? {}
+          : byClassTouched
+          ? pickByClass(editByClass, editClasses)
+          : editingStaff.teachingByClass,
       email: editEmail.trim(), // Permet d'enregistrer l'adresse email réelle
       phone: editPhone.trim(),
       authCode: editAuthCodeValue.trim().toUpperCase(),
@@ -955,6 +984,11 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       return;
     }
 
+    const emptyClass = newRole === 'enseignant' ? secondaryOf(newClasses).find((c) => !(newByClass[c] || []).length) : undefined;
+    if (emptyClass) {
+      showToast(`⚠️ Cochez au moins une matière pour la classe ${emptyClass}.`);
+      return;
+    }
     if (newRole === 'enseignant' && (!splitTeachingList(newSubject).length || !splitTeachingList(newClasses).length)) {
       showToast('⚠️ Cochez au moins une matière ET une classe pour cet enseignant.');
       return;
@@ -987,6 +1021,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       matricule,
       subjectOrGrade: newRole === 'enseignant' ? newSubject.trim() : newAttributions.trim() || 'Administration',
       assignedClasses: newRole === 'enseignant' ? newClasses.trim() : 'Toutes',
+      teachingByClass: newRole === 'enseignant' ? pickByClass(newByClass, newClasses) : {},
       diplomaOrExperience: newDiploma.trim() || 'Diplôme d’État & Expérience reconnue',
       address: newAddress.trim() || 'Abidjan, Côte d’Ivoire',
       joinDate: '01/09/2026',
@@ -1006,6 +1041,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     setNewMatricule('');
     setNewSubject('');
     setNewClasses('');
+    setNewByClass({});
     setNewDiploma('');
     setNewAddress('');
     setNewEmail('');
@@ -1360,14 +1396,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                     {/* 3. Attributions & Matières */}
                     <td className="py-3 px-2.5">
                       {member.roleId === 'enseignant' ? (
-                        <>
-                          <span className="font-bold text-emerald-900 block text-[11px] truncate max-w-[190px]">
-                            {member.subjectOrGrade || 'Toutes les matières'}
-                          </span>
-                          <span className="text-[10.5px] text-slate-500 font-medium block truncate max-w-[190px]">
-                            {member.assignedClasses || 'Toutes les classes'}
-                          </span>
-                        </>
+                        <TeachingSummary subjects={member.subjectOrGrade || ''} classes={member.assignedClasses || ''} byClass={member.teachingByClass} />
                       ) : (
                         <>
                           <span className="font-bold text-slate-800 block text-[11px] truncate max-w-[190px]">
@@ -1867,11 +1896,22 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1 sm:col-span-2">
+                    {secondaryOf(newClasses).length ? (
+                      <div className="sm:col-span-2 order-last">
+                        <SubjectsByClass
+                          classes={newClasses}
+                          options={TEACHER_SUBJECTS.filter((s) => !/toutes les mati/i.test(s))}
+                          value={newByClass}
+                          onChange={(v) => { setNewByClass(v); setNewSubject(unionByClass(v, newClasses)); }}
+                        />
+                      </div>
+                    ) : (
+                      <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
                       <TeachingChips options={TEACHER_SUBJECTS.filter((s) => !/toutes les mati/i.test(s))} value={newSubject} onChange={setNewSubject} allLabel={ALL_SUBJECTS_LABEL} />
                       <p className="text-[10px] text-slate-500">Les matières se créent dans « Matières & barème », les classes dans « Classes & Niveaux » : ici on les attribue seulement à ce profil.</p>
                     </div>
+                    )}
 
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Classes prises en charge * <span className="font-medium text-slate-500">(cochez)</span></label>
@@ -2148,10 +2188,21 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1 sm:col-span-2">
+                    {secondaryOf(editClasses).length ? (
+                      <div className="sm:col-span-2 order-last">
+                        <SubjectsByClass
+                          classes={editClasses}
+                          options={TEACHER_SUBJECTS.filter((s) => !/toutes les mati/i.test(s))}
+                          value={editByClass}
+                          onChange={(v) => { setEditByClass(v); setByClassTouched(true); setEditSubject(unionByClass(v, editClasses)); }}
+                        />
+                      </div>
+                    ) : (
+                      <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
                       <TeachingChips options={TEACHER_SUBJECTS.filter((s) => !/toutes les mati/i.test(s))} value={editSubject} onChange={setEditSubject} allLabel={ALL_SUBJECTS_LABEL} />
                     </div>
+                    )}
 
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Classes prises en charge * <span className="font-medium text-slate-500">(cochez)</span></label>
