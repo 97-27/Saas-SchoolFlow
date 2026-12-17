@@ -206,6 +206,9 @@ export const SERVICES_WRITE_ROLES = ['fondateur', 'fondateur_adjoint', 'comptabl
 /** Consultation seule (aucune écriture ; l'Éducateur garde l'appel de présence). */
 export const READ_ONLY_ROLES = ['secretaire', 'assistant_direction', 'educateur', 'informaticien'];
 
+/** Seuls à voir les notifications de versements et de reçus (cloche et téléphone). */
+export const PAYMENT_ALERT_ROLES = ['fondateur', 'fondateur_adjoint', 'comptable'];
+
 // ─── Messages aux parents ─────────────────────────────────────────────────────────────
 /**
  * DÉCISION UTILISATEUR (2026-11-23) : seule la Direction envoie les notes et les alertes d'absence /

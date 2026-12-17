@@ -101,6 +101,12 @@ export async function sendPushToRoles(
 
 export async function savePushSubscription(schoolId: string, sub: PushSub): Promise<boolean> {
   const saved = await kvPut(schoolId, pushKeyFor(sub.staffId, sub.endpoint), JSON.stringify(sub), `${sub.roleId}|${sub.staffId}`);
+  if (saved) {
+    // Un appareil n'appartient qu'à la dernière personne connectée : ses anciens abonnements sont retirés.
+    const key = pushKeyFor(sub.staffId, sub.endpoint);
+    const hash = key.slice(key.lastIndexOf('_') + 1);
+    await supabase.from('school_kv').delete().eq('school_id', schoolId).like('key', `${PUSH_PREFIX}%_${hash}`).neq('key', key);
+  }
   return !!saved;
 }
 

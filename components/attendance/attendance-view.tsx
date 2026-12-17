@@ -1,4 +1,5 @@
 'use client';
+import { getTeacherScope, assignmentCovers } from '@/lib/data/teacher-scope';
 
 import { ParentContact } from '@/components/ui/parent-contact';
 import { schoolPhonesText } from '@/lib/data/school-phones';
@@ -8,7 +9,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Student, School } from '@/lib/data/types';
 import { formatDate } from '@/lib/utils/formatters';
 import { getLiveStudents, getLiveSchool, getLiveInvoices, getLiveStaffUsers, DATA_UPDATED_EVENT } from '@/lib/data/live-store';
-import { splitTeachingList } from '@/lib/data/teaching';
 import { extraClassNames, refreshExtraClasses } from '@/lib/data/school-structure';
 import { getBoarderStudentIds } from '@/lib/data/boarding';
 import { canNotifyParents } from '@/lib/auth/roles';
@@ -121,18 +121,8 @@ export function AttendanceView({
   useEffect(() => {
     const load = () => {
       try {
-        const session = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || 'null');
-        if (session?.roleId !== 'enseignant') {
-          setTeacherScope(null);
-          return;
-        }
-        const me = getLiveStaffUsers(schoolSlug).find(
-          (u) => u.roleId === 'enseignant' && ((session.staffId && u.id === session.staffId) || (session.authCode && String(u.authCode).toUpperCase() === String(session.authCode).toUpperCase()))
-        );
-        const isAll = (v: string) => /^toutes?\b/i.test(v);
-        const classes = splitTeachingList(me?.assignedClasses || '').filter((c) => !isAll(c));
-        const subjects = splitTeachingList(me?.subjectOrGrade || '').filter((c) => !isAll(c));
-        setTeacherScope({ classes, subjects });
+        const scope = getTeacherScope(schoolSlug);
+        setTeacherScope(scope ? { classes: scope.classes, subjects: scope.subjects } : null);
       } catch {
         setTeacherScope(null);
       }
@@ -142,7 +132,7 @@ export function AttendanceView({
     return () => window.removeEventListener(DATA_UPDATED_EVENT, load);
   }, [schoolSlug]);
   const classAllowed = (cls: string) =>
-    !teacherScope || teacherScope.classes.length === 0 || teacherScope.classes.some((a) => cls === a || cls.startsWith(a));
+    !teacherScope || teacherScope.classes.length === 0 || teacherScope.classes.some((a) => assignmentCovers(a, cls));
 
   // Sécurité : Verrouillage de la session d'appel
   const lockKey = `schoolflow_attendance_locked_${schoolSlug}_${selectedDate}_${selectedSlot}_${selectedClass}`;

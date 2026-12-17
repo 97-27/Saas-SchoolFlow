@@ -7,6 +7,8 @@ import { isSessionVerified, markSessionVerified } from '@/lib/client/session-fla
 import { installGlobalErrorReporting } from '@/lib/client/error-report';
 import { syncYearEpoch, wipeLocalSchoolData } from '@/lib/client/year-reset';
 import { Sidebar } from './sidebar';
+import { TeacherPageGuard } from './teacher-page-guard';
+import { UnclosedNotesReminder } from './unclosed-notes-reminder';
 import { Topbar } from './topbar';
 import { ReadOnlyGuard } from './read-only-guard';
 import { WelcomeBanner } from './welcome-banner';
@@ -305,7 +307,8 @@ export function DashboardShell({
             <WelcomeBanner />
             <DataReadyGate>
               <SetupReminder schoolSlug={schoolSlug} />
-              {children}
+              <UnclosedNotesReminder schoolSlug={schoolSlug} />
+              <TeacherPageGuard schoolSlug={schoolSlug}>{children}</TeacherPageGuard>
             </DataReadyGate>
           </main>
         </div>

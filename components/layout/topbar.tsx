@@ -16,6 +16,8 @@ import {
 import { uploadAvatarToSupabase } from '@/lib/supabase/remote';
 import { NotificationCenter } from '@/components/layout/notification-center';
 import { CoverScreen } from '@/components/layout/cover-screen';
+import { effectivePages } from '@/lib/auth/roles';
+import { readPageOverrides } from '@/lib/data/page-access';
 import { YearSwitcher } from '@/components/layout/year-switcher';
 import { DeviceDiagnostic } from '@/components/layout/device-diagnostic';
 import {
@@ -644,6 +646,12 @@ export function Topbar({
 
 
 
+  // « Tableau de bord » n'existe que pour les postes qui ont cette page.
+  const [spaceLabel, setSpaceLabel] = useState('Mon espace');
+  useEffect(() => {
+    setSpaceLabel(effectivePages(activeSession.roleId, readPageOverrides(schoolSlug)).includes('dashboard') ? 'Tableau de bord' : 'Mon espace');
+  }, [activeSession.roleId, schoolSlug]);
+
   return (
     <header className="h-16 bg-white border-b border-slate-200/80 sticky top-0 z-30 px-3.5 sm:px-6 lg:px-8">
       {/* Input de sélection de photo de profil */}
@@ -701,11 +709,12 @@ export function Topbar({
               {currentSchool.academicYear}
             </span>
           </button>
-          {cover && <CoverScreen schoolSlug={schoolSlug} school={currentSchool} roleId={activeSession.roleId} onClose={() => setCover(false)} />}
+          {cover && <CoverScreen schoolSlug={schoolSlug} school={currentSchool} roleId={activeSession.roleId} closeLabel={spaceLabel} onClose={() => setCover(false)} />}
 
           {/* Breadcrumb (Pandhowan style) */}
           <nav className="hidden sm:flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-            {breadcrumbs.map((crumb, idx) => {
+            {breadcrumbs.map((raw, idx) => {
+              const crumb = raw === 'Tableau de bord' ? spaceLabel : raw;
               const isLast = idx === breadcrumbs.length - 1;
               return (
                 <React.Fragment key={crumb}>

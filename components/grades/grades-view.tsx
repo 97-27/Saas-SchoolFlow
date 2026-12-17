@@ -404,7 +404,9 @@ export function GradesView({
         label: 'Secondaire (6ème à Terminale)',
         sub: 'Saisie & gestion des notes trimestrielles',
         icon: GraduationCap,
-        classes: onlyActiveClasses(schoolSlug, classesOfCycle(currentSchool, 'secondaire')).filter((c) => classAllowed(teacherScope, c)),
+        classes: onlyActiveClasses(schoolSlug, classesOfCycle(currentSchool, 'secondaire')).filter(
+          (c) => classAllowed(teacherScope, c) && getSubjectsForClass(c).some((sub) => subjectAllowedIn(teacherScope, c, sub.name))
+        ),
       },
       pedagogie: {
         label: 'Pédagogie & Fiches de Cours',
@@ -987,6 +989,7 @@ export function GradesView({
     return mockLessonSheets.filter((sheet) => {
       const matchesClass = selectedClass === 'all' || sheet.grade.toLowerCase() === selectedClass.toLowerCase();
       const matchesSubject = selectedSubject === 'Toutes les matières' || sheet.subject.toLowerCase().includes(selectedSubject.toLowerCase());
+      if (teacherScope && !(classAllowed(teacherScope, sheet.grade) && subjectAllowedIn(teacherScope, sheet.grade, sheet.subject))) return false;
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         q === '' ||
@@ -996,7 +999,29 @@ export function GradesView({
 
       return matchesClass && matchesSubject && matchesSearch;
     });
-  }, [selectedClass, selectedSubject, searchQuery]);
+  }, [selectedClass, selectedSubject, searchQuery, teacherScope]);
+
+  // Rappel « notes non clôturées » : on arrive directement sur la classe et la matière concernées.
+  useEffect(() => {
+    try {
+      const g = JSON.parse(sessionStorage.getItem('sf_goto_notes') || 'null');
+      if (!g || g.page !== 'notes') return;
+      sessionStorage.removeItem('sf_goto_notes');
+      setSelectedClass(g.cls);
+      setSelectedSubject(g.subject);
+      setSelectedTerm(g.term);
+    } catch {}
+  }, []);
+
+  // Enseignant sans aucune matière dans une classe du secondaire : aucune note n'est affichée.
+  if (teacherScope && cyclesConfig.secondaire.classes.length === 0) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-1">
+        <p className="text-sm font-extrabold text-amber-900">Aucune classe du secondaire à votre nom</p>
+        <p className="text-xs text-amber-800">La Direction règle vos classes et vos matières dans « Administration &amp; Codes ».</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-12">

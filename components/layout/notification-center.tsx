@@ -23,7 +23,7 @@ import { DATA_UPDATED_EVENT, broadcastLiveUpdate } from '@/lib/data/live-store';
 import { canAccessPage } from '@/lib/auth/roles';
 import { readBulletinEvents, type BulletinEvent } from '@/lib/data/bulletin-publish';
 import { readInbox, INBOX_EVENT, type InboxItem } from '@/lib/client/inbox';
-import { POINTAGE_VIEW_ALL_ROLES, POINTAGE_MANAGER_ROLES } from '@/lib/auth/roles';
+import { POINTAGE_VIEW_ALL_ROLES, POINTAGE_MANAGER_ROLES, PAYMENT_ALERT_ROLES } from '@/lib/auth/roles';
 
 /**
  * CLOCHE DE NOTIFICATIONS DU PERSONNEL
@@ -370,7 +370,11 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
       }
     }
     // Versements et alertes reçus en direct sur cet appareil (plus de fenêtre plein écran).
+    // La boîte est propre à l'appareil : sur un téléphone partagé, les versements reçus par la
+    // Direction ne doivent pas apparaître à la personne suivante.
+    const seesPayments = PAYMENT_ALERT_ROLES.includes(role);
     for (const it of inbox) {
+      if (!seesPayments && (it.kind === 'payment' || /reçu|paiement|versement/i.test(it.title))) continue;
       out.push({ id: `ib-${it.id}`, kind: it.kind, title: it.title, subtitle: it.sub, body: it.body, at: it.at, unread: true });
     }
     // Pointages du personnel (arrivée / départ / absence) : Direction et postes autorisés.
@@ -384,7 +388,7 @@ export function NotificationCenter({ schoolSlug }: { schoolSlug: string }) {
       }
     }
     return out.filter((n) => !dismissed.has(n.id)).sort((a, b) => (a.at < b.at ? 1 : -1));
-  }, [parentMsgs, absence, unlock, dismissed, isManager, seesParents, bEvents, inbox, punches, seesPointage, session.staffId]);
+  }, [parentMsgs, absence, unlock, dismissed, isManager, seesParents, bEvents, inbox, punches, seesPointage, session.staffId, role]);
 
   // « Non lu » : jusqu'à ce que la personne l'ouvre ; les messages de parents se lisent via leur statut.
   const isUnread = (n: Notif) => n.unread && (n.kind === 'parent' || !readSet.has(n.id));

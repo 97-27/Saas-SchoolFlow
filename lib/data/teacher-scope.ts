@@ -41,12 +41,16 @@ export function getTeacherScope(slug: string): TeacherScope | null {
         u.roleId === 'enseignant' &&
         ((session.staffId && u.id === session.staffId) || (session.authCode && String(u.authCode).toUpperCase() === String(session.authCode).toUpperCase()))
     );
+    // Fiche pas encore arrivée sur l'appareil : on s'en tient à ce qui a été coché à la connexion
+    // (vérifié par le serveur). Jamais « tout » par défaut.
+    const classesRaw = me?.assignedClasses || String(session.teachingClass || '');
+    const subjectsRaw = me?.subjectOrGrade || String(session.teachingSubject || '');
     return {
       staffId: me?.id || String(session.staffId || ''),
       name: me?.fullName || String(session.fullName || ''),
-      classes: splitTeachingList(me?.assignedClasses || '').filter((c) => !isAll(c)),
-      subjects: splitTeachingList(me?.subjectOrGrade || '').filter((c) => !isAll(c)),
-      all: splitTeachingList(me?.subjectOrGrade || '').some(isAll),
+      classes: splitTeachingList(classesRaw).filter((c) => !isAll(c)),
+      subjects: splitTeachingList(subjectsRaw).filter((c) => !isAll(c)),
+      all: splitTeachingList(subjectsRaw).some(isAll),
       byClass: JSON.parse(localStorage.getItem(teacherByClassKey(session.authCode)) || '{}') || {},
     };
   } catch {
@@ -67,23 +71,43 @@ export function classAllowed(scope: TeacherScope | null, cls: string): boolean {
   return scope.classes.some((a) => assignmentCovers(a, cls));
 }
 
-const ALIASES: string[][] = [
-  ['education civique', 'edhc', 'droits de l homme', 'civique'],
-  ['eps', 'education physique'],
-  ['arts plastiques', 'musique', 'education musicale', 'arts'],
-  ['langues vivantes', 'espagnol', 'allemand'],
-  ['svt', 'sciences de la vie'],
-  ['physique chimie', 'physique', 'chimie'],
-  ['histoire geographie', 'histoire', 'geographie'],
-];
+/**
+ * Discipline(s) désignée(s) par un libellé. Comparaison par discipline, jamais par morceau de mot :
+ * « Physique » ne doit pas ouvrir « Éducation Physique et Sportive ».
+ */
+function disciplines(label: string): string[] {
+  const n = norm(label);
+  if (/\beps\b|education physique|sport/.test(n)) return ['eps'];
+  const out: string[] = [];
+  const add = (key: string, re: RegExp) => re.test(n) && out.push(key);
+  add('pc', /physique|chimie/);
+  add('svt', /\bsvt\b|sciences? de la vie/);
+  add('hg', /histoire|geographie/);
+  add('civ', /\bedhc\b|civique|droits de l homme/);
+  add('arts', /\barts?\b|plastique|dessin/);
+  add('musique', /musique|musicale/);
+  add('langues', /langues vivantes|espagnol|allemand/);
+  add('math', /^math/);
+  add('francais', /^francais/);
+  add('anglais', /^anglais/);
+  add('arabe', /^arabe/);
+  add('philo', /^philo/);
+  add('info', /informatique|\btic\b/);
+  add('coran', /coran/);
+  add('islam', /islam/);
+  return out;
+}
 
-/** « SVT » correspond à « Sciences de la Vie et de la Terre (SVT) », « Éducation civique et morale » à « EDHC », etc. */
+/** « SVT » correspond à « Sciences de la Vie et de la Terre (SVT) », « Éducation civique » à « EDHC », etc. */
 export function subjectMatches(assigned: string, subjectName: string): boolean {
   const a = norm(assigned);
   const b = norm(subjectName);
   if (!a || !b) return false;
-  if (a === b || a.includes(b) || b.includes(a)) return true;
-  return ALIASES.some((g) => g.some((k) => a.includes(k)) && g.some((k) => b.includes(k)));
+  if (a === b) return true;
+  const da = disciplines(assigned);
+  const db = disciplines(subjectName);
+  // Matières inconnues (créées par l'école) : nom identique uniquement.
+  return da.some((d) => db.includes(d));
 }
 
 export const isConduite = (name: string) => norm(name).startsWith('conduite');
@@ -125,6 +149,17 @@ export function teachesSecondary(scope: TeacherScope | null): boolean {
     const cy = cycleOfAssignment(c);
     return cy !== 'primaire' && cy !== 'maternelle';
   });
+}
+
+/**
+ * Pages de notes fermées à cet enseignant d'après ses classes : un enseignant du primaire n'a que
+ * « Notes & Bulletins Primaire », un enseignant du secondaire n'a pas la page du primaire.
+ */
+export function teacherPageHidden(scope: TeacherScope | null, page: string): boolean {
+  if (!scope) return false;
+  if (page === 'primaire') return !teachesPrimary(scope);
+  if (page === 'notes' || page === 'bulletins') return !teachesSecondary(scope);
+  return false;
 }
 
 // ─── Équipe pédagogique : professeur principal par classe ───

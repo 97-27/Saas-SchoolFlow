@@ -10,7 +10,7 @@ import type { School } from '@/lib/data/types';
  * ÉCRAN D'ACCUEIL (fil « Administration ») : recouvre le tableau de bord pour que les chiffres ne
  * restent pas visibles. Photos et vidéo de l'école, personnalisables par la Direction.
  */
-type Cover = { photos: string[]; video: string };
+type Cover = { photos: string[]; video: string; about: string };
 
 const coverKey = (slug: string) => `schoolflow_cover_v1_${slug === 'college-excellence' ? 'epc-manoi' : slug}`;
 const DEFAULT_PHOTOS = ['/images/african_teachers_classroom.jpg', '/images/african_school_director.jpg', '/images/african_school_secretary.jpg'];
@@ -18,16 +18,71 @@ const DEFAULT_PHOTOS = ['/images/african_teachers_classroom.jpg', '/images/afric
 const read = (slug: string): Cover => {
   try {
     const p = JSON.parse(localStorage.getItem(coverKey(slug)) || '{}');
-    return { photos: Array.isArray(p.photos) ? p.photos.filter((x: unknown) => typeof x === 'string') : [], video: String(p.video || '') };
+    return { photos: Array.isArray(p.photos) ? p.photos.filter((x: unknown) => typeof x === 'string') : [], video: String(p.video || ''), about: String(p.about || '') };
   } catch {
-    return { photos: [], video: '' };
+    return { photos: [], video: '', about: '' };
   }
 };
 
 /** Lien YouTube ou fichier vidéo en ligne (https). */
 const youtubeId = (url: string) => url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{11})/)?.[1] || '';
 
-export function CoverScreen({ schoolSlug, school, roleId, onClose }: { schoolSlug: string; school: School; roleId: string; onClose: () => void }) {
+type Card = { title: string; lines: string[] };
+
+/** Fiches de présentation de l'école : seules les informations réellement renseignées sont affichées. */
+function schoolCards(school: School, about: string): Card[] {
+  const clean = (l: (string | false | undefined | null)[]) => l.filter((x): x is string => !!x && !!String(x).trim());
+  const cards: Card[] = [
+    { title: school.shortName ? `${school.shortName} — ${school.name}` : school.name, lines: clean([school.motto && `Devise : ${school.motto}`, school.slogan]) },
+    { title: 'À propos de notre école', lines: clean(about.split('\n')) },
+    {
+      title: 'Notre enseignement',
+      lines: clean([
+        school.hasMaternelle && 'Maternelle',
+        school.hasPrimaire && 'Primaire (CP1 au CM2)',
+        (school.hasSecondaire || school.hasCollege || school.hasLycee) && 'Secondaire',
+        school.hasCanteen && 'Cantine scolaire',
+        school.hasTransport && 'Transport scolaire',
+        school.hasBoarding && 'Internat',
+      ]),
+    },
+    {
+      title: 'Nous trouver',
+      lines: clean([school.address, [school.district, school.city, school.country].filter(Boolean).join(', '), school.postalBox && `BP : ${school.postalBox}`]),
+    },
+    {
+      title: 'Nous contacter',
+      lines: clean([
+        [school.phone, school.phone2, school.phone3].filter(Boolean).join(' • '),
+        school.whatsappPhone && `WhatsApp : ${school.whatsappPhone}`,
+        school.email,
+        school.website,
+      ]),
+    },
+    {
+      title: 'L’établissement',
+      lines: clean([
+        school.approvalNumber && `Agrément : ${school.approvalNumber}`,
+        (school.menaCode || school.ministryCode) && `Code ministère : ${school.menaCode || school.ministryCode}`,
+        school.openingDate && `Rentrée : ${school.openingDate}`,
+        school.currentTerm && `Période en cours : ${school.currentTerm}`,
+      ]),
+    },
+    {
+      title: 'SchoolFlow Africa',
+      lines: [
+        'La plateforme de gestion scolaire pensée pour les écoles d’Afrique.',
+        'Inscriptions, scolarité et reçus en FCFA.',
+        'Notes, moyennes, rangs et bulletins de la maternelle au secondaire.',
+        'Présences, cartes scolaires, arrivées et sorties des élèves.',
+        'Messages aux parents, sur ordinateur et sur téléphone.',
+      ],
+    },
+  ];
+  return cards.filter((c) => c.lines.length > 0);
+}
+
+export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }: { schoolSlug: string; school: School; roleId: string; closeLabel: string; onClose: () => void }) {
   const [cover, setCover] = useState<Cover>(() => read(schoolSlug));
   const [index, setIndex] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -35,6 +90,14 @@ export function CoverScreen({ schoolSlug, school, roleId, onClose }: { schoolSlu
   const canEdit = ['fondateur', 'fondateur_adjoint', 'directeur'].includes(roleId);
   const photos = cover.photos.length ? cover.photos : DEFAULT_PHOTOS;
   const yt = youtubeId(cover.video);
+  const cards = schoolCards(school, cover.about);
+  const [card, setCard] = useState(0);
+  const touchX = React.useRef<number | null>(null);
+  const slide = (d: number) => setCard((c) => (c + d + cards.length) % cards.length);
+  useEffect(() => {
+    const t = window.setTimeout(() => setCard((c) => (c + 1) % cards.length), 6000);
+    return () => window.clearTimeout(t);
+  }, [card, cards.length]);
 
   useEffect(() => {
     const load = () => setCover(read(schoolSlug));
@@ -115,29 +178,44 @@ export function CoverScreen({ schoolSlug, school, roleId, onClose }: { schoolSlu
               Vidéo (lien YouTube ou adresse https d’un fichier .mp4)
               <input type="url" value={cover.video} onChange={(e) => save({ ...cover, video: e.target.value.trim() })} placeholder="https://…" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium" />
             </label>
+            <label className="block space-y-1 font-bold">
+              Présentation de l’école (une information par ligne)
+              <textarea value={cover.about} onChange={(e) => save({ ...cover, about: e.target.value })} rows={4} placeholder="Notre histoire, nos valeurs, nos résultats, nos horaires…" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium" />
+            </label>
+            <p className="text-slate-500">La devise, le sigle, l’adresse et les téléphones viennent de la page Paramètres.</p>
             {msg && <p className="font-bold text-emerald-800">{msg}</p>}
           </div>
         )}
 
-        <div className="text-center space-y-2">
-          <p className="text-xl sm:text-3xl font-black font-heading">SchoolFlow Africa</p>
-          <p className="text-sm sm:text-base text-emerald-200 font-bold">La plateforme de gestion scolaire pensée pour les écoles d’Afrique</p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-left text-xs">
-            {[
-              ['Scolarité et reçus', 'Paiements en FCFA, reçus instantanés, rappels aux parents.'],
-              ['Notes et bulletins', 'De la maternelle au secondaire, moyennes et rangs calculés.'],
-              ['Sécurité des élèves', 'Cartes scolaires, arrivées et sorties suivies chaque jour.'],
-            ].map(([t, d]) => (
-              <div key={t} className="rounded-2xl bg-white/10 p-3">
-                <p className="font-extrabold text-amber-300">{t}</p>
-                <p className="text-emerald-50">{d}</p>
+        <div
+          className="overflow-hidden rounded-3xl bg-white/10 touch-pan-y"
+          onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
+          onTouchEnd={(e) => {
+            const d = e.changedTouches[0].clientX - (touchX.current ?? e.changedTouches[0].clientX);
+            if (Math.abs(d) > 40) slide(d < 0 ? 1 : -1);
+          }}
+        >
+          <div className="flex transition-transform duration-500 ease-out" style={{ transform: `translateX(-${(card % cards.length) * 100}%)` }}>
+            {cards.map((c) => (
+              <div key={c.title} className="w-full shrink-0 p-5 sm:p-7 text-center space-y-1.5">
+                <p className="text-base sm:text-xl font-black font-heading text-amber-300">{c.title}</p>
+                {c.lines.map((l) => (
+                  <p key={l} className="text-sm sm:text-base text-emerald-50 break-words">{l}</p>
+                ))}
               </div>
             ))}
+          </div>
+          <div className="flex items-center justify-center gap-1 pb-3">
+            <button type="button" onClick={() => slide(-1)} aria-label="Information précédente" className="px-3 py-1 text-xl cursor-pointer">‹</button>
+            {cards.map((c, i) => (
+              <button key={c.title} type="button" onClick={() => setCard(i)} aria-label={c.title} className={`h-2 rounded-full transition-all cursor-pointer ${i === card % cards.length ? 'w-5 bg-amber-300' : 'w-2 bg-white/40'}`} />
+            ))}
+            <button type="button" onClick={() => slide(1)} aria-label="Information suivante" className="px-3 py-1 text-xl cursor-pointer">›</button>
           </div>
         </div>
 
         <button type="button" onClick={onClose} className="mt-auto self-center inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white text-emerald-900 font-black cursor-pointer">
-          <LayoutDashboard className="w-5 h-5" /> Tableau de bord
+          <LayoutDashboard className="w-5 h-5" /> {closeLabel}
         </button>
       </div>
     </div>,

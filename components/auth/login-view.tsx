@@ -918,6 +918,7 @@ export function LoginView({
         authCode: cleanAuthCode,
         isAdmin: isSupremeAdmin,
         matchedChildrenIds: matchedParentStudents.map((s) => s.id),
+        staffId: verifiedStaffUser?.id,
         teachingSubject: isTeacherLogin ? teacherSubject.trim() : undefined,
         teachingClass: isTeacherLogin ? teacherClass : undefined,
         // Photo strictement personnelle : uniquement clée sur le code d'authentification

@@ -6,6 +6,15 @@
  */
 const SUBSCRIBED_KEY = 'schoolflow_push_subscribed_v1';
 
+function currentAccount(): string {
+  try {
+    const s = JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}');
+    return `${s.roleId || ''}:${s.authCode || ''}`;
+  } catch {
+    return '';
+  }
+}
+
 export function pushSupported(): boolean {
   return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
@@ -53,7 +62,7 @@ export async function subscribeToPush(label = ''): Promise<boolean> {
     });
     const ok = res.ok;
     try {
-      localStorage.setItem(SUBSCRIBED_KEY, ok ? String(Date.now()) : '');
+      localStorage.setItem(SUBSCRIBED_KEY, ok ? `${Date.now()}|${currentAccount()}` : '');
     } catch {}
     return ok;
   } catch {
@@ -75,9 +84,12 @@ export async function pushServerEnabled(): Promise<boolean> {
 export async function ensurePushSubscription(): Promise<void> {
   if (!pushSupported() || Notification.permission !== 'granted') return;
   let last = 0;
+  let account = '';
   try {
-    last = Number(localStorage.getItem(SUBSCRIBED_KEY) || 0);
+    const [at, who] = String(localStorage.getItem(SUBSCRIBED_KEY) || '').split('|');
+    last = Number(at) || 0;
+    account = who || '';
   } catch {}
-  if (Date.now() - last < 24 * 60 * 60 * 1000) return;
+  if (account === currentAccount() && Date.now() - last < 24 * 60 * 60 * 1000) return;
   await subscribeToPush();
 }

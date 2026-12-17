@@ -239,7 +239,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const showResults = canConfigEarly(role) || (allSubjects && averagesOpen);
   // Bulletins : la Direction toujours ; l'enseignant de la classe quand elle les a activés.
   const bulletinsShared = !!portal.primaryBulletinsForTeachers;
-  const showBulletins = canConfigEarly(role) || (role === 'enseignant' ? allSubjects && bulletinsShared : validated);
+  const showBulletins = canConfigEarly(role) || (role === 'enseignant' ? bulletinsShared && primaryClasses.includes(cls) : validated);
   const entryLocked = termUnlock.locked || (!canConfigEarly(role) && (myValidated || notes[validKey]?.v === '1'));
   const setMark = (studentId: string, field: string, value: string) => {
     if (entryLocked) return;
@@ -403,6 +403,15 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   useEffect(() => {
     setPicked([]);
   }, [cls, term]);
+  useEffect(() => {
+    try {
+      const g = JSON.parse(sessionStorage.getItem('sf_goto_notes') || 'null');
+      if (!g || g.page !== 'primaire') return;
+      sessionStorage.removeItem('sf_goto_notes');
+      setCls(g.cls);
+      setTerm(g.term);
+    } catch {}
+  }, []);
   const shown = !showBulletins ? [] : picked.length > 0 ? results.rows.filter((r) => picked.includes(r.s.id)) : results.rows;
   const allPicked = results.rows.length > 0 && picked.length === results.rows.length;
   const togglePick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
@@ -586,7 +595,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
             {classStudents.length === 0 ? (
               <p className="p-6 text-center text-slate-400">Aucun élève inscrit en {cls}.</p>
             ) : mySubjects.length === 0 ? (
-              <p className="p-6 text-center text-amber-800">Aucune de vos matières ne figure parmi celles de {cls}. La Direction peut l’ajouter dans « Matières & barème ».</p>
+              <p className="p-6 text-center text-amber-800">Aucune de vos matières ({scope?.subjects.join(', ') || 'aucune'}) ne figure parmi celles de {cls} ({subjects.map((x) => x.name).join(', ')}). La Direction doit corriger votre fiche ou « Matières & barème ».</p>
             ) : (
               <>
               <ul className="md:hidden divide-y divide-slate-100">

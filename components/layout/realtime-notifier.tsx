@@ -12,12 +12,10 @@ import { CheckCircle2, Bell, X } from 'lucide-react';
 import { playCashSound } from '@/lib/utils/audio';
 import { formatFCFA } from '@/lib/utils/formatters';
 import { useFiguresState } from '@/lib/client/figures-privacy';
-import { POINTAGE_VIEW_ALL_ROLES } from '@/lib/auth/roles';
+import { POINTAGE_VIEW_ALL_ROLES, PAYMENT_ALERT_ROLES } from '@/lib/auth/roles';
 import { pushInbox } from '@/lib/client/inbox';
 import { ensurePushSubscription, pushServerEnabled, pushSupported, subscribeToPush } from '@/lib/client/push';
 
-/** Reçoivent l'alerte « versement reçu ». */
-const PAYMENT_ALERT_ROLES = ['fondateur', 'fondateur_adjoint', 'comptable'];
 /** Reçoivent l'alerte « pointage » (arrivée / départ / absence d'un membre du personnel). */
 const POINTAGE_ALERT_ROLES = POINTAGE_VIEW_ALL_ROLES;
 const NOTIF_PROMPT_KEY = 'schoolflow_payment_notif_prompt_v2';
@@ -72,6 +70,12 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
       // apparaître cette même alerte "Un reçu vient d'être enregistré" chez lui aussi, en plus de
       // son propre message de confirmation.
       if (!detail.senderId || detail.senderId === CLIENT_INSTANCE_ID) return;
+      let myRole = '';
+      try {
+        myRole = String(JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}').roleId || '');
+      } catch {}
+      // Reçus et versements : Fondateur, DGA et Comptable uniquement.
+      if (!PAYMENT_ALERT_ROLES.includes(myRole)) return;
 
       // On affiche une notification si l'action provient d'un autre appareil ou d'un autre onglet
       // Une simple modification de fiche (nom, adresse…) ne notifie personne : seulement une NOUVELLE inscription.
@@ -84,7 +88,7 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
           ...q,
           {
             id: Date.now() + Math.random(),
-            type: 'student',
+            type: 'payment',
             title: '🔔 Un Reçu vient d\'être enregistré !',
             message: `${name.toUpperCase()} (${num}) a été enregistré.`,
             subInfo: 'Passage automatique à l’ID suivant sur tous les écrans.',
@@ -142,10 +146,10 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
       setNotifPromptDismissed(sessionStorage.getItem(NOTIF_PROMPT_KEY) === '1');
     } catch (e) {}
     // Notifications déjà autorisées : l'abonnement en arrière-plan suit le compte connecté.
-    if (eligible || pointageEligible) {
-      ensurePushSubscription();
-      pushServerEnabled().then(setPushServerOk);
-    }
+    // Pour TOUS les postes : l'appareil est rattaché à la personne connectée (sinon un téléphone
+    // passé de la Direction à un enseignant continuait de recevoir les versements).
+    ensurePushSubscription();
+    if (eligible || pointageEligible) pushServerEnabled().then(setPushServerOk);
     try {
       setNoticeDismissed(sessionStorage.getItem(NOTICE_DISMISS_KEY) === '1');
     } catch (e) {}
@@ -155,7 +159,7 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
       const p = e?.data?.type === 'sf-push' ? e.data.payload : null;
       if (!p) return;
       if (p.sound === 'cash') playCashSound();
-      setQueue((q) => [...q, { id: Date.now() + Math.random(), type: /pointage|arriv|départ|absence/i.test(String(p.title || '')) ? 'student' : 'payment', title: String(p.title || 'SchoolFlow'), message: String(p.body || '') }]);
+      setQueue((q) => [...q, { id: Date.now() + Math.random(), type: p.sound === 'cash' ? 'payment' : 'student', title: String(p.title || 'SchoolFlow'), message: String(p.body || '') }]);
     };
     try {
       navigator.serviceWorker?.addEventListener('message', onSwMessage);

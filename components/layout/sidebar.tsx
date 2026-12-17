@@ -38,7 +38,7 @@ import {
 import { SchoolFlowLogo } from '@/components/ui/schoolflow-logo';
 import { effectivePages, homePage, type PageOverrides } from '@/lib/auth/roles';
 import { readPageOverrides } from '@/lib/data/page-access';
-import { getTeacherScope, teachesPrimary, teachesSecondary } from '@/lib/data/teacher-scope';
+import { getTeacherScope, teacherPageHidden } from '@/lib/data/teacher-scope';
 
 interface SidebarProps {
   schoolSlug?: string;
@@ -159,21 +159,19 @@ export function Sidebar({
   // Menu construit à partir des pages autorisées du poste (lib/auth/roles.ts) : le menu et la
   // protection des pages (proxy.ts) lisent la même liste et ne peuvent plus se contredire.
   // « Notes & Bulletins Primaire » : un enseignant sans classe de maternelle / primaire ne la voit pas.
-  const [teachesPrim, setTeachesPrim] = useState(true);
-  // « Bulletins Secondaires » : un enseignant du primaire seulement ne la voit pas.
-  const [teachesSec, setTeachesSec] = useState(true);
+  // Les pages de notes d'un enseignant suivent ses classes (primaire / secondaire).
+  const [hiddenPages, setHiddenPages] = useState<string>('');
   useEffect(() => {
     const upd = () => {
-      const scope = getTeacherScope(schoolSlug);
-      setTeachesPrim(roleId !== 'enseignant' || teachesPrimary(scope));
-      setTeachesSec(roleId !== 'enseignant' || teachesSecondary(scope));
+      const scope = roleId === 'enseignant' ? getTeacherScope(schoolSlug) : null;
+      setHiddenPages(['notes', 'primaire', 'bulletins'].filter((p) => teacherPageHidden(scope, p)).join(','));
     };
     upd();
     window.addEventListener(DATA_UPDATED_EVENT, upd);
     return () => window.removeEventListener(DATA_UPDATED_EVENT, upd);
   }, [roleId, schoolSlug]);
   const can = (page: string) =>
-    (page === 'primaire' && !teachesPrim) || (page === 'bulletins' && !teachesSec) ? false : effectivePages(roleId, pageOverrides).includes(page);
+    hiddenPages.split(',').includes(page) ? false : effectivePages(roleId, pageOverrides).includes(page);
   let navItems: any[] = [];
   const communicationGroupItem = {
     key: 'communication',
