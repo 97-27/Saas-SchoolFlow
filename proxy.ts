@@ -57,7 +57,7 @@ export async function proxy(request: NextRequest) {
     const roleId = session.roleId;
     // Droits par défaut du poste + réglages de l'école (page « Accès par poste »).
     const overrides = await getPageOverrides(normalizedEcole);
-    const allowedPaths = effectivePages(roleId, overrides);
+    const allowedPaths = effectivePages(roleId, overrides, session.staffId);
     // Poste inconnu : refusé (jamais d'accès total par défaut).
     if (allowedPaths.length === 0) {
       return NextResponse.redirect(new URL(`/${ecole}/admin/login`, request.url));

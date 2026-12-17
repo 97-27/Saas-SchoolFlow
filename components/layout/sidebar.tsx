@@ -1,4 +1,5 @@
 'use client';
+import { currentStaffId } from '@/lib/data/page-access';
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 
 import React, { useState, useEffect } from 'react';
@@ -171,7 +172,7 @@ export function Sidebar({
     return () => window.removeEventListener(DATA_UPDATED_EVENT, upd);
   }, [roleId, schoolSlug]);
   const can = (page: string) =>
-    hiddenPages.split(',').includes(page) ? false : effectivePages(roleId, pageOverrides).includes(page);
+    hiddenPages.split(',').includes(page) ? false : effectivePages(roleId, pageOverrides, currentStaffId(schoolSlug)).includes(page);
   let navItems: any[] = [];
   const communicationGroupItem = {
     key: 'communication',
@@ -240,7 +241,6 @@ export function Sidebar({
     { key: 'corbeille', page: 'corbeille', title: 'Corbeille & Journal', href: `${baseUrl}/corbeille`, icon: Trash2, active: pathname.includes('/corbeille') },
     { key: 'coffre', page: 'coffre', title: 'Coffre-fort (documents)', href: `${baseUrl}/coffre`, icon: Lock, active: pathname.includes('/coffre') },
     { key: 'archives', page: 'archives', title: 'Archives des années', href: `${baseUrl}/archives`, icon: Archive, active: pathname.includes('/archives') },
-    { key: 'acces', page: 'acces', title: 'Accès par poste', href: `${baseUrl}/acces`, icon: KeyRound, active: pathname.includes('/acces') },
     { key: 'parametres', page: 'parametres', title: 'Paramètres', href: `${baseUrl}/parametres`, icon: Settings, active: pathname.includes('/parametres') },
   ];
 

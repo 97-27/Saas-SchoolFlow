@@ -1,7 +1,7 @@
-import React from 'react';
-import { PageAccessView } from '@/components/admin/page-access-view';
+import { redirect } from 'next/navigation';
 
-export default async function Page({ params }: { params: Promise<{ ecole: string }> }) {
+/** « Accès par poste » est remplacé par les cases de la fiche de chaque membre. */
+export default async function AccesPage({ params }: { params: Promise<{ ecole: string }> }) {
   const { ecole } = await params;
-  return <PageAccessView schoolSlug={ecole} />;
+  redirect(`/${ecole}/admin/administration`);
 }

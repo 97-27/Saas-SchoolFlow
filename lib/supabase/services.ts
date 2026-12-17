@@ -42,6 +42,16 @@ async function getSchoolId(slug: string): Promise<string | null> {
 }
 
 // 1. GESTION DES ÉCOLES (SCHOOLS)
+/** Adresse et diplôme d'un membre (aucune colonne dédiée : gardés dans « department »). */
+const staffExtra = (raw: unknown): { address?: string; diploma?: string } => {
+  try {
+    const p = JSON.parse(String(raw || '{}'));
+    return p && typeof p === 'object' ? p : {};
+  } catch {
+    return {};
+  }
+};
+
 /** Anciens intitulés longs remplacés par le nom court du poste (un titre libre est gardé). */
 const shortRoleTitle = (roleId: string, title: string) =>
   roleId === 'comptable' && /^comptable\s*\//i.test(title || '') ? 'Comptable' : roleId === 'educateur' && /^[ée]ducateur\s*\//i.test(title || '') ? 'Éducateur' : title;
@@ -1648,7 +1658,7 @@ export async function getStaffUsersFromSupabase(schoolSlug: string): Promise<any
       email: d.email || '',
       phone: d.phone || '',
       roleId: d.role_id,
-      role: d.role_id === 'enseignant' ? cleanTeacherTitle(d.role_title, d.assigned_classes) : shortRoleTitle(d.role_id, d.role_title),
+      role: d.role_id === 'enseignant' ? cleanTeacherTitle(d.role_title, d.assigned_classes, d.full_name) : shortRoleTitle(d.role_id, d.role_title),
       authCode: d.auth_code,
       status: d.is_active ? 'Actif' : 'Verrouillé',
       avatarUrl: d.avatar_url,
@@ -1657,7 +1667,8 @@ export async function getStaffUsersFromSupabase(schoolSlug: string): Promise<any
       matricule: String(d.matricule || '').trim(),
       subjectOrGrade: d.subject_or_grade || 'Administration',
       assignedClasses: d.assigned_classes || 'Toutes',
-      address: d.address || 'Abidjan, Côte d’Ivoire',
+      address: staffExtra(d.department).address || d.address || 'Abidjan, Côte d’Ivoire',
+      diplomaOrExperience: staffExtra(d.department).diploma || undefined,
       joinDate: '01/09/2026',
       lastLogin: 'Récemment',
     }));
@@ -1821,6 +1832,10 @@ export async function saveStaffUserToSupabase(staff: {
     // connexion des enseignants.
     if (typeof staff.subjectOrGrade === 'string') payload.subject_or_grade = staff.subjectOrGrade.trim().slice(0, 400);
     if (typeof staff.assignedClasses === 'string') payload.assigned_classes = staff.assignedClasses.trim().slice(0, 400);
+    const info = staff as { address?: string; diplomaOrExperience?: string };
+    if (typeof info.address === 'string' || typeof info.diplomaOrExperience === 'string') {
+      payload.department = JSON.stringify({ address: String(info.address || '').slice(0, 200), diploma: String(info.diplomaOrExperience || '').slice(0, 200) });
+    }
     const withoutTeaching = (p: Record<string, any>) => {
       const { subject_or_grade: _s, assigned_classes: _a, ...rest } = p;
       return rest;

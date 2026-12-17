@@ -1,7 +1,8 @@
 ﻿'use client';
 
-import { CUSTOM_ROLE_PREFIX, effectivePages, customRoles, isCustomRole, isFounderRole } from '@/lib/auth/roles';
+import { CUSTOM_ROLE_PREFIX, effectivePages, roleCanWrite, allowedPages, ASSIGNABLE_ROLES, USER_KEY_PREFIX, customRoles, isCustomRole, isFounderRole } from '@/lib/auth/roles';
 import { readPageOverrides, savePageOverrides } from '@/lib/data/page-access';
+import { isFemaleName } from '@/lib/data/teaching';
 import React, { useState, useEffect } from 'react';
 import {
   StaffUser,
@@ -43,7 +44,8 @@ import { FiguresPolicyCard } from '@/components/ui/masked-figure';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { AdaptiveSelect } from '@/components/ui/adaptive-select';
 import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList, teacherRoleTitle, cleanTeacherTitle, isPrimaryLevel, isSpecialistSubject, isAllSubjects, groupCycleOf } from '@/lib/data/teaching';
-import { PAGE_LABELS } from '@/components/admin/page-access-view';
+import { ProfileAccess, grantablePages } from '@/components/admin/profile-access';
+import { PostesCard } from '@/components/admin/postes-card';
 import { TeachingCatalogCard } from '@/components/admin/teaching-catalog-card';
 import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
 import { getExtraClasses, readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
@@ -276,30 +278,6 @@ const ROLE_OPTIONS: { value: string; label: string }[] = [
   { value: 'enseignant', label: '👨‍🏫 Enseignant (primaire) / Professeur (secondaire)' },
 ];
 
-/** Les pages que ce profil peut ouvrir, telles qu'elles apparaîtront dans son menu. */
-function ProfilePages({ schoolSlug, roleId, classes }: { schoolSlug: string; roleId: string; classes: string }) {
-  const list = splitTeachingList(classes).filter((c) => !isAllSubjects(c));
-  const pages = effectivePages(roleId, readPageOverrides(schoolSlug)).filter((p) => {
-    if (roleId !== 'enseignant' || !list.length) return true;
-    if (p === 'primaire') return list.some(isPrimaryLevel);
-    if (p === 'notes') return !list.every(isPrimaryLevel);
-    return true;
-  });
-  return (
-    <div className="p-3 rounded-2xl bg-white border border-slate-200 space-y-1.5">
-      <p className="text-[11px] font-bold text-slate-900">Pages que ce profil peut ouvrir ({pages.length})</p>
-      <div className="flex flex-wrap gap-1">
-        {pages.map((p) => (
-          <span key={p} className="px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-900">
-            {PAGE_LABELS[p] || p}
-          </span>
-        ))}
-      </div>
-      <p className="text-[10px] text-slate-500">Pour changer : page « Accès par poste » (le réglage vaut pour tout le poste).</p>
-    </div>
-  );
-}
-
 export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   const [staffList, setStaffList] = useState<StaffUser[]>(() => getLiveStaffUsers(schoolSlug));
   const [searchTerm, setSearchTerm] = useState('');
@@ -463,6 +441,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   const catalogSubjects = () => getCurriculum(schoolSlug).teacherCatalog ?? [...TEACHER_SUBJECTS];
   const addCatalogSubject = (name: string) => {
     const base = catalogSubjects();
+    if (/toutes les mati/i.test(name)) return showToast('« Toutes les matières » existe déjà : c’est automatique pour le primaire.');
     if (base.some((s) => s.toLowerCase() === name.toLowerCase())) return showToast(`« ${name} » existe déjà.`);
     saveCatalog([...base, name]);
     showToast(`✓ « ${name} » ajoutée : elle apparaît à la connexion des enseignants.`);
@@ -490,6 +469,37 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     showToast(`✓ « ${name} » supprimée.`);
   };
 
+  const refreshPostes = () => setCustomPostes(customRoles(readPageOverrides(schoolSlug)));
+  const createPosteFromCard = (raw: string) => {
+    const name = raw.trim().replace(/\s+/g, ' ');
+    if (name.length < 3) return showToast('Le nom du poste doit avoir 3 lettres au moins.');
+    const slugPart = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+    const id = `${CUSTOM_ROLE_PREFIX}${slugPart || Date.now()}`;
+    const all = readPageOverrides(schoolSlug);
+    if (all[id]) return showToast('Un poste porte déjà ce nom.');
+    savePageOverrides(schoolSlug, { ...all, [id]: { custom: true, label: name, add: ['pointage'] } });
+    refreshPostes();
+    showToast(`✓ Poste « ${name} » créé. Ajoutez ses membres, puis cochez leurs pages dans leur fiche.`);
+  };
+  const renamePoste = (id: string, raw: string) => {
+    const name = raw.trim().replace(/\s+/g, ' ');
+    const all = readPageOverrides(schoolSlug);
+    if (name.length < 3 || !all[id]?.custom) return;
+    if (customPostes.some((c) => c.id !== id && c.label.toLowerCase() === name.toLowerCase())) return showToast('Un autre poste porte déjà ce nom.');
+    savePageOverrides(schoolSlug, { ...all, [id]: { ...all[id], label: name } });
+    staffList.filter((s) => s.roleId === id).forEach((s) => updateFullStaffUser({ ...s, role: name }, schoolSlug, false));
+    refreshPostes();
+  };
+  const deletePoste = async (id: string) => {
+    const label = customPostes.find((c) => c.id === id)?.label || id;
+    const n = staffList.filter((s) => s.roleId === id).length;
+    if (!(await askConfirm(`Supprimer le poste « ${label} » ?${n ? ` Ses ${n} membre(s) ne pourront plus se connecter.` : ''}`, { confirmLabel: 'Supprimer' }))) return;
+    const all = { ...readPageOverrides(schoolSlug) };
+    delete all[id];
+    savePageOverrides(schoolSlug, all);
+    refreshPostes();
+  };
+
   const createPosteHere = () => {
     if (!canCreatePoste) return;
     const name = newPosteName.trim().replace(/\s+/g, ' ');
@@ -498,7 +508,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     const id = `${CUSTOM_ROLE_PREFIX}${slugPart || Date.now()}`;
     const current = readPageOverrides(schoolSlug);
     if (!current[id]) {
-      savePageOverrides(schoolSlug, { ...current, [id]: { custom: true, label: name, add: [] } });
+      savePageOverrides(schoolSlug, { ...current, [id]: { custom: true, label: name, add: ['pointage'] } });
     }
     setCustomPostes(customRoles(readPageOverrides(schoolSlug)));
     setNewRole(id);
@@ -524,6 +534,22 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   const [editPhone, setEditPhone] = useState('');
   const [editAuthCodeValue, setEditAuthCodeValue] = useState('');
   const [editStatus, setEditStatus] = useState<'Actif' | 'En attente' | 'Verrouillé'>('Actif');
+
+  const [editGender, setEditGender] = useState<'H' | 'F'>('H');
+  const [newGender, setNewGender] = useState<'H' | 'F'>('H');
+  const [editPages, setEditPages] = useState<string[]>([]);
+  const [editWrite, setEditWrite] = useState(false);
+  const [accessTouched, setAccessTouched] = useState(false);
+  const [applyAllPoste, setApplyAllPoste] = useState(false);
+  const [editError, setEditError] = useState('');
+  const genderOf = (s: StaffUser): 'H' | 'F' =>
+    readPageOverrides(schoolSlug)[`mat_${s.matricule}`]?.gender || (/^enseignante/i.test(s.role || '') || isFemaleName(s.fullName) ? 'F' : 'H');
+  const titleOf = (s: StaffUser) =>
+    s.role && !/^(enseignant|professeur)/i.test(s.role) ? s.role : teacherRoleTitle(s.assignedClasses, genderOf(s) === 'F');
+  const saveGender = (matricule: string, gender: 'H' | 'F') => {
+    const all = readPageOverrides(schoolSlug);
+    if (matricule) savePageOverrides(schoolSlug, { ...all, [`mat_${matricule}`]: { gender } });
+  };
 
   // Feedback Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -654,6 +680,36 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     setEditPhone(staff.phone || '');
     setEditAuthCodeValue(staff.authCode || (staff.roleId === 'fondateur' ? 'FND-2026' : 'DIR-2026'));
     setEditStatus(staff.status);
+    const overrides = readPageOverrides(schoolSlug);
+    setEditGender(genderOf(staff));
+    setEditPages(effectivePages(staff.roleId, overrides, staff.id));
+    setEditWrite(roleCanWrite(staff.roleId, overrides, staff.id));
+    setAccessTouched(false);
+    setApplyAllPoste(false);
+    setEditError('');
+  };
+
+  /** Enregistre les pages cochées : pour ce membre, ou pour tout son poste. */
+  const saveAccess = (user: StaffUser) => {
+    if ((!accessTouched && !applyAllPoste) || isFounderRole(user.roleId)) return;
+    const all = { ...readPageOverrides(schoolSlug) };
+    const allowed = grantablePages(user.roleId, user.roleId === 'enseignant' ? user.assignedClasses || '' : '');
+    // Les pages non proposées ici (ex. l'autre page de notes) gardent leur réglage.
+    const pages = Array.from(new Set([...editPages.filter((p) => allowed.includes(p)), ...effectivePages(user.roleId, all, user.id).filter((p) => !allowed.includes(p))]));
+    const key = USER_KEY_PREFIX + user.id;
+    if (applyAllPoste) {
+      staffList.filter((s) => s.roleId === user.roleId).forEach((s) => delete all[USER_KEY_PREFIX + s.id]);
+      delete all[key];
+      if (isCustomRole(user.roleId)) {
+        all[user.roleId] = { ...all[user.roleId], custom: true, add: pages };
+      } else if (ASSIGNABLE_ROLES.includes(user.roleId)) {
+        const base = allowedPages(user.roleId);
+        all[user.roleId] = { add: pages.filter((p) => !base.includes(p)), remove: base.filter((p) => !pages.includes(p)), write: editWrite };
+      }
+    } else {
+      all[key] = { pages, write: editWrite };
+    }
+    savePageOverrides(schoolSlug, all);
   };
 
   // Basculer statut Actif / Verrouillé (Accès immédiatement bloqué si verrouillé)
@@ -747,21 +803,32 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   };
 
   // Sauvegarder l'édition complète d'un membre (Fondateur, Directeur, Personnel)
+  const editAccessOk = () => !accessTouched || isFounderRole(editRole) || editPages.length > 0;
   const handleSaveFullEdit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingStaff || !editFullName.trim()) return;
+    if (!editingStaff) return;
+    setEditError('');
+    const refuse = (msg: string) => {
+      setEditError(msg);
+      showToast(msg);
+    };
+    if (!editFullName.trim()) return refuse('Saisissez le nom et les prénoms.');
+    if (editEmail.trim() && !/^\S+@\S+\.\S+$/.test(editEmail.trim())) return refuse('Adresse email incomplète : corrigez-la ou laissez la case vide.');
+    if (!editAccessOk()) return refuse('Cochez au moins une page pour ce membre.');
+    const codeTyped = editAuthCodeValue.trim().toUpperCase();
+    if (editRole === 'enseignant' && codeTyped && codeTyped !== String(editingStaff.authCode || '').trim().toUpperCase() && !/^\d{4}$/.test(codeTyped)) {
+      return refuse('Le nouveau code d’un enseignant doit avoir exactement 4 chiffres.');
+    }
     if (isFounderAccountLocked(editingStaff)) {
       showToast('Le compte du Fondateur ne peut être modifié que par le Fondateur lui-même.');
       return;
     }
     const mat = editMatricule.trim().toUpperCase();
     if (mat && staffList.some((s) => s.id !== editingStaff.id && String(s.matricule || '').trim().toUpperCase() === mat)) {
-      showToast(`⚠️ Le matricule ${mat} est déjà attribué à un autre membre.`);
-      return;
+      return refuse(`⚠️ Le matricule ${mat} est déjà attribué à un autre membre.`);
     }
     if (editRole === 'enseignant' && (!splitTeachingList(editSubject).length || !splitTeachingList(editClasses).length)) {
-      showToast('⚠️ Cochez au moins une matière ET une classe pour cet enseignant.');
-      return;
+      return refuse('⚠️ Cochez au moins une matière ET une classe pour cet enseignant.');
     }
 
     const roleTitleMap: Record<string, string> = {
@@ -773,7 +840,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       educateur: 'Éducateur',
       comptable: 'Comptable',
       secretaire: 'Secrétaire de Direction',
-      enseignant: teacherRoleTitle(editClasses),
+      enseignant: teacherRoleTitle(editClasses, editGender === 'F'),
       parent: 'Parent d’Élève (Espace Famille)',
     };
 
@@ -781,7 +848,11 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       ...editingStaff,
       fullName: editFullName.trim(),
       role:
-        (editRole === 'enseignant' ? cleanTeacherTitle(editRoleTitle, editClasses) : editRoleTitle.trim()) ||
+        (editRole === 'enseignant'
+          ? !editRoleTitle.trim() || /^(enseignant|professeur)/i.test(editRoleTitle.trim())
+            ? teacherRoleTitle(editClasses, editGender === 'F')
+            : editRoleTitle.trim()
+          : editRoleTitle.trim()) ||
         roleTitleMap[editRole] ||
         customPostes.find((c) => c.id === editRole)?.label ||
         editingStaff.role ||
@@ -810,6 +881,8 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     const codeChanged =
       updatedUser.authCode !== String(editingStaff.authCode || '').trim().toUpperCase() &&
       !/^MASQUE-/i.test(updatedUser.authCode);
+    saveGender(updatedUser.matricule || '', editGender);
+    saveAccess(updatedUser);
     updateFullStaffUser(updatedUser, schoolSlug, codeChanged);
 
     // Mettre à jour les paramètres de l'école si le Fondateur ou le Directeur a été modifié
@@ -900,7 +973,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       educateur: 'Éducateur',
       comptable: 'Comptable',
       secretaire: 'Secrétaire de Direction',
-      enseignant: teacherRoleTitle(newClasses),
+      enseignant: teacherRoleTitle(newClasses, newGender === 'F'),
     };
 
     const cleanSlug = schoolSlug || 'schoolflow';
@@ -924,6 +997,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       lastLogin: 'Jamais connecté',
     };
 
+    saveGender(matricule, newGender);
     addLiveStaffUser(newStaffMember, schoolSlug);
     showToast(`Compte créé pour ${newStaffMember.fullName} — Matricule ${matricule}, Code ${newStaffMember.authCode}`);
 
@@ -1011,7 +1085,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
 
       {isFounderRole(viewer.roleId) && (
         <TeachingCatalogCard
-          subjects={TEACHER_SUBJECTS.filter((s) => !isAllSubjects(s))}
+          subjects={TEACHER_SUBJECTS.filter((s) => !/toutes les mati/i.test(s))}
           studentClasses={activeNames}
           extraClasses={teachingExtra}
           onAddSubject={addCatalogSubject}
@@ -1019,6 +1093,15 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
           onRemoveSubject={removeCatalogSubject}
           onAddClass={(name, cycle) => createClass(name, cycle)}
           onRemoveClass={removeTeachingClass}
+        />
+      )}
+
+      {isFounderRole(viewer.roleId) && (
+        <PostesCard
+          postes={customPostes.map((c) => ({ ...c, members: staffList.filter((s) => s.roleId === c.id).length }))}
+          onCreate={createPosteFromCard}
+          onRename={renamePoste}
+          onDelete={deletePoste}
         />
       )}
 
@@ -1173,6 +1256,9 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               <option value="informaticien">Informaticiens</option>
               <option value="educateur">Éducateurs</option>
               <option value="enseignant">Enseignants / Professeurs</option>
+              {customPostes.map((c) => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -1249,7 +1335,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                               : member.roleId === 'directeur'
                               ? '👑 Directeur des Études (Contrôle)'
                               : member.roleId === 'enseignant'
-                              ? '👨‍🏫 Enseignant'
+                              ? `${genderOf(member) === 'F' ? '👩‍🏫' : '👨‍🏫'} ${titleOf(member)}`
                               : member.roleId === 'secretaire'
                               ? '📝 Secrétaire'
                               : member.roleId === 'comptable'
@@ -1764,6 +1850,14 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                 </div>
               </div>
 
+              <label className="block space-y-1 font-bold text-slate-700">
+                Sexe
+                <select value={newGender} onChange={(e) => setNewGender(e.target.value as 'H' | 'F')} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white">
+                  <option value="H">Homme</option>
+                  <option value="F">Femme</option>
+                </select>
+              </label>
+
               {/* Informations Pédagogiques STRICTEMENT réservées au profil Enseignant */}
               {newRole === 'enseignant' && (
                 <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3 animate-in fade-in">
@@ -1775,7 +1869,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_SUBJECTS} value={newSubject} onChange={setNewSubject} allLabel={ALL_SUBJECTS_LABEL} />
+                      <TeachingChips options={TEACHER_SUBJECTS.filter((s) => !/toutes les mati/i.test(s))} value={newSubject} onChange={setNewSubject} allLabel={ALL_SUBJECTS_LABEL} />
                       <p className="text-[10px] text-slate-500">Les matières se créent dans « Matières & barème », les classes dans « Classes & Niveaux » : ici on les attribue seulement à ce profil.</p>
                     </div>
 
@@ -1898,7 +1992,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               </div>
             )}
 
-            <form onSubmit={handleSaveFullEdit} autoComplete="off" className="space-y-3.5 text-xs">
+            <form onSubmit={handleSaveFullEdit} noValidate autoComplete="off" className="space-y-3.5 text-xs">
               <fieldset disabled={isFounderAccountLocked(editingStaff)} className="space-y-3.5 min-w-0 disabled:opacity-80">
 
               {/* Nom & Prénoms + Rôle */}
@@ -1935,6 +2029,9 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                       onChange={(e) => {
                         const v = e.target.value;
                         setEditRole(v as any);
+                        setEditPages(effectivePages(v, readPageOverrides(schoolSlug)));
+                        setEditWrite(roleCanWrite(v, readPageOverrides(schoolSlug)));
+                        setAccessTouched(true);
                         if (v !== 'enseignant' && editingStaff.roleId === 'enseignant') setEditAttributions('');
                         // L'intitulé suit le nouveau poste (modifiable juste en dessous).
                         const opt = [...ROLE_OPTIONS, ...customPostes.map((c) => ({ value: c.id, label: c.label }))].find((o) => o.value === v);
@@ -1948,8 +2045,23 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                     </AdaptiveSelect>
                   )}
                 </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 block">Sexe</label>
+                  <select
+                    value={editGender}
+                    onChange={(e) => {
+                      const g = e.target.value as 'H' | 'F';
+                      setEditGender(g);
+                      if (editRole === 'enseignant' && /^(enseignant|professeur)/i.test(editRoleTitle)) setEditRoleTitle(teacherRoleTitle(editClasses, g === 'F'));
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-800 bg-white"
+                  >
+                    <option value="H">Homme</option>
+                    <option value="F">Femme</option>
+                  </select>
+                </div>
                 {editingStaff.roleId !== 'fondateur' && editingStaff.roleId !== 'directeur' && (
-                  <div className="space-y-1 sm:col-span-2">
+                  <div className="space-y-1">
                     <label className="font-bold text-slate-700 block">Intitulé du poste affiché</label>
                     <input
                       autoComplete="off"
@@ -2026,7 +2138,6 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                 </div>
               </div>
 
-              <ProfilePages schoolSlug={schoolSlug} roleId={editRole} classes={editRole === 'enseignant' ? editClasses : ''} />
 
               {/* Attributions Pédagogiques STRICTEMENT réservées au profil Enseignant */}
               {editRole === 'enseignant' && (
@@ -2039,12 +2150,12 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_SUBJECTS} value={editSubject} onChange={setEditSubject} allLabel={ALL_SUBJECTS_LABEL} />
+                      <TeachingChips options={TEACHER_SUBJECTS.filter((s) => !/toutes les mati/i.test(s))} value={editSubject} onChange={setEditSubject} allLabel={ALL_SUBJECTS_LABEL} />
                     </div>
 
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Classes prises en charge * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={classOptions(editClasses)} value={editClasses} onChange={(v) => { setEditClasses(v); setEditSubject((s) => autoSubjects(v, s)); }} columns />
+                      <TeachingChips options={classOptions(editClasses)} value={editClasses} onChange={(v) => { setEditClasses(v); setEditSubject((s) => autoSubjects(v, s)); setEditRoleTitle((t) => (!t || /^(enseignant|professeur)/i.test(t) ? teacherRoleTitle(v, editGender === 'F') : t)); }} columns />
                     </div>
                   </div>
 
@@ -2070,6 +2181,17 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                   <TeachingChips options={[]} value={editAttributions} onChange={setEditAttributions} allowCustom customPlaceholder="Ex : Cantine" />
                 </div>
               )}
+
+              <ProfileAccess
+                roleId={editRole}
+                classes={editRole === 'enseignant' ? editClasses : ''}
+                pages={editPages}
+                write={editWrite}
+                applyAll={applyAllPoste}
+                onPages={(p) => { setEditPages(p); setAccessTouched(true); }}
+                onWrite={(v) => { setEditWrite(v); setAccessTouched(true); }}
+                onApplyAll={setApplyAllPoste}
+              />
 
               {/* Statut & Code */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2128,6 +2250,8 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                 </div>
               </div>
               </fieldset>
+
+              {editError && <p role="alert" className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-bold">{editError}</p>}
 
               <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button

@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
       return ok(await getInvoicesFromSupabase(slug));
 
     case 'saveStudent':
-      if (!roleCanWrite(session.roleId, await getPageOverrides(slug))) return deny();
+      if (!roleCanWrite(session.roleId, await getPageOverrides(slug), session.staffId)) return deny();
       if (isLegacyDemoStudent(args[0])) return ok(false);
       return ok(
         await saveStudentToSupabase(args[0], slug, {
@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
 
     case 'saveStudentPhoto': {
       // args : [identifiant de l'élève, adresse https de la photo, slug]
-      if (!roleCanWrite(session.roleId, await getPageOverrides(slug))) return deny();
+      if (!roleCanWrite(session.roleId, await getPageOverrides(slug), session.staffId)) return deny();
       const photoUrl = String(args[1] || '');
       if (!/^https:\/\//i.test(photoUrl) || photoUrl.length > 2000) return ok(false);
       return ok(await saveStudentPhotoToSupabase(slug, String(args[0] || ''), photoUrl));

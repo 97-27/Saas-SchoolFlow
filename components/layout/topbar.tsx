@@ -17,7 +17,7 @@ import { uploadAvatarToSupabase } from '@/lib/supabase/remote';
 import { NotificationCenter } from '@/components/layout/notification-center';
 import { CoverScreen } from '@/components/layout/cover-screen';
 import { effectivePages } from '@/lib/auth/roles';
-import { readPageOverrides } from '@/lib/data/page-access';
+import { currentStaffId, readPageOverrides } from '@/lib/data/page-access';
 import { YearSwitcher } from '@/components/layout/year-switcher';
 import { DeviceDiagnostic } from '@/components/layout/device-diagnostic';
 import {
@@ -649,7 +649,7 @@ export function Topbar({
   // « Tableau de bord » n'existe que pour les postes qui ont cette page.
   const [spaceLabel, setSpaceLabel] = useState('Mon espace');
   useEffect(() => {
-    setSpaceLabel(effectivePages(activeSession.roleId, readPageOverrides(schoolSlug)).includes('dashboard') ? 'Tableau de bord' : 'Mon espace');
+    setSpaceLabel(effectivePages(activeSession.roleId, readPageOverrides(schoolSlug), currentStaffId(schoolSlug)).includes('dashboard') ? 'Tableau de bord' : 'Mon espace');
   }, [activeSession.roleId, schoolSlug]);
 
   return (

@@ -13,7 +13,7 @@ type Lesson = { id: string; title: string; duration: string; summary: string; ur
 const LESSONS: Lesson[] = [
   { id: 'prise-en-main', title: 'Prendre en main SchoolFlow Africa', duration: '—', summary: 'Découvrir le tableau de bord, le menu et les premiers réglages de votre école.', url: '' },
   { id: 'inscriptions', title: 'Inscrire un élève et encaisser la scolarité', duration: '—', summary: 'Créer un dossier élève, saisir les versements, imprimer et envoyer le reçu.', url: '' },
-  { id: 'personnel', title: 'Créer le personnel et donner les accès', duration: '—', summary: 'Ajouter enseignants et secrétaires, choisir leurs classes, régler « Accès par poste ».', url: '' },
+  { id: 'personnel', title: 'Créer le personnel et donner les accès', duration: '—', summary: 'Ajouter enseignants et secrétaires, choisir leurs classes, cocher leurs pages dans leur fiche.', url: '' },
   { id: 'services', title: 'Internat, cantine et transport', duration: '—', summary: 'Suivre les mois payés, relancer les parents et éditer les reçus de service.', url: '' },
   { id: 'pointage', title: 'Pointage du personnel et assiduité', duration: '—', summary: 'Activer le pointage, suivre absences et départs non pointés.', url: '' },
   { id: 'bulletins', title: 'Notes, bulletins et cartes scolaires', duration: '—', summary: 'Saisir les notes, générer les bulletins et imprimer les cartes.', url: '' },

@@ -144,7 +144,7 @@ function filterForSession(data: Record<string, any>, session: SessionPayload): R
 
   // Codes d'accès : visibles seulement en « Administration & Codes » (Fondateur et Fondateur
   // adjoint). Le code du Fondateur n'est connu que du Fondateur lui-même. Chacun garde le sien.
-  out.staffUsers = (out.staffUsers || []).map((u: any) => {
+  if (Array.isArray(out.staffUsers)) out.staffUsers = out.staffUsers.map((u: any) => {
     if (upperCode(u?.authCode) === ownCode) return u;
     const visible = session.roleId === 'fondateur' || (isAdmin(session) && u?.roleId !== 'fondateur');
     return visible ? u : { ...u, authCode: `MASQUE-${String(u?.id || '').slice(0, 8)}` };
@@ -247,7 +247,8 @@ export async function GET(request: NextRequest) {
         if (sbParentMessages !== null && Array.isArray(sbParentMessages)) {
           schoolData.parentMessages = sbParentMessages;
         }
-        if (sbStaff !== null && Array.isArray(sbStaff)) {
+        if (!Array.isArray(sbStaff) || sbStaff.length === 0) delete schoolData.staffUsers;
+        if (Array.isArray(sbStaff) && sbStaff.length > 0) {
           // Remplacement strict par la liste Supabase (source de vérité), et non fusion : un
           // membre supprimé (deleteStaffUserFromSupabase) était bien retiré de Supabase mais
           // la précédente fusion par union ne faisait qu'AJOUTER/METTRE À JOUR à partir du
@@ -431,7 +432,7 @@ export async function POST(request: NextRequest) {
     const admin = isAdmin(session);
     const canWriteInvoices = hasRole(session, STUDENT_WRITE_ROLES);
     // Fiches élèves : aussi le Secrétaire (réglable dans « Accès par poste » → « Peut modifier »).
-    const canWriteStudents = canWriteInvoices || roleCanWrite(session.roleId, await getPageOverrides(slug));
+    const canWriteStudents = canWriteInvoices || roleCanWrite(session.roleId, await getPageOverrides(slug), session.staffId);
     const canDelete = hasRole(session, DELETE_ROLES);
     const canWriteServices = hasRole(session, SERVICES_WRITE_ROLES);
     // Une demande de modification de la place limite faite par un poste sans ce droit était

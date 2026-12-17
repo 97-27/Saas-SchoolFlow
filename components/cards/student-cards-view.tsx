@@ -18,7 +18,7 @@ import {
 } from '@/lib/data/live-store';
 import { roleCanWrite } from '@/lib/auth/roles';
 import { pullCloudKv } from '@/lib/data/cloud-kv';
-import { readPageOverrides } from '@/lib/data/page-access';
+import { currentStaffId, readPageOverrides } from '@/lib/data/page-access';
 import {
   CARD_CSS,
   CARDS_PER_PAGE,
@@ -130,11 +130,11 @@ export function StudentCardsView({ initialStudents, school, schoolSlug }: { init
       </div>
 
       {tab === 'cartes' ? (
-        <CardsTab students={sorted} school={currentSchool} slug={slug} canEdit={roleCanWrite(roleId, readPageOverrides(slug))} />
+        <CardsTab students={sorted} school={currentSchool} slug={slug} canEdit={roleCanWrite(roleId, readPageOverrides(slug), currentStaffId(slug))} />
       ) : tab === 'enseignants' ? (
         <TeachersTab school={currentSchool} slug={slug} />
       ) : tab === 'photos' ? (
-        <PhotosTab students={sorted} slug={slug} canEdit={roleCanWrite(roleId, readPageOverrides(slug))} />
+        <PhotosTab students={sorted} slug={slug} canEdit={roleCanWrite(roleId, readPageOverrides(slug), currentStaffId(slug))} />
       ) : (
         <ScanTab students={sorted} school={currentSchool} slug={slug} />
       )}

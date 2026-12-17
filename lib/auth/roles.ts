@@ -89,7 +89,9 @@ export const ASSIGNABLE_ROLES = ['directeur', 'informaticien', 'assistant_direct
  * Un POSTE CRÉÉ PAR LA DIRECTION (identifiant « poste_… ») est une entrée `custom: true` avec son
  * libellé et ses pages (`add`) ; il est toujours en CONSULTATION SEULE (aucune écriture).
  */
-export type PageOverrides = Record<string, { add?: string[]; remove?: string[]; custom?: boolean; label?: string; write?: boolean }>;
+/** « user_<id> » : pages réglées pour UN membre (fiche). « mat_<matricule> » : sexe du membre. */
+export type PageOverrides = Record<string, { add?: string[]; remove?: string[]; custom?: boolean; label?: string; write?: boolean; pages?: string[]; gender?: 'H' | 'F' }>;
+export const USER_KEY_PREFIX = 'user_';
 export const PAGE_ACCESS_KEY = 'schoolflow_page_access_v1';
 
 export const CUSTOM_ROLE_PREFIX = 'poste_';
@@ -116,8 +118,15 @@ export const ROLE_BLOCKED_PAGES: Record<string, string[]> = {
 };
 
 /** Pages d'un poste = droits par défaut + réglages de l'école (clair : Fondateurs inchangés). */
-export function effectivePages(roleId: string | undefined | null, overrides?: PageOverrides | null): string[] {
+export function effectivePages(roleId: string | undefined | null, overrides?: PageOverrides | null, staffId?: string | null): string[] {
   const role = String(roleId || '');
+  const own = staffId ? overrides?.[USER_KEY_PREFIX + staffId] : undefined;
+  if (own?.pages && !isFounderRole(role) && isStaffRole(role)) {
+    const list = own.pages.filter(
+      (p) => ALL_PAGES.includes(p) && !FOUNDER_ONLY_PAGES.includes(p) && !(ROLE_BLOCKED_PAGES[role] || []).includes(p) && (!isCustomRole(role) || CUSTOM_ROLE_PAGES.includes(p))
+    );
+    if (list.length) return list;
+  }
   if (isCustomRole(role)) {
     const o = overrides?.[role];
     if (!o?.custom) return [];
@@ -197,10 +206,12 @@ export const STUDENT_WRITE_ROLES = ['fondateur', 'fondateur_adjoint', 'directeur
  * de l'école (« Accès par poste » : interrupteur « Peut modifier »). Le Secrétaire modifie par défaut.
  * Les postes créés par la Direction restent en consultation seule.
  */
-export function roleCanWrite(roleId: string | undefined | null, overrides?: PageOverrides | null): boolean {
+export function roleCanWrite(roleId: string | undefined | null, overrides?: PageOverrides | null, staffId?: string | null): boolean {
   const role = String(roleId || '');
   if (STUDENT_WRITE_ROLES.includes(role)) return true;
   if (isCustomRole(role) || !ASSIGNABLE_ROLES.includes(role)) return false;
+  const own = staffId ? overrides?.[USER_KEY_PREFIX + staffId]?.write : undefined;
+  if (typeof own === 'boolean') return own;
   const flag = overrides?.[role]?.write;
   if (typeof flag === 'boolean') return flag;
   return role === 'secretaire';

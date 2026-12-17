@@ -59,8 +59,12 @@ export const TEACHING_GROUP_LABELS: Record<'maternelle' | 'primaire' | 'secondai
   primaire: 'Primaire — toutes les classes',
   secondaire: 'Secondaire — toutes les classes',
 };
-export const groupCycleOf = (label: string): 'maternelle' | 'primaire' | 'secondaire' | null =>
-  (Object.entries(TEACHING_GROUP_LABELS).find(([, v]) => v.toLowerCase() === String(label || '').trim().toLowerCase())?.[0] as any) || null;
+export const groupCycleOf = (label: string): 'maternelle' | 'primaire' | 'secondaire' | null => {
+  const exact = Object.entries(TEACHING_GROUP_LABELS).find(([, v]) => v.toLowerCase() === String(label || '').trim().toLowerCase())?.[0];
+  if (exact) return exact as 'maternelle' | 'primaire' | 'secondaire';
+  const m = String(label || '').trim().toLowerCase().match(/^tout(?:e|es)?\s+(?:la\s+|le\s+|les\s+)?.*?(maternelle|primaire|secondaire)/);
+  return (m?.[1] as 'maternelle' | 'primaire' | 'secondaire') || null;
+};
 
 /** Remplace (sur place) la liste des classes proposées aux enseignants selon les cycles activés. */
 export function setTeacherClasses(classes: string[]): void {
@@ -108,16 +112,15 @@ export const isPrimaryLevel = (cls: string) => {
   if (g) return g !== 'secondaire';
   return /^(maternelle|cp|ce\s?\d|cm\s?\d|petite|moyenne|grande|ps\b|ms\b|gs\b)/.test(norm(cls));
 };
-/** « Enseignant » (maternelle / primaire) ou « Professeur » (secondaire), d'après les classes. */
-export function teacherRoleTitle(classesRaw: string | undefined | null): string {
+export const isFemaleName = (name: string | undefined | null) => /^\s*(mme|madame|mlle|mademoiselle)\b/i.test(String(name || ''));
+/** « Professeur » dès qu'il y a une classe du secondaire ; sinon « Enseignant » ou « Enseignante ». */
+export function teacherRoleTitle(classesRaw: string | undefined | null, female = false): string {
   const list = splitTeachingList(classesRaw).filter((c) => !isAllSubjects(c));
-  if (!list.length) return 'Enseignant / Professeur';
-  if (list.every(isPrimaryLevel)) return 'Enseignant';
-  if (!list.some(isPrimaryLevel)) return 'Professeur';
-  return 'Enseignant / Professeur';
+  if (list.some((c) => !isPrimaryLevel(c))) return 'Professeur';
+  return female ? 'Enseignante' : 'Enseignant';
 }
-/** Ancien intitulé automatique (« … (Toutes matières) ») remplacé ; un titre libre est gardé. */
-export function cleanTeacherTitle(title: string | undefined | null, classesRaw: string | undefined | null): string {
+/** Ancien intitulé automatique remplacé ; un titre libre est gardé. */
+export function cleanTeacherTitle(title: string | undefined | null, classesRaw: string | undefined | null, name?: string | null): string {
   const t = String(title || '').trim();
-  return !t || /^(enseignant|professeur)/i.test(t) ? teacherRoleTitle(classesRaw) : t;
+  return !t || /^(enseignant|professeur)/i.test(t) ? teacherRoleTitle(classesRaw, /^enseignante/i.test(t) || isFemaleName(name)) : t;
 }

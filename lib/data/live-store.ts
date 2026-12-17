@@ -3570,7 +3570,7 @@ export function getLiveStaffUsers(schoolSlug: string = 'epc-manoi'): StaffUser[]
             avatarUrl: persistentAvatar,
             role: def.roleId === 'fondateur' ? 'Fondateur (Contrôle Total)' : def.roleId === 'directeur' ? 'Directeur des Études (Contrôle)' : (u.role || def.role),
             roleId: def.roleId || u.roleId,
-            matricule: def.roleId === 'fondateur' ? 'FND-001' : def.roleId === 'directeur' ? 'DIR-001' : (u.matricule || def.matricule),
+            matricule: u.matricule || def.matricule,
             joinDate: def.roleId === 'fondateur' ? 'Fondateur de l\'Établissement (Depuis 2026)' : (u.joinDate || def.joinDate),
             email: sanitizedEmail !== undefined ? sanitizedEmail : def.email,
             phone: u.phone !== undefined ? u.phone : def.phone,
