@@ -99,3 +99,25 @@ export function teachingMismatches(recordRaw: string | undefined | null, chosen:
   return chosen.filter((c) => c.trim() && !allowed.has(norm(c)));
 }
 
+
+/** Matières de spécialiste : au primaire, un enseignant qui n'a QUE celles-ci ne note pas les autres. */
+export const isSpecialistSubject = (s: string) => /^(arabe|anglais|espagnol|allemand|langue|coran|education islamique|education physique|eps|sport|arts?\b|dessin|musique|informatique)/.test(norm(s));
+export const isAllSubjects = (s: string) => /^toutes?\b/i.test(String(s || '').trim());
+export const isPrimaryLevel = (cls: string) => {
+  const g = groupCycleOf(cls);
+  if (g) return g !== 'secondaire';
+  return /^(maternelle|cp|ce\s?\d|cm\s?\d|petite|moyenne|grande|ps\b|ms\b|gs\b)/.test(norm(cls));
+};
+/** « Enseignant » (maternelle / primaire) ou « Professeur » (secondaire), d'après les classes. */
+export function teacherRoleTitle(classesRaw: string | undefined | null): string {
+  const list = splitTeachingList(classesRaw).filter((c) => !isAllSubjects(c));
+  if (!list.length) return 'Enseignant / Professeur';
+  if (list.every(isPrimaryLevel)) return 'Enseignant';
+  if (!list.some(isPrimaryLevel)) return 'Professeur';
+  return 'Enseignant / Professeur';
+}
+/** Ancien intitulé automatique (« … (Toutes matières) ») remplacé ; un titre libre est gardé. */
+export function cleanTeacherTitle(title: string | undefined | null, classesRaw: string | undefined | null): string {
+  const t = String(title || '').trim();
+  return !t || /^(enseignant|professeur)/i.test(t) ? teacherRoleTitle(classesRaw) : t;
+}

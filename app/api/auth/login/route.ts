@@ -28,10 +28,9 @@ export const dynamic = 'force-dynamic';
 
 import { ROLE_LABELS, isCustomRole, isStaffRole } from '@/lib/auth/roles';
 import { kvGet, kvPut, kvSchoolId } from '@/lib/supabase/kv';
-import { TEACHER_TEACHING_PREFIX } from '@/lib/data/pointage';
 import { getYearEpoch } from '@/lib/server/year-epoch';
 import { getBlockState } from '@/lib/server/access-control';
-import { splitTeachingList, teachingMismatches } from '@/lib/data/teaching';
+import { splitTeachingList, teachingMismatches, isAllSubjects, isPrimaryLevel, groupCycleOf } from '@/lib/data/teaching';
 
 const stripTitle = (name: string) =>
   name.replace(/\s*\((Fondateur|Fondatrice|Directeur des Études|Directeur Général|Directeur)\)/gi, '').trim();
@@ -262,25 +261,19 @@ async function handleLogin(
     }
     // Code juste : les matières et classes cochées doivent correspondre à la fiche (vérification
     // en temps réel contre Administration & Codes). Une fiche « Toutes les … » accepte tout.
-    const badSubjects = teachingMismatches(t.subjectOrGrade, splitTeachingList(subject));
-    const badClasses = teachingMismatches(t.assignedClasses, splitTeachingList(classesIn));
+    const chosenClasses = splitTeachingList(classesIn);
+    // Au primaire / en maternelle, les matières sont automatiques : seules celles du secondaire se vérifient.
+    const badSubjects = teachingMismatches(t.subjectOrGrade, splitTeachingList(subject).filter((s) => !isAllSubjects(s)));
+    const ficheClasses = splitTeachingList(t.assignedClasses);
+    const badClasses = teachingMismatches(t.assignedClasses, chosenClasses).filter(
+      (c) => !ficheClasses.some((a) => (groupCycleOf(a) ? groupCycleOf(a) === (isPrimaryLevel(c) ? (/^maternelle/i.test(c) ? 'maternelle' : 'primaire') : 'secondaire') : c.startsWith(a + ' ')))
+    );
     if (badSubjects.length || badClasses.length) {
       const parts: string[] = [];
       if (badSubjects.length) parts.push(`matière${badSubjects.length > 1 ? 's' : ''} « ${badSubjects.join(', ')} »`);
       if (badClasses.length) parts.push(`classe${badClasses.length > 1 ? 's' : ''} « ${badClasses.join(', ')} »`);
       return refuse(
         `❌ ${parts.join(' et ')} : ne figure${badSubjects.length + badClasses.length > 1 ? 'nt' : ''} pas sur votre fiche. Cochez uniquement ce que la Direction a enregistré (fiche : ${t.subjectOrGrade || '—'} / ${t.assignedClasses || '—'}).`
-      );
-    }
-    // Matières et classes cochées : enregistrées sur la fiche de l'enseignant (visibles en
-    // Administration & Codes).
-    const classes = classesIn.slice(0, 400);
-    if (schoolId) {
-      await kvPut(
-        schoolId,
-        `${TEACHER_TEACHING_PREFIX}${t.id}`,
-        JSON.stringify({ subjects: subject.slice(0, 400), classes, at: new Date().toISOString() }),
-        `enseignant|${t.id}`
       );
     }
     const full = (await getStaffUserById(slug, t.id)) || t;

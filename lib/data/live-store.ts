@@ -1820,7 +1820,7 @@ function applyServerData(slug: string, result: any, startedAt: number = Infinity
             if (s && s.authCode) oldByCode.set(s.authCode.toUpperCase(), s);
           });
           const mergedStaff = data.staffUsers
-            .filter((u: any) => u && u.authCode && !LEGACY_MOCK_STAFF_IDS.has(u.id) && !LEGACY_MOCK_STAFF_IDS.has(u.authCode))
+            .filter((u: any) => u && u.authCode && !isSystemStaffRow(u) && !LEGACY_MOCK_STAFF_IDS.has(u.id) && !LEGACY_MOCK_STAFF_IDS.has(u.authCode))
             .map((u: any) => {
               const prev = oldByCode.get(u.authCode.toUpperCase());
               const withPending = applyPendingStaff(u);
@@ -3502,6 +3502,9 @@ export function getInitialStaffForSchool(schoolSlug: string = 'epc-manoi'): Staf
   ];
 }
 
+/** Lignes techniques de la table du personnel (codes plateforme, paiements…) : jamais des membres. */
+const isSystemStaffRow = (u: any) => /^system_|^school_stamp$/.test(String(u?.roleId || '')) || /^SYS-/i.test(String(u?.authCode || ''));
+
 export function getLiveStaffUsers(schoolSlug: string = 'epc-manoi'): StaffUser[] {
   const baseDefaults = getInitialStaffForSchool(schoolSlug);
   if (typeof window === 'undefined') return baseDefaults;
@@ -3522,6 +3525,7 @@ export function getLiveStaffUsers(schoolSlug: string = 'epc-manoi'): StaffUser[]
       // 2. Fusionner avec la liste locale (en purgeant strictement tous les faux membres de démonstration)
       for (const u of list) {
         if (!u || !u.authCode) continue;
+        if (isSystemStaffRow(u)) continue;
         if (LEGACY_MOCK_STAFF_IDS.has(u.id) || LEGACY_MOCK_STAFF_IDS.has(u.authCode)) continue; // Purger les mocks par défaut
         
         // Purger les adresses email génériques/fictives antérieures
@@ -3675,7 +3679,7 @@ export function saveLiveStaffUsers(
 
     const slug = (!schoolSlug || schoolSlug === 'college-excellence') ? 'epc-manoi' : schoolSlug;
     for (const u of changed) {
-      if (!u || !u.authCode || /^MASQUE-/i.test(u.authCode)) continue;
+      if (!u || !u.authCode || /^MASQUE-/i.test(u.authCode) || isSystemStaffRow(u)) continue;
       if (u.id) pendingStaffSaves.set(u.id, { user: u, at: Date.now() });
       saveStaffUserToSupabase(u, slug, allowCodeChange)
         .then((ok) => {

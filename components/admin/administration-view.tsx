@@ -41,7 +41,9 @@ import {
 import { FiguresPolicyCard } from '@/components/ui/masked-figure';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { AdaptiveSelect } from '@/components/ui/adaptive-select';
-import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList } from '@/lib/data/teaching';
+import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList, teacherRoleTitle, cleanTeacherTitle, isPrimaryLevel, isSpecialistSubject, isAllSubjects, groupCycleOf } from '@/lib/data/teaching';
+import { onlyActiveClasses } from '@/lib/data/teacher-scope';
+import { TeachingCatalogCard } from '@/components/admin/teaching-catalog-card';
 import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
 import { readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
 
@@ -270,7 +272,7 @@ const ROLE_OPTIONS: { value: string; label: string }[] = [
   { value: 'assistant_direction', label: '📋 Assistant(e) de Direction' },
   { value: 'informaticien', label: '💻 Informaticien' },
   { value: 'educateur', label: '🛡️ Éducateur / Conseiller d’Éducation' },
-  { value: 'enseignant', label: '👨‍🏫 Enseignant / Professeur (Toutes matières)' },
+  { value: 'enseignant', label: '👨‍🏫 Enseignant (primaire) / Professeur (secondaire)' },
 ];
 
 export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
@@ -386,6 +388,73 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
     showToast(`✓ « ${name} » ajoutée pour les enseignants (elle n’apparaît pas dans les classes des élèves).`);
     return true;
   };
+  // Primaire / maternelle seulement : « Toutes les matières » (sauf spécialiste). Dès qu'une classe du
+  // secondaire est ajoutée, les matières sont à choisir.
+  const autoSubjects = (classes: string, subjects: string) => {
+    const cls = splitTeachingList(classes);
+    const list = splitTeachingList(subjects);
+    if (cls.length && cls.every(isPrimaryLevel)) return list.length && list.every(isSpecialistSubject) ? subjects : ALL_SUBJECTS_LABEL;
+    return isAllSubjects(subjects) ? '' : subjects;
+  };
+
+  // Classes réellement présentes dans l'école (élèves inscrits), plus celles créées par la Direction.
+  const teachingExtra = readTeachingClasses(schoolSlug).map((c) => c.name);
+  const concrete = TEACHER_CLASSES.filter((c) => !groupCycleOf(c) && !teachingExtra.includes(c));
+  const activeNames = onlyActiveClasses(schoolSlug, concrete);
+  const classOptions = (value: string) => {
+    const chosen = splitTeachingList(value);
+    return TEACHER_CLASSES.filter((c) => groupCycleOf(c) || teachingExtra.includes(c) || activeNames.includes(c) || chosen.includes(c));
+  };
+
+  /** Applique un changement de matière / classe à toutes les fiches enseignants concernées. */
+  const updateTeachers = (field: 'subjectOrGrade' | 'assignedClasses', oldName: string, newName: string | null) => {
+    const changed: StaffUser[] = [];
+    const next = staffList.map((s) => {
+      if (s.roleId !== 'enseignant') return s;
+      const list = splitTeachingList(s[field] || '');
+      if (!list.some((x) => x.toLowerCase() === oldName.toLowerCase())) return s;
+      const value = list.flatMap((x) => (x.toLowerCase() !== oldName.toLowerCase() ? [x] : newName ? [newName] : [])).join(', ');
+      const u = { ...s, [field]: value };
+      changed.push(u);
+      return u;
+    });
+    if (changed.length) {
+      saveLiveStaffUsers(next, schoolSlug, changed);
+      setStaffList(next);
+    }
+    return changed.length;
+  };
+
+  const catalogSubjects = () => getCurriculum(schoolSlug).teacherCatalog ?? [...TEACHER_SUBJECTS];
+  const addCatalogSubject = (name: string) => {
+    const base = catalogSubjects();
+    if (base.some((s) => s.toLowerCase() === name.toLowerCase())) return showToast(`« ${name} » existe déjà.`);
+    saveCatalog([...base, name]);
+    showToast(`✓ « ${name} » ajoutée : elle apparaît à la connexion des enseignants.`);
+  };
+  const renameCatalogSubject = (oldName: string, newName: string) => {
+    const base = catalogSubjects();
+    if (base.some((s) => s.toLowerCase() === newName.toLowerCase() && s !== oldName)) return showToast(`« ${newName} » existe déjà.`);
+    saveCatalog(base.map((s) => (s === oldName ? newName : s)));
+    const n = updateTeachers('subjectOrGrade', oldName, newName);
+    showToast(`✓ « ${oldName} » devient « ${newName} » (${n} fiche${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour).`);
+  };
+  const removeCatalogSubject = async (name: string) => {
+    const n = staffList.filter((s) => s.roleId === 'enseignant' && splitTeachingList(s.subjectOrGrade || '').some((x) => x.toLowerCase() === name.toLowerCase())).length;
+    if (!(await askConfirm(`Supprimer « ${name} » ? Elle sera retirée de la connexion et de ${n} fiche${n > 1 ? 's' : ''} enseignant.`, { confirmLabel: 'Supprimer' }))) return;
+    saveCatalog(catalogSubjects().filter((s) => s !== name));
+    updateTeachers('subjectOrGrade', name, null);
+    showToast(`✓ « ${name} » supprimée.`);
+  };
+  const removeTeachingClass = async (name: string) => {
+    if (!(await askConfirm(`Supprimer la classe « ${name} » de l’espace des enseignants ?`, { confirmLabel: 'Supprimer' }))) return;
+    saveTeachingClasses(schoolSlug, readTeachingClasses(schoolSlug).filter((c) => c.name !== name));
+    syncClassCatalog(getLiveSchool(schoolSlug));
+    updateTeachers('assignedClasses', name, null);
+    setCatalogTick((t) => t + 1);
+    showToast(`✓ « ${name} » supprimée.`);
+  };
+
   const createPosteHere = () => {
     if (!canCreatePoste) return;
     const name = newPosteName.trim().replace(/\s+/g, ' ');
@@ -669,7 +738,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       educateur: 'Éducateur / Conseiller d’Éducation',
       comptable: 'Comptable / Gestionnaire',
       secretaire: 'Secrétaire de Direction',
-      enseignant: 'Enseignant / Professeur Titulaire (Toutes matières)',
+      enseignant: teacherRoleTitle(editClasses),
       parent: 'Parent d’Élève (Espace Famille)',
     };
 
@@ -677,7 +746,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       ...editingStaff,
       fullName: editFullName.trim(),
       role:
-        editRoleTitle.trim() ||
+        (editRole === 'enseignant' ? cleanTeacherTitle(editRoleTitle, editClasses) : editRoleTitle.trim()) ||
         roleTitleMap[editRole] ||
         customPostes.find((c) => c.id === editRole)?.label ||
         editingStaff.role ||
@@ -796,7 +865,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       educateur: 'Éducateur / Conseiller d’Éducation',
       comptable: 'Comptable / Gestionnaire',
       secretaire: 'Secrétaire de Direction',
-      enseignant: 'Enseignant / Professeur Titulaire (Toutes matières)',
+      enseignant: teacherRoleTitle(newClasses),
     };
 
     const cleanSlug = schoolSlug || 'schoolflow';
@@ -904,6 +973,19 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
           </button>
         </div>
       </div>
+
+      {isFounderRole(viewer.roleId) && (
+        <TeachingCatalogCard
+          subjects={TEACHER_SUBJECTS.filter((s) => !isAllSubjects(s))}
+          studentClasses={activeNames}
+          extraClasses={teachingExtra}
+          onAddSubject={addCatalogSubject}
+          onRenameSubject={renameCatalogSubject}
+          onRemoveSubject={removeCatalogSubject}
+          onAddClass={(name, cycle) => createClass(name, cycle)}
+          onRemoveClass={removeTeachingClass}
+        />
+      )}
 
       {/* ================= CHIFFRES OUVERTS AU COMPTABLE (Fondateur / DGA) ================= */}
       {(viewer.roleId === 'fondateur' || viewer.roleId === 'fondateur_adjoint') && <FiguresPolicyCard schoolSlug={schoolSlug} />}
@@ -1055,7 +1137,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
               <option value="assistant_direction">Assistant(e) Direction</option>
               <option value="informaticien">Informaticiens</option>
               <option value="educateur">Éducateurs / Conseillers d’Éducation</option>
-              <option value="enseignant">Enseignants (Toutes matières)</option>
+              <option value="enseignant">Enseignants / Professeurs</option>
             </select>
           </div>
         </div>
@@ -1366,7 +1448,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                 <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
                   <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
                     <GraduationCap className="w-4 h-4 text-emerald-600" />
-                    <span>Attributions Pédagogiques (Toutes Matières)</span>
+                    <span>Attributions Pédagogiques</span>
                   </h4>
                   <div className="grid grid-cols-2 gap-2 text-slate-600 pt-1">
                     <div>
@@ -1652,7 +1734,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                 <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3 animate-in fade-in">
                   <div className="flex items-center gap-2 pb-1 border-b border-slate-200/60">
                     <BookOpen className="w-4 h-4 text-emerald-600" />
-                    <span className="font-bold text-slate-900 text-xs">Attributions Pédagogiques (Enseignant Polyvalent / Titulaire)</span>
+                    <span className="font-bold text-slate-900 text-xs">Attributions Pédagogiques</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1664,7 +1746,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
 
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Classes prises en charge * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_CLASSES} value={newClasses} onChange={setNewClasses} columns />
+                      <TeachingChips options={classOptions(newClasses)} value={newClasses} onChange={(v) => { setNewClasses(v); setNewSubject((s) => autoSubjects(v, s)); }} columns />
                       <p className="text-[10px] text-slate-500">À la connexion, l’enseignant doit cocher exactement ces matières et ces classes.</p>
                     </div>
                   </div>
@@ -1925,7 +2007,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
 
                     <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Classes prises en charge * <span className="font-medium text-slate-500">(cochez)</span></label>
-                      <TeachingChips options={TEACHER_CLASSES} value={editClasses} onChange={setEditClasses} columns />
+                      <TeachingChips options={classOptions(editClasses)} value={editClasses} onChange={(v) => { setEditClasses(v); setEditSubject((s) => autoSubjects(v, s)); }} columns />
                     </div>
                   </div>
 

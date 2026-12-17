@@ -3,7 +3,7 @@ import { canonicalSlug, clientIp, isRateLimited, jsonError } from '@/lib/server/
 import { isStaffRole } from '@/lib/auth/roles';
 import { kvGet, kvSchoolId } from '@/lib/supabase/kv';
 import { getPageOverrides } from '@/lib/server/page-access';
-import { getSchoolLoginInfo as getSchoolFromSupabase, getStaffAuthRecords as getStaffUsersFromSupabase } from '@/lib/supabase/services';
+import { getSchoolLoginInfo as getSchoolFromSupabase, getStaffAuthRecords as getStaffUsersFromSupabase, getActiveStudentClasses } from '@/lib/supabase/services';
 
 /**
  * ANNUAIRE DE LA PAGE DE CONNEXION (sans session)
@@ -56,6 +56,11 @@ export async function GET(request: NextRequest) {
     }
   } catch {}
 
+  let studentClasses: string[] = [];
+  try {
+    studentClasses = await getActiveStudentClasses(slug);
+  } catch {}
+
   // Postes créés par la Direction (« Accès par poste ») : leur nom exact est proposé à la connexion.
   const postes: { id: string; label: string; pages: number }[] = [];
   try {
@@ -69,7 +74,7 @@ export async function GET(request: NextRequest) {
     {
       success: true,
       postes,
-      teaching,
+      teaching: { ...teaching, studentClasses },
       school: {
         id: school.id,
         slug: school.slug,

@@ -1,6 +1,7 @@
 import { currentAcademicYear } from '@/lib/data/school-calendar';
 // Module SERVEUR uniquement : utilise la clé service_role (lib/supabase/admin.ts). Les composants
 // navigateur doivent importer lib/supabase/remote.ts, qui passe par les routes API protégées.
+import { cleanTeacherTitle } from '@/lib/data/teaching';
 import { supabaseAdmin as supabase } from './admin';
 import { isSupabaseConfigured } from './client';
 import { School, Student, Invoice } from '@/lib/data/types';
@@ -1637,10 +1638,7 @@ export async function getStaffUsersFromSupabase(schoolSlug: string): Promise<any
       .select('*')
       .in('school_id', schoolIds_)
       .neq('role_id', 'school_stamp')
-      .neq('role_id', 'system_services_data')
-      .neq('role_id', 'system_diverse_notes')
-      .neq('role_id', 'system_parent_messages')
-      .neq('role_id', 'system_subscription_override')
+      .not('role_id', 'like', 'system_%')
       .order('created_at', { ascending: true });
 
     if (error || !data) return [];
@@ -1651,7 +1649,7 @@ export async function getStaffUsersFromSupabase(schoolSlug: string): Promise<any
       email: d.email || '',
       phone: d.phone || '',
       roleId: d.role_id,
-      role: d.role_title,
+      role: d.role_id === 'enseignant' ? cleanTeacherTitle(d.role_title, d.assigned_classes) : d.role_title,
       authCode: d.auth_code,
       status: d.is_active ? 'Actif' : 'Verrouillé',
       avatarUrl: d.avatar_url,
@@ -1744,6 +1742,21 @@ export async function getStaffUserById(schoolSlug: string, id: string): Promise<
     // Le matricule d'embauche saisi par la Direction, jamais un numéro fabriqué.
     matricule: String(data.matricule || '').trim(),
   };
+}
+
+/** Classes qui ont au moins un élève (rien d'autre n'est lu des fiches élèves). */
+export async function getActiveStudentClasses(slug: string): Promise<string[]> {
+  if (!isSupabaseConfigured || !slug) return [];
+  const schoolId = await getSchoolId(slug);
+  if (!schoolId) return [];
+  const found = new Set<string>();
+  for (let from = 0; from < 10000; from += 1000) {
+    const { data, error } = await supabase.from('students').select('grade').eq('school_id', schoolId).range(from, from + 999);
+    if (error || !data) break;
+    for (const d of data as any[]) if (d.grade) found.add(String(d.grade));
+    if (data.length < 1000) break;
+  }
+  return Array.from(found);
 }
 
 /** Informations de l'école utiles à la connexion seulement (sans logo ni cachet). */

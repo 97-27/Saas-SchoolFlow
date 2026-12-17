@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ImagePlus, LayoutDashboard, Settings2, Trash2 } from 'lucide-react';
-import { DATA_UPDATED_EVENT } from '@/lib/data/live-store';
+import { DATA_UPDATED_EVENT, getLiveStaffUsers, getLiveStudents } from '@/lib/data/live-store';
 import type { School } from '@/lib/data/types';
 
 /**
@@ -90,12 +90,29 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
   const canEdit = ['fondateur', 'fondateur_adjoint', 'directeur'].includes(roleId);
   const photos = cover.photos.length ? cover.photos : DEFAULT_PHOTOS;
   const yt = youtubeId(cover.video);
+  const students = getLiveStudents([], schoolSlug).filter((x) => x.status !== 'transferred');
+  const girls = students.filter((x) => String(x.gender || '').toUpperCase().startsWith('F')).length;
+  const classCount = new Set(students.map((x) => x.grade).filter(Boolean)).size;
+  const teachers = getLiveStaffUsers(schoolSlug).filter((x) => x.roleId === 'enseignant').length;
+  const figures = [
+    { n: students.length, label: 'Élèves' },
+    { n: girls, label: 'Filles' },
+    { n: students.length - girls, label: 'Garçons' },
+    { n: classCount, label: 'Classes' },
+    { n: teachers, label: 'Enseignants' },
+  ].filter((f) => f.n > 0);
   const cards = schoolCards(school, cover.about);
+  const ticker = [
+    new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    ...figures.map((f) => `${f.n} ${f.label.toLowerCase()}`),
+    ...cards.filter((c) => c.title !== 'SchoolFlow Africa').flatMap((c) => c.lines),
+    'SchoolFlow Africa',
+  ].join('   ✦   ');
   const [card, setCard] = useState(0);
   const touchX = React.useRef<number | null>(null);
   const slide = (d: number) => setCard((c) => (c + d + cards.length) % cards.length);
   useEffect(() => {
-    const t = window.setTimeout(() => setCard((c) => (c + 1) % cards.length), 6000);
+    const t = window.setTimeout(() => setCard((c) => (c + 1) % cards.length), 4500);
     return () => window.clearTimeout(t);
   }, [card, cards.length]);
 
@@ -131,27 +148,40 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
   if (typeof document === 'undefined') return null;
   return createPortal(
     <div className="fixed inset-0 z-[500] overflow-y-auto bg-emerald-950 text-white print:hidden" role="dialog" aria-modal="true" aria-label="Écran d’accueil">
-      <div className="min-h-full max-w-5xl mx-auto p-4 sm:p-8 flex flex-col gap-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
+      <style>{`
+        @keyframes sfTicker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+        @keyframes sfRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        @keyframes sfZoom { from { transform: scale(1); } to { transform: scale(1.08); } }
+        @media (prefers-reduced-motion: reduce) { [data-sf-move] { animation: none !important; } }
+      `}</style>
+      <div className="min-h-full w-full max-w-3xl mx-auto p-4 sm:p-6 flex flex-col justify-center gap-4 text-center">
+        <div className="relative">
+          <div className={canEdit ? 'px-11' : ''}>
             <p className="text-lg sm:text-3xl font-black font-heading leading-tight">{school.name}</p>
             <p className="text-xs sm:text-sm text-emerald-300 font-bold">Année scolaire {school.academicYear}</p>
           </div>
           {canEdit && (
-            <button type="button" onClick={() => setEditing((v) => !v)} aria-label="Personnaliser" className="shrink-0 p-2.5 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer">
+            <button type="button" onClick={() => setEditing((v) => !v)} aria-label="Personnaliser" className="absolute right-0 top-0 p-2.5 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer">
               <Settings2 className="w-5 h-5" />
             </button>
           )}
         </div>
 
-        <div className="relative rounded-3xl overflow-hidden bg-black aspect-video">
+        <div className="overflow-hidden rounded-full bg-amber-300 text-emerald-950 py-1.5" aria-hidden="true">
+          <div data-sf-move className="flex w-max whitespace-nowrap text-xs font-black" style={{ animation: `sfTicker ${Math.max(20, Math.round(ticker.length / 6))}s linear infinite` }}>
+            <span className="px-4">{ticker} ✦</span>
+            <span className="px-4">{ticker} ✦</span>
+          </div>
+        </div>
+
+        <div className="relative w-full rounded-3xl overflow-hidden bg-black aspect-video">
           {yt ? (
             <iframe className="w-full h-full" src={`https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&mute=1&loop=1&playlist=${yt}`} title="Vidéo de l’école" allow="autoplay; encrypted-media" allowFullScreen />
           ) : cover.video ? (
             <video className="w-full h-full object-cover" src={cover.video} autoPlay muted loop playsInline />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={photos[index % photos.length]} alt={`Élèves de ${school.name}`} className="w-full h-full object-cover" />
+            <img key={index} data-sf-move src={photos[index % photos.length]} alt={`Élèves de ${school.name}`} className="w-full h-full object-cover object-center" style={{ animation: 'sfZoom 5.5s ease-out both' }} />
           )}
         </div>
         {(yt || cover.video) && cover.photos.length > 0 && (
@@ -187,8 +217,19 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
           </div>
         )}
 
+        {figures.length > 0 && (
+          <div className="flex flex-wrap justify-center gap-2">
+            {figures.map((f, i) => (
+              <div key={f.label} data-sf-move className="min-w-[5.5rem] flex-1 rounded-2xl bg-white/10 px-3 py-2.5" style={{ animation: `sfRise .6s ease-out ${i * 0.12}s both` }}>
+                <p className="text-2xl sm:text-3xl font-black font-heading text-amber-300">{f.n}</p>
+                <p className="text-[11px] font-bold text-emerald-100">{f.label}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div
-          className="overflow-hidden rounded-3xl bg-white/10 touch-pan-y"
+          className="w-full overflow-hidden rounded-3xl bg-white/10 touch-pan-y"
           onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
           onTouchEnd={(e) => {
             const d = e.changedTouches[0].clientX - (touchX.current ?? e.changedTouches[0].clientX);
@@ -197,10 +238,17 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
         >
           <div className="flex transition-transform duration-500 ease-out" style={{ transform: `translateX(-${(card % cards.length) * 100}%)` }}>
             {cards.map((c) => (
-              <div key={c.title} className="w-full shrink-0 p-5 sm:p-7 text-center space-y-1.5">
+              <div key={c.title} className="w-full shrink-0 min-h-[9rem] p-5 sm:p-7 flex flex-col items-center justify-center text-center gap-1.5">
                 <p className="text-base sm:text-xl font-black font-heading text-amber-300">{c.title}</p>
-                {c.lines.map((l) => (
-                  <p key={l} className="text-sm sm:text-base text-emerald-50 break-words">{l}</p>
+                {c.lines.map((l, n) => (
+                  <p
+                    key={`${l}-${cards[card % cards.length]?.title === c.title}`}
+                    data-sf-move
+                    className="max-w-full text-sm sm:text-base text-emerald-50 break-words"
+                    style={{ animation: `sfRise .5s ease-out ${0.15 + n * 0.18}s both` }}
+                  >
+                    {l}
+                  </p>
                 ))}
               </div>
             ))}
@@ -214,7 +262,7 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
           </div>
         </div>
 
-        <button type="button" onClick={onClose} className="mt-auto self-center inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white text-emerald-900 font-black cursor-pointer">
+        <button type="button" onClick={onClose} className="self-center inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white text-emerald-900 font-black cursor-pointer">
           <LayoutDashboard className="w-5 h-5" /> {closeLabel}
         </button>
       </div>

@@ -68,7 +68,7 @@ import { markSessionVerified } from '@/lib/client/session-flag';
 import { installCloudKv } from '@/lib/data/cloud-kv';
 import { syncYearEpoch } from '@/lib/client/year-reset';
 import { teacherByClassKey } from '@/lib/data/teacher-scope';
-import { TEACHER_SUBJECTS, setTeacherSubjects as setTeachingSubjectCatalog, TEACHER_CLASSES, setTeacherClasses as setTeachingClassCatalog, TEACHING_GROUP_LABELS } from '@/lib/data/teaching';
+import { TEACHER_SUBJECTS, setTeacherSubjects as setTeachingSubjectCatalog, TEACHER_CLASSES, setTeacherClasses as setTeachingClassCatalog, isPrimaryLevel } from '@/lib/data/teaching';
 import { startCrossDeviceSync } from '@/lib/data/live-store';
 
 export type UserRole =
@@ -339,11 +339,9 @@ export function LoginView({
 
   // Enseignant : matière et classe (le numéro est mémorisé par ce navigateur).
   // Plusieurs matières et plusieurs classes possibles (cases à cocher).
-  const [teacherSubjects, setTeacherSubjects] = useState<string[]>([]);
-  const [teacherClasses, setTeacherClasses] = useState<string[]>([]);
-  // Matières décochées classe par classe (par défaut : toutes les matières cochées dans chaque classe).
-  const [teacherSkip, setTeacherSkip] = useState<Record<string, string[]>>({});
-  const [teacherOtherSubject, setTeacherOtherSubject] = useState('');
+  const [rememberedClasses, setTeacherClasses] = useState<string[]>([]);
+  // Matières de CHAQUE classe du secondaire (au primaire / en maternelle : toutes, automatiquement).
+  const [teacherByClass, setTeacherByClass] = useState<Record<string, string[]>>({});
   const [teacherPin, setTeacherPin] = useState('');
   // Personnel : matricule d'embauche (retenu par ce navigateur pour chaque poste, jamais le code).
   const [staffMatricule, setStaffMatricule] = useState('');
@@ -358,26 +356,20 @@ export function LoginView({
   // Élève : matricule et classe.
   const [studentMatricule, setStudentMatricule] = useState('');
   const [studentGrade, setStudentGrade] = useState('');
-  const teacherSubject = [...teacherSubjects, ...(teacherOtherSubject.trim() ? [teacherOtherSubject.trim()] : [])].join(', ');
+  // Une classe mémorisée qui n'est plus proposée (vidée, supprimée) n'est ni affichée ni envoyée.
+  const offeredClasses: string[] = TEACHER_CLASSES.length ? TEACHER_CLASSES : availableClasses;
+  const teacherClasses = rememberedClasses.filter((c) => offeredClasses.includes(c));
+  const secondaryPicked = teacherClasses.filter((c) => !isPrimaryLevel(c));
+  const secondarySubjects = Array.from(new Set(secondaryPicked.flatMap((c) => (teacherByClass[c] || []).filter((x) => TEACHER_SUBJECTS.includes(x)))));
+  const teacherSubject = secondaryPicked.length ? secondarySubjects.join(', ') : teacherClasses.length ? 'Toutes les matières (Primaire / Maternelle)' : '';
   const teacherClass = teacherClasses.join(', ');
   const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  useEffect(() => {
-    try {
-      setTeacherSkip(JSON.parse(localStorage.getItem(`${TEACHER_LOGIN_MEMORY_KEY}_skip`) || '{}') || {});
-    } catch {}
-  }, []);
   useEffect(() => {
     if (selectedRole !== 'enseignant') return;
     try {
       const saved = JSON.parse(localStorage.getItem(TEACHER_LOGIN_MEMORY_KEY) || 'null');
-      if (saved) {
-        if (Array.isArray(saved.subjects)) {
-          setTeacherSubjects(saved.subjects.filter((s: string) => TEACHER_SUBJECTS.includes(s)));
-          const other = saved.subjects.filter((s: string) => !TEACHER_SUBJECTS.includes(s)).join(', ');
-          if (other) setTeacherOtherSubject(other);
-        }
-        if (Array.isArray(saved.classes)) setTeacherClasses(saved.classes);
-      }
+      if (Array.isArray(saved?.classes)) setTeacherClasses(saved.classes);
+      if (saved?.byClass && typeof saved.byClass === 'object') setTeacherByClass(saved.byClass);
     } catch (e) {}
   }, [selectedRole]);
 
@@ -412,10 +404,15 @@ export function LoginView({
             applyCurriculumToTeaching({ primaryScale: 20, primarySubjects: t.subjects.map((name: string) => ({ name, coeff: 1 })), secondary: {}, teacherSubjects: [], teacherCatalog: null });
           }
           {
-            // Choix de l'enseignant : classes de l'école + choix groupés (toute la maternelle…) + classes réservées à l'enseignement.
-            const base = availableClasses.filter((c) => c !== 'Toutes les classes');
+            // Seulement les classes qui existent : élèves inscrits, ou créées par la Direction.
             const extra: string[] = Array.isArray(t.classes) ? t.classes : [];
-            setTeachingClassCatalog(Array.from(new Set([...Object.values(TEACHING_GROUP_LABELS), ...base, ...extra])));
+            const withStudents: string[] = Array.isArray(t.studentClasses) ? t.studentClasses : [];
+            const base = withStudents.length ? withStudents : availableClasses.filter((c) => c !== 'Toutes les classes');
+            const rank = (c: string) => {
+              const i = ['maternelle', 'cp1', 'cp2', 'ce1', 'ce2', 'cm1', 'cm2', '6', '5', '4', '3', '2nde', '1', 'terminale'].findIndex((p) => c.toLowerCase().startsWith(p));
+              return i < 0 ? 99 : i;
+            };
+            setTeachingClassCatalog(Array.from(new Set([...base, ...extra])).sort((x, y) => rank(x) - rank(y) || x.localeCompare(y, 'fr')));
           }
           setTeachingTick((x) => x + 1);
         }
@@ -694,8 +691,13 @@ export function LoginView({
       setErrorMessage('Veuillez renseigner votre Adresse Email.');
       return;
     }
-    if (isTeacherLogin && !teacherSubject.trim()) {
-      setErrorMessage('Cochez au moins une matière que vous enseignez (ex : Français, Arabe, Anglais).');
+    if (isTeacherLogin && !teacherClasses.length) {
+      setErrorMessage('Cochez au moins une classe dans laquelle vous enseignez.');
+      return;
+    }
+    const sansMatiere = isTeacherLogin ? secondaryPicked.find((c) => !(teacherByClass[c] || []).some((x) => TEACHER_SUBJECTS.includes(x))) : undefined;
+    if (sansMatiere) {
+      setErrorMessage(`Choisissez au moins une matière pour la classe ${sansMatiere}.`);
       return;
     }
     if (isTeacherLogin && teacherClasses.length === 0) {
@@ -818,19 +820,10 @@ export function LoginView({
     // L'enseignant n'a plus qu'à vérifier ses informations la prochaine fois.
     if (isTeacherLogin) {
       try {
-        const all = [...teacherSubjects, ...(teacherOtherSubject.trim() ? [teacherOtherSubject.trim()] : [])];
-        const byClass = Object.fromEntries(teacherClasses.map((c) => [c, all.filter((s) => !(teacherSkip[c] || []).includes(s))]));
-        if (teacherClasses.some((c) => (teacherSkip[c] || []).length)) localStorage.setItem(teacherByClassKey(cleanAuthCode), JSON.stringify(byClass));
-        else localStorage.removeItem(teacherByClassKey(cleanAuthCode));
-        localStorage.setItem(`${TEACHER_LOGIN_MEMORY_KEY}_skip`, JSON.stringify(teacherSkip));
-        localStorage.setItem(
-          TEACHER_LOGIN_MEMORY_KEY,
-          // Jamais le code à 4 chiffres : seulement les matières et les classes.
-          JSON.stringify({
-            subjects: [...teacherSubjects, ...(teacherOtherSubject.trim() ? [teacherOtherSubject.trim()] : [])],
-            classes: teacherClasses,
-          })
-        );
+        const byClass = Object.fromEntries(secondaryPicked.map((c) => [c, teacherByClass[c] || []]));
+        localStorage.setItem(teacherByClassKey(cleanAuthCode), JSON.stringify(byClass));
+        // Jamais le code à 4 chiffres : seulement les classes et leurs matières.
+        localStorage.setItem(TEACHER_LOGIN_MEMORY_KEY, JSON.stringify({ classes: teacherClasses, byClass: teacherByClass }));
       } catch (e) {}
     }
 
@@ -1750,45 +1743,8 @@ export function LoginView({
                     <div className="space-y-1.5">
                       <label className="font-bold text-slate-800 block text-xs flex items-center justify-between">
                         <span className="flex items-center gap-1.5">
-                          <GraduationCap className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>3. Matières enseignées *</span>
-                        </span>
-                        <span className="text-[10px] text-slate-500 font-medium">Cochez une ou plusieurs</span>
-                      </label>
-                      <div className="flex flex-wrap gap-1.5 p-2.5 rounded-2xl bg-slate-50 border border-slate-300 shadow-2xs">
-                        {TEACHER_SUBJECTS.map((s) => {
-                          const on = teacherSubjects.includes(s);
-                          return (
-                            <button
-                              key={s}
-                              type="button"
-                              onClick={() => setTeacherSubjects((l) => toggleIn(l, s))}
-                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
-                                on
-                                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-50 hover:border-emerald-300'
-                              }`}
-                            >
-                              {on && <Check className="w-3 h-3" />}
-                              {s}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <input
-                        type="text"
-                        value={teacherOtherSubject}
-                        onChange={(e) => setTeacherOtherSubject(e.target.value)}
-                        placeholder="Autre matière (facultatif)"
-                        className="w-full px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-300 focus:border-emerald-600 focus:bg-white text-xs font-semibold text-slate-900 transition-all placeholder:text-slate-400 shadow-2xs"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="font-bold text-slate-800 block text-xs flex items-center justify-between">
-                        <span className="flex items-center gap-1.5">
                           <Users className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>4. Classes enseignées *</span>
+                          <span>3. Classes enseignées *</span>
                         </span>
                         <span className="text-[10px] text-slate-500 font-medium">Cochez une ou plusieurs</span>
                       </label>
@@ -1799,8 +1755,9 @@ export function LoginView({
                             <button
                               key={c}
                               type="button"
+                              aria-pressed={on}
                               onClick={() => setTeacherClasses((l) => toggleIn(l, c))}
-                              className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-1 ${
+                              className={`px-2 py-2 rounded-lg border text-[11px] font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-1 ${
                                 on
                                   ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
                                   : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-50 hover:border-emerald-300'
@@ -1814,36 +1771,42 @@ export function LoginView({
                       </div>
                     </div>
 
-                    {teacherClasses.length > 1 && teacherSubjects.length > 1 && (
-                      <details className="rounded-2xl border border-slate-300 bg-slate-50">
-                        <summary className="px-3 py-2.5 text-xs font-bold text-slate-800 cursor-pointer select-none">
-                          Matières différentes selon la classe ? <span className="text-emerald-700">Préciser</span>
-                        </summary>
-                        <div className="px-3 pb-3 space-y-2">
-                          <p className="text-[11px] text-slate-500">Touchez une matière pour la retirer d’une classe.</p>
-                          {teacherClasses.map((c) => (
-                            <div key={c} className="space-y-1">
-                              <p className="text-[11px] font-extrabold text-slate-900">{c}</p>
-                              <div className="flex flex-wrap gap-1">
-                                {teacherSubjects.map((s) => {
-                                  const on = !(teacherSkip[c] || []).includes(s);
-                                  return (
-                                    <button
-                                      key={s}
-                                      type="button"
-                                      aria-pressed={on}
-                                      onClick={() => setTeacherSkip((m) => ({ ...m, [c]: toggleIn(m[c] || [], s) }))}
-                                      className={`px-2 py-1 rounded-md border text-[11px] font-bold cursor-pointer ${on ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-slate-400 border-slate-200 line-through'}`}
-                                    >
-                                      {s}
-                                    </button>
-                                  );
-                                })}
-                              </div>
+                    {teacherClasses.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                          <GraduationCap className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>4. Matières par classe</span>
+                        </p>
+                        {teacherClasses.some(isPrimaryLevel) && (
+                          <p className="px-3 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900">
+                            ✓ {teacherClasses.filter(isPrimaryLevel).join(', ')} : toutes les matières, automatiquement.
+                          </p>
+                        )}
+                        {secondaryPicked.map((c) => (
+                          <div key={c} className="p-2.5 rounded-2xl bg-slate-50 border border-slate-300 space-y-1.5">
+                            <p className="text-xs font-extrabold text-slate-900">
+                              {c} <span className="font-medium text-slate-500">— cochez vos matières dans cette classe *</span>
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {TEACHER_SUBJECTS.filter((x) => !/^toutes/i.test(x)).map((x) => {
+                                const on = (teacherByClass[c] || []).includes(x);
+                                return (
+                                  <button
+                                    key={x}
+                                    type="button"
+                                    aria-pressed={on}
+                                    onClick={() => setTeacherByClass((m) => ({ ...m, [c]: toggleIn(m[c] || [], x) }))}
+                                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 ${on ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-50'}`}
+                                  >
+                                    {on && <Check className="w-3 h-3" />}
+                                    {x}
+                                  </button>
+                                );
+                              })}
                             </div>
-                          ))}
-                        </div>
-                      </details>
+                          </div>
+                        ))}
+                      </div>
                     )}
 
                     <div className="space-y-1.5">

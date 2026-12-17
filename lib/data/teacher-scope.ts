@@ -4,7 +4,7 @@
  * Équipe pédagogique par classe : professeur principal (qui note la Conduite) + matières sans professeur.
  */
 import { getLiveStaffUsers, getLiveStudents } from '@/lib/data/live-store';
-import { splitTeachingList, groupCycleOf } from '@/lib/data/teaching';
+import { splitTeachingList, groupCycleOf, isSpecialistSubject } from '@/lib/data/teaching';
 import { cycleOfGrade, getExtraClasses } from '@/lib/data/school-structure';
 
 const norm = (s: string) =>
@@ -43,12 +43,16 @@ export function getTeacherScope(slug: string): TeacherScope | null {
     );
     // Fiche pas encore arrivée sur l'appareil : on s'en tient à ce qui a été coché à la connexion
     // (vérifié par le serveur). Jamais « tout » par défaut.
-    const classesRaw = me?.assignedClasses || String(session.teachingClass || '');
+    // Il voit les classes cochées à la connexion, dans la limite de sa fiche.
+    const fiche = splitTeachingList(me?.assignedClasses || '').filter((c) => !isAll(c));
+    const picked = splitTeachingList(String(session.teachingClass || '')).filter((c) => !isAll(c));
+    const inFiche = picked.filter((p) => !fiche.length || fiche.some((a) => assignmentCovers(a, p)));
+    const classes = inFiche.length ? inFiche : fiche;
     const subjectsRaw = me?.subjectOrGrade || String(session.teachingSubject || '');
     return {
       staffId: me?.id || String(session.staffId || ''),
       name: me?.fullName || String(session.fullName || ''),
-      classes: splitTeachingList(classesRaw).filter((c) => !isAll(c)),
+      classes,
       subjects: splitTeachingList(subjectsRaw).filter((c) => !isAll(c)),
       all: splitTeachingList(subjectsRaw).some(isAll),
       byClass: JSON.parse(localStorage.getItem(teacherByClassKey(session.authCode)) || '{}') || {},
@@ -119,13 +123,18 @@ export const isForeignLanguage = (name: string) => /^(arabe|anglais|espagnol|all
 export function subjectAllowedIn(scope: TeacherScope | null, cls: string, subjectName: string): boolean {
   if (!scope) return true;
   if (isConduite(subjectName)) return false; // la Conduite est réservée à la Direction
-  const own = scope.byClass[cls] || Object.entries(scope.byClass).find(([a]) => assignmentCovers(a, cls))?.[1];
-  const list = own ? own.filter((s) => !isAll(s)) : scope.subjects;
-  const all = own ? own.some(isAll) : scope.all;
-  if (list.some((s) => subjectMatches(s, subjectName))) return true;
   const cycle = cycleOfGrade(cls);
-  if (cycle === 'primaire' || cycle === 'maternelle') return (all || list.length === 0) && !isForeignLanguage(subjectName);
-  return list.length === 0;
+  if (cycle === 'primaire' || cycle === 'maternelle') {
+    // Titulaire : toutes les matières de la classe. Spécialiste (langue, Coran, EPS…) : les siennes.
+    if (scope.subjects.some((s) => subjectMatches(s, subjectName))) return true;
+    const specialist = !scope.all && scope.subjects.length > 0 && scope.subjects.every(isSpecialistSubject);
+    return !specialist && !isForeignLanguage(subjectName);
+  }
+  // Secondaire : les matières choisies pour CETTE classe à la connexion, parmi celles de la fiche.
+  const own = scope.byClass[cls] || Object.entries(scope.byClass).find(([a]) => assignmentCovers(a, cls))?.[1] || [];
+  const chosen = own.filter((p) => !isAll(p) && (!scope.subjects.length || scope.subjects.some((f) => subjectMatches(f, p))));
+  const list = chosen.length ? chosen : scope.subjects;
+  return !list.length || list.some((s) => subjectMatches(s, subjectName));
 }
 
 export function subjectAllowed(scope: TeacherScope | null, subjectName: string): boolean {

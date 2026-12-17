@@ -40,8 +40,6 @@ import { isLegacyDemoStudent, isLegacyDemoInvoice } from '@/lib/data/legacy-ids'
 import { setRequestActor, actorLabel } from '@/lib/server/actor';
 import { isFounderRole, isStaffRole, roleCanWrite } from '@/lib/auth/roles';
 import { getPageOverrides } from '@/lib/server/page-access';
-import { kvPut, kvSchoolId } from '@/lib/supabase/kv';
-import { TEACHER_TEACHING_PREFIX } from '@/lib/data/pointage';
 import { notifyPaymentIfIncreased, paidAmountBefore } from '@/lib/server/push-events';
 
 export const dynamic = 'force-dynamic';
@@ -236,26 +234,6 @@ export async function POST(request: NextRequest) {
           }
         }
         const saved = await saveStaffUserToSupabase({ ...staff, authCode: rawCode }, slug, args[2] === true);
-        // La matière / les classes cochées par l'enseignant à sa connexion sont gardées à part et
-        // PRIMENT à la lecture : sans cette mise à jour, une modification faite ici revenait à
-        // l'ancienne valeur quelques secondes plus tard.
-        if (saved && staff.roleId === 'enseignant' && staff.id) {
-          try {
-            const kvSchool = await kvSchoolId(slug);
-            if (kvSchool) {
-              await kvPut(
-                kvSchool,
-                `${TEACHER_TEACHING_PREFIX}${staff.id}`,
-                JSON.stringify({
-                  subjects: String(staff.subjectOrGrade || '').slice(0, 400),
-                  classes: String(staff.assignedClasses || '').slice(0, 400),
-                  at: new Date().toISOString(),
-                }),
-                `enseignant|${staff.id}`
-              );
-            }
-          } catch {}
-        }
         if (!saved) {
           const others = (await getStaffUsersFromSupabase(slug)).filter((s: any) => s.id !== staff.id);
           const same = (a: unknown, b: unknown) => !!a && String(a).trim().toUpperCase() === String(b || '').trim().toUpperCase();

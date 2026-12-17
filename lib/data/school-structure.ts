@@ -121,13 +121,25 @@ export function classesOfLevel(school: Partial<School> | null | undefined, level
   return n <= 1 ? [level] : Array.from({ length: n }, (_, i) => `${level} ${i + 1}`);
 }
 
+/** Séries du lycée ayant au moins un élève : une école sans lycée ne les voit nulle part. */
+function seriesInUse(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw =
+      localStorage.getItem(`schoolflow_registered_students_v1_${pathSlug()}`) || localStorage.getItem('schoolflow_registered_students_v1') || '';
+    return SECONDAIRE_SERIES.filter((s) => raw.includes(`"grade":"${s}"`));
+  } catch {
+    return [];
+  }
+}
+
 export function classesOfCycle(school: Partial<School> | null | undefined, cycle: CycleId): string[] {
   const standard =
     cycle === 'maternelle'
       ? MATERNELLE_CLASSES
       : cycle === 'primaire'
         ? PRIMAIRE_CLASSES
-        : [...SECONDAIRE_LEVELS.flatMap((l) => classesOfLevel(school, l)), ...SECONDAIRE_SERIES];
+        : [...SECONDAIRE_LEVELS.flatMap((l) => classesOfLevel(school, l)), ...seriesInUse()];
   const all = [...standard.filter((c) => !hiddenCache.has(c.toLowerCase())), ...extraClassNames(cycle)];
   return Array.from(new Set(all));
 }
