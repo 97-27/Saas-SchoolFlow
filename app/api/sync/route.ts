@@ -34,6 +34,7 @@ import { SessionPayload } from '@/lib/server/session';
 import { setRequestActor } from '@/lib/server/actor';
 import { canAccessPage, roleCanWrite } from '@/lib/auth/roles';
 import { getPageOverrides } from '@/lib/server/page-access';
+import { sessionCanSeeMoney, stripStudentMoney } from '@/lib/server/money-access';
 import { kvSchoolId } from '@/lib/supabase/kv';
 import { getYearEpoch } from '@/lib/server/year-epoch';
 import { sendPushToRoles } from '@/lib/server/push';
@@ -337,6 +338,14 @@ export async function GET(request: NextRequest) {
     }
 
     const visibleData = filterForSession(schoolData, session);
+    // Montants payés par les familles : réservés aux postes qui ont une page financière. Un
+    // enseignant ne reçoit ni les reçus ni les soldes des élèves.
+    if (session.roleId !== 'parent' && session.roleId !== 'eleve' && !(await sessionCanSeeMoney(session, slug))) {
+      if (visibleData.invoices !== undefined) visibleData.invoices = [];
+      if (session.roleId === 'enseignant' && Array.isArray(visibleData.students)) {
+        visibleData.students = visibleData.students.map((s: any) => stripStudentMoney(s));
+      }
+    }
 
     return NextResponse.json(
       {
@@ -670,11 +679,14 @@ export async function POST(request: NextRequest) {
       // l'élève enregistré.
       const hasStudents = Boolean(cleanStudents && Array.isArray(cleanStudents) && cleanStudents.length > 0);
       const hasInvoices = Boolean(cleanInvoices && Array.isArray(cleanInvoices) && cleanInvoices.length > 0);
+      let peopleSaveIndex = -1;
       if (hasStudents || hasInvoices) {
+        peopleSaveIndex = savePromises.length;
         savePromises.push(
-          (hasStudents ? batchUpsertStudents(cleanStudents!, slug) : Promise.resolve(true)).then(() =>
-            hasInvoices ? batchUpsertInvoices(cleanInvoices!, slug) : true
-          )
+          (hasStudents ? batchUpsertStudents(cleanStudents!, slug) : Promise.resolve(true)).then(async (studentsOk) => {
+            const invoicesOk = hasInvoices ? await batchUpsertInvoices(cleanInvoices!, slug) : true;
+            return studentsOk !== false && invoicesOk !== false;
+          })
         );
       }
       // N'inclure une clé QUE si cette requête l'a réellement fournie — currentSchool vient d'un
@@ -716,6 +728,18 @@ export async function POST(request: NextRequest) {
       // saveServicesDataToSupabase ne lève pas d'exception : elle répond false quand la base n'a
       // rien enregistré. Avant, ce cas passait pour un succès → la place limite de l'internat
       // « s'affichait » puis disparaissait à la relecture, sans la moindre alerte.
+      // Élèves / reçus : une écriture refusée par la base ne doit plus être annoncée comme réussie
+      // (le reçu restait alors « enregistré » à l'écran mais absent de la base).
+      if (peopleSaveIndex >= 0) {
+        const r = results[peopleSaveIndex];
+        if (r.status === 'rejected' || r.value === false) {
+          console.error('[SchoolFlow][sync] élèves/reçus NON enregistrés en base', slug);
+          return NextResponse.json(
+            { success: false, error: 'La base de données n’a pas confirmé l’enregistrement des reçus.' },
+            { status: 502, headers: NO_CACHE_HEADERS }
+          );
+        }
+      }
       if (servicesSaveIndex >= 0) {
         const r = results[servicesSaveIndex];
         if (r.status === 'rejected' || r.value === false) {

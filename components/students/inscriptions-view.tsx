@@ -1163,6 +1163,18 @@ export function InscriptionsView({
       alert(`Veuillez renseigner toutes les coordonnées obligatoires avant d'enregistrer le reçu :\n- ${formValidation.missingFields.join('\n- ')}`);
       return;
     }
+    // Contrôle des montants : jamais plus versé que ce qui est dû (faute de frappe sur un zéro en trop).
+    const totalPaidNow = versement1Amount + versement2Amount + versement3Amount + versement4Amount + versement5Amount;
+    const totalDue = Math.max(0, tuitionAmount - discountAmount) + Math.max(0, registrationFee);
+    if (tuitionAmount > 0 && totalPaidNow > totalDue) {
+      alert(
+        `Les versements (${formatFCFA(totalPaidNow)}) dépassent le total dû (${formatFCFA(totalDue)}).\nVérifiez les montants saisis (un chiffre en trop ?).`
+      );
+      return;
+    }
+    if (remainingAmount < 0) {
+      setRemainingAmount(0);
+    }
     setShowConfirmModal(true);
   };
 
@@ -3370,7 +3382,7 @@ export function InscriptionsView({
                   min="0"
                   step="1"
                   value={remainingAmount === 0 ? '' : remainingAmount}
-                  onChange={(e) => setRemainingAmount(parseInt(e.target.value, 10) || 0)}
+                  onChange={(e) => setRemainingAmount(Math.max(0, parseInt(e.target.value, 10) || 0))}
                   placeholder="0"
                   className={`w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border focus:bg-white focus:outline-none focus:ring-2 transition-all font-mono font-extrabold ${
                     remainingAmount > 0

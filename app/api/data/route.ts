@@ -40,6 +40,7 @@ import { isLegacyDemoStudent, isLegacyDemoInvoice } from '@/lib/data/legacy-ids'
 import { setRequestActor, actorLabel } from '@/lib/server/actor';
 import { isFounderRole, isStaffRole, roleCanWrite } from '@/lib/auth/roles';
 import { getPageOverrides } from '@/lib/server/page-access';
+import { sessionCanSeeMoney } from '@/lib/server/money-access';
 import { notifyPaymentIfIncreased, paidAmountBefore } from '@/lib/server/push-events';
 
 export const dynamic = 'force-dynamic';
@@ -140,6 +141,8 @@ export async function POST(request: NextRequest) {
 
     case 'getInvoices':
       if (!isStaff(session)) return deny();
+      // Reçus et soldes : seulement les postes qui ont une page financière.
+      if (!(await sessionCanSeeMoney(session, slug))) return ok([]);
       return ok(await getInvoicesFromSupabase(slug));
 
     case 'saveStudent':

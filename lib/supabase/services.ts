@@ -682,12 +682,12 @@ export async function saveStudentToSupabase(
       // Jamais d'effacement de la photo par une fiche ancienne sans photo.
       ...(student.avatar ? { avatar_url: student.avatar } : {}),
       enrollment_type: student.enrollmentType || 'nouveau',
-      registration_fee: student.registrationFee || 0,
-      tuition_amount: student.tuitionAmount || 0,
-      discount_amount: student.discountAmount || 0,
-      net_amount: student.netAmount || student.tuitionAmount || 0,
-      paid_amount: student.paidAmount || 0,
-      balance_remaining: student.balanceRemaining || 0,
+      registration_fee: safeMoney(student.registrationFee),
+      tuition_amount: safeMoney(student.tuitionAmount),
+      discount_amount: safeMoney(student.discountAmount),
+      net_amount: safeMoney(student.netAmount) || safeMoney(student.tuitionAmount),
+      paid_amount: safeMoney(student.paidAmount),
+      balance_remaining: safeMoney(student.balanceRemaining),
       tuition_status: student.tuitionStatus || 'unpaid',
       attendance_rate: student.attendanceRate || 100,
       status: student.status || 'active',
@@ -906,12 +906,12 @@ export async function batchUpsertStudents(students: Student[], schoolSlug: strin
         // Jamais d'effacement de la photo par une fiche ancienne sans photo.
         ...(student.avatar ? { avatar_url: student.avatar } : {}),
         enrollment_type: student.enrollmentType || 'nouveau',
-        registration_fee: student.registrationFee || 0,
-        tuition_amount: student.tuitionAmount || 0,
-        discount_amount: student.discountAmount || 0,
-        net_amount: student.netAmount || student.tuitionAmount || 0,
-        paid_amount: student.paidAmount || 0,
-        balance_remaining: student.balanceRemaining || 0,
+        registration_fee: safeMoney(student.registrationFee),
+        tuition_amount: safeMoney(student.tuitionAmount),
+        discount_amount: safeMoney(student.discountAmount),
+        net_amount: safeMoney(student.netAmount) || safeMoney(student.tuitionAmount),
+        paid_amount: safeMoney(student.paidAmount),
+        balance_remaining: safeMoney(student.balanceRemaining),
         tuition_status: student.tuitionStatus || 'unpaid',
         attendance_rate: student.attendanceRate || 100,
         status: student.status || 'active',
@@ -1399,6 +1399,26 @@ export async function deleteInvoiceFromSupabase(identifier: string, schoolSlug: 
 }
 
 
+/**
+ * Montant en FCFA sûr à écrire en base : nombre fini, entier, jamais négatif, plafonné.
+ * Une valeur absurde (texte, négatif, NaN, 10^20) envoyée par un navigateur modifié ou une copie
+ * corrompue ne doit jamais fausser la caisse.
+ */
+export function safeMoney(v: unknown): number {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, 100_000_000_000);
+}
+
+/** Montants d'une facture, nettoyés (voir safeMoney) ; le solde ne peut pas être négatif. */
+function invoiceMoney(inv: Invoice) {
+  const amount = safeMoney(inv.amount);
+  const paid = safeMoney(inv.paidAmount);
+  const discount = safeMoney(inv.discountAmount);
+  const net = safeMoney(inv.netAmount) || amount;
+  return { amount, paid, discount, net, balance: safeMoney(inv.balanceRemaining) };
+}
+
 // 3. GESTION DES FACTURES (INVOICES)
 export async function getInvoicesFromSupabase(schoolSlug: string): Promise<Invoice[]> {
   if (!isSupabaseConfigured || !schoolSlug) return [];
@@ -1497,11 +1517,11 @@ export async function saveInvoiceToSupabase(invoice: Invoice, schoolSlug: string
       invoice_number: plan.invoiceNumber,
       student_id: plan.studentId,
       fee_type: invoice.feeType || "Frais d'inscription & Scolarité",
-      amount: invoice.amount || 0,
-      paid_amount: invoice.paidAmount || 0,
-      discount_amount: invoice.discountAmount || 0,
-      net_amount: invoice.netAmount || invoice.amount || 0,
-      balance_remaining: invoice.balanceRemaining || 0,
+      amount: invoiceMoney(invoice).amount,
+      paid_amount: invoiceMoney(invoice).paid,
+      discount_amount: invoiceMoney(invoice).discount,
+      net_amount: invoiceMoney(invoice).net,
+      balance_remaining: invoiceMoney(invoice).balance,
       payment_method: invoice.paymentMethod || 'Espèces en caisse',
       issue_date: invoice.issueDate || new Date().toISOString().split('T')[0],
       due_date: invoice.dueDate || new Date().toISOString().split('T')[0],
@@ -1572,11 +1592,11 @@ export async function batchUpsertInvoices(invoices: Invoice[], schoolSlug: strin
           student_id: plan.studentId,
           invoice_number: plan.invoiceNumber,
           fee_type: inv.feeType || "Frais d'inscription & Scolarité",
-          amount: inv.amount || 0,
-          paid_amount: inv.paidAmount || 0,
-          discount_amount: inv.discountAmount || 0,
-          net_amount: inv.netAmount || inv.amount || 0,
-          balance_remaining: inv.balanceRemaining || 0,
+          amount: invoiceMoney(inv).amount,
+          paid_amount: invoiceMoney(inv).paid,
+          discount_amount: invoiceMoney(inv).discount,
+          net_amount: invoiceMoney(inv).net,
+          balance_remaining: invoiceMoney(inv).balance,
           payment_method: inv.paymentMethod || 'Espèces en caisse',
           status: inv.status || 'draft',
           issue_date: inv.issueDate || '2026-09-07',
@@ -2342,12 +2362,14 @@ export async function applyServiceChangesToSupabase(schoolSlug: string, changes:
       if (c.paid) {
         // Le mois reçoit la date SAISIE pour ce règlement (et non l'heure d'insertion) ainsi que
         // son montant, son moyen de paiement et son numéro de reçu (migration 014).
+        // Date valide uniquement (AAAA-MM-JJ) : un texte quelconque ferait échouer tout l'enregistrement.
+        const payDate = /^\d{4}-\d{2}-\d{2}$/.test(String(c.paymentDate || '')) ? String(c.paymentDate) : '';
         const detail = {
-          payment_date: c.paymentDate || null,
-          amount: c.amount != null ? Math.max(0, Math.round(Number(c.amount) || 0)) : null,
-          payment_method: c.paymentMethod || null,
-          receipt_number: c.receiptNumber || null,
-          paid_at: c.paymentDate ? `${c.paymentDate}T12:00:00` : new Date().toISOString(),
+          payment_date: payDate || null,
+          amount: c.amount != null ? safeMoney(c.amount) : null,
+          payment_method: c.paymentMethod ? String(c.paymentMethod).slice(0, 60) : null,
+          receipt_number: c.receiptNumber ? String(c.receiptNumber).slice(0, 60) : null,
+          paid_at: payDate ? `${payDate}T12:00:00` : new Date().toISOString(),
         };
         const row = { ...base, month: c.month, ...detail };
         ({ error } = await supabase
