@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import { Megaphone } from 'lucide-react';
 import {
   DATA_UPDATED_EVENT,
@@ -80,6 +81,62 @@ export function TeacherMessagesPanel({ schoolSlug }: { schoolSlug: string }) {
         })}
       </div>
     </details>
+  );
+}
+
+/** Direction (Fondateur, DGA, Directeur) : prévenue à la connexion des demandes de réouverture des notes du primaire. */
+export function ReopenRequestsAlert({ schoolSlug }: { schoolSlug: string }) {
+  const [count, setCount] = useState(0);
+  const router = useRouter();
+
+  useEffect(() => {
+    const check = () => {
+      try {
+        const role = String(JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}').roleId || '');
+        if (!['fondateur', 'fondateur_adjoint', 'directeur'].includes(role)) return;
+        const store = JSON.parse(localStorage.getItem(`schoolflow_primary_notes_v1_${schoolSlug === 'college-excellence' ? 'epc-manoi' : schoolSlug}`) || '{}') as Record<string, Record<string, string>>;
+        const n = Object.entries(store).filter(([k, v]) => k.startsWith('vals|') && v?.v === '1' && v?.req === '1').length;
+        if (n === 0) return;
+        const login = String(JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}').loginTime || '');
+        const seenKey = `sf_reopen_seen_${schoolSlug}`;
+        if (sessionStorage.getItem(seenKey) === `${login}|${n}`) return;
+        sessionStorage.setItem(seenKey, `${login}|${n}`);
+        setCount(n);
+      } catch {}
+    };
+    const t = window.setTimeout(check, 3000);
+    window.addEventListener(DATA_UPDATED_EVENT, check);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener(DATA_UPDATED_EVENT, check);
+    };
+  }, [schoolSlug]);
+
+  if (count === 0 || typeof document === 'undefined') return null;
+  return createPortal(
+    <div className="fixed inset-0 z-[640] bg-slate-900/70 p-4 flex items-center justify-center print:hidden" role="alertdialog" aria-modal="true" aria-label="Demandes de réouverture">
+      <div className="w-full max-w-sm rounded-3xl bg-white shadow-2xl overflow-hidden">
+        <div className="p-4 text-center space-y-1 bg-amber-50 border-b border-amber-200">
+          <Megaphone className="w-8 h-8 mx-auto text-amber-600" />
+          <p className="text-base font-extrabold text-slate-900 font-heading">{count} demande(s) de réouverture</p>
+          <p className="text-xs text-slate-600">Des enseignants demandent à modifier leurs notes du primaire.</p>
+        </div>
+        <div className="p-3 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setCount(0)} className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold cursor-pointer">Plus tard</button>
+          <button
+            type="button"
+            onClick={() => {
+              setCount(0);
+              router.push(`/${schoolSlug}/admin/primaire`);
+            }}
+            className="py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold cursor-pointer"
+          >
+            Voir
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }
 

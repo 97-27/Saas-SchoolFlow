@@ -337,6 +337,13 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     persistNotes({ ...readNotes(schoolSlug), [subjValKey(name)]: { v: '1', by: actor.name } });
     say(`✓ ${name} validée.`);
   };
+  // Matière sans aucune note, tenue par un autre enseignant : marquée « non concernée » (compte comme faite).
+  const skipSubject = (name: string) => {
+    if ((missingBySubject[name] || 0) !== classStudents.length) return say('Cette matière a déjà des notes : validez-la.');
+    const actor = currentActor();
+    persistNotes({ ...readNotes(schoolSlug), [subjValKey(name)]: { v: '1', by: actor.name, skip: '1' } });
+    say(`${name} : non concernée.`);
+  };
   // L'enseignant demande à la Direction de rouvrir une matière validée.
   const requestReopen = (name: string) => {
     const latest = readNotes(schoolSlug);
@@ -344,16 +351,29 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     say('Demande envoyée à la Direction.');
   };
   // La Direction rouvre une seule matière : sa validation, celle de la classe, la publication et l'honneur sont retirées.
-  const reopenSubject = (name: string) => {
+  const reopenSubject = (name: string, t: string = term, c: string = cls) => {
     if (!canConfig) return;
-    const next: NotesStore = { ...readNotes(schoolSlug), [subjValKey(name)]: { v: '0' }, [validKey]: { v: '0' }, [pubKey]: { v: '0' }, [honKey]: { v: '0' } };
+    const next: NotesStore = {
+      ...readNotes(schoolSlug),
+      [`vals|${t}|${c}|${name}`]: { v: '0' },
+      [`val|${t}|${c}`]: { v: '0' },
+      [`pub|${t}|${c}`]: { v: '0' },
+      [`hon|${t}|${c}`]: { v: '0' },
+    };
     Object.keys(next)
-      .filter((k) => k.startsWith(`valt|${term}|${cls}|`) && String(next[k].subjects || '').split('|').includes(name))
+      .filter((k) => k.startsWith(`valt|${t}|${c}|`) && String(next[k].subjects || '').split('|').includes(name))
       .forEach((k) => (next[k] = { ...next[k], v: '0' }));
     persistNotes(next);
-    clearValidatedClassRankings(cls, term, schoolSlug);
-    say(`${name} rouverte : l’enseignant peut modifier ses notes, puis la valider à nouveau.`);
+    clearValidatedClassRankings(c, t, schoolSlug);
+    say(`${name} (${c}) rouverte : l’enseignant peut modifier ses notes, puis la valider à nouveau.`);
   };
+  // Toutes les demandes de réouverture en attente (toutes classes et périodes) : visibles de la Direction.
+  const allReopenRequests = Object.entries(notes)
+    .filter(([k, v]) => k.startsWith('vals|') && v.v === '1' && v.req === '1')
+    .map(([k, v]) => {
+      const [, t, c, ...rest] = k.split('|');
+      return { t, c, name: rest.join('|'), by: v.by || 'Un enseignant' };
+    });
   const reopenNotes = () => {
     if (!canConfig) return;
     const next = { ...readNotes(schoolSlug), [validKey]: { v: '0' }, [pubKey]: { v: '0' }, [honKey]: { v: '0' } };
@@ -570,7 +590,16 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                             <Check className="w-3.5 h-3.5" /> Valider {x.name}
                           </button>
                         ) : (
-                          <span className="text-[11px] text-slate-500">{miss} note(s) à saisir</span>
+                          <>
+                            <span className="text-[11px] text-slate-500">{miss} note(s) à saisir</span>
+                            {/* Matière tenue par un autre enseignant (EPS, arabe…) : aucune note ici → « non concernée »,
+                                pour ne pas bloquer la clôture. */}
+                            {miss === classStudents.length && (
+                              <button type="button" onClick={() => skipSubject(x.name)} className="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 font-bold cursor-pointer">
+                                Pas ma matière
+                              </button>
+                            )}
+                          </>
                         )}
                       </li>
                     );
@@ -578,12 +607,13 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                 </ul>
               </div>
             )}
-            {canConfig && teacherReq.length > 0 && (
+            {canConfig && allReopenRequests.length > 0 && (
               <div className="space-y-1">
-                {teacherReq.map((x) => (
-                  <p key={x.name} className="flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
-                    <span className="flex-1 min-w-[10rem]"><b>{notes[subjValKey(x.name)]?.by || 'Un enseignant'}</b> demande à modifier <b>{x.name}</b>.</span>
-                    <button type="button" onClick={() => reopenSubject(x.name)} className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 font-bold cursor-pointer">Rouvrir {x.name}</button>
+                <p className="font-extrabold text-amber-900">🔔 {allReopenRequests.length} demande(s) de réouverture des notes</p>
+                {allReopenRequests.map((r) => (
+                  <p key={`${r.t}|${r.c}|${r.name}`} className="flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                    <span className="flex-1 min-w-[10rem]"><b>{r.by}</b> demande à modifier <b>{r.name}</b> — {r.c}, {r.t}.</span>
+                    <button type="button" onClick={() => reopenSubject(r.name, r.t, r.c)} className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 font-bold cursor-pointer">Approuver et rouvrir</button>
                   </p>
                 ))}
               </div>

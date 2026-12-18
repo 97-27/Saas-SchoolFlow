@@ -98,6 +98,9 @@ export function Topbar({
     authCode: '',
   });
 
+  // Vrai quand la session RÉELLE de la personne connectée est lue : avant, le profil par défaut
+  // (nom du Fondateur / du Directeur) s'affichait un instant à sa place.
+  const [sessionReady, setSessionReady] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -210,6 +213,7 @@ export function Topbar({
     };
 
     loadSession();
+    setSessionReady(true);
 
     const handleUpdate = () => {
       const updatedSchool = getLiveSchool(schoolSlug, defaultSchool);
@@ -880,7 +884,10 @@ export function Topbar({
               title="Consulter et modifier mon profil"
             >
               <div className="relative">
-                {activeSession.avatarUrl ? (
+                {!sessionReady ? (
+                  // Jamais le profil d'un autre membre (valeur par défaut) avant le vrai : on attend la session.
+                  <div className="w-9 h-9 rounded-full bg-slate-200 animate-pulse" />
+                ) : activeSession.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={activeSession.avatarUrl}
@@ -901,15 +908,15 @@ export function Topbar({
                 <span
                   suppressHydrationWarning
                   className="text-xs font-black text-slate-900 font-heading leading-tight truncate max-w-[160px]"
-                  title={activeSession.fullName}
+                  title={sessionReady ? activeSession.fullName : ''}
                 >
-                  {activeSession.fullName}
+                  {sessionReady ? activeSession.fullName : ' '}
                 </span>
                 <span
                   suppressHydrationWarning
                   className="text-[10px] font-bold text-emerald-700 truncate max-w-[160px]"
                 >
-                  {activeSession.roleId === 'directeur' ? '👑 Directeur des Études (Contrôle)' : (activeSession.roleBadge || activeSession.role || 'Personnel')}
+                  {!sessionReady ? ' ' : activeSession.roleId === 'directeur' ? '👑 Directeur des Études (Contrôle)' : (activeSession.roleBadge || activeSession.role || 'Personnel')}
                 </span>
               </div>
             </button>

@@ -60,9 +60,18 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
     if (serviceMonthPaymentLog !== undefined) setStableLog(serviceMonthPaymentLog);
   }, [serviceMonthPaymentLog]);
 
+  const [studentsLoaded, setStudentsLoaded] = useState(false);
+  const [logGrace, setLogGrace] = useState(false);
+  useEffect(() => {
+    // Base sans journal des mois (ancienne migration) : on n'attend pas indéfiniment.
+    const t = window.setTimeout(() => setLogGrace(true), 6000);
+    return () => window.clearTimeout(t);
+  }, []);
+
   useEffect(() => {
     setInvoices(getLiveInvoices(initialInvoices, schoolSlug));
     setStudents(getLiveStudents([], schoolSlug));
+    setStudentsLoaded(true);
 
     const handleUpdate = () => {
       setInvoices(getLiveInvoices(initialInvoices, schoolSlug));
@@ -648,6 +657,18 @@ export function InvoiceTable({ initialInvoices, schoolSlug, serviceMonthPaymentL
     selectedStatus !== 'all' ||
     selectedEnrollmentType !== 'all' ||
     dateFilterMode !== 'day_only';
+
+  // Aucun chiffre tant que les données complètes ne sont pas là : avant, un premier calcul (sans les
+  // fiches élèves ni le journal des services) affichait une somme provisoire fausse, remplacée
+  // ensuite par la vraie.
+  if (!studentsLoaded || (stableLog === undefined && !logGrace)) {
+    return (
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-10 flex flex-col items-center justify-center gap-3 text-slate-500" role="status" aria-live="polite">
+        <div className="w-8 h-8 rounded-full border-4 border-emerald-200 border-t-emerald-600 animate-spin" />
+        <p className="text-sm font-bold">Chargement des règlements…</p>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-0 relative">

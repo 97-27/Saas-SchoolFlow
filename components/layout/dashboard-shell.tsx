@@ -9,7 +9,7 @@ import { syncYearEpoch, wipeLocalSchoolData } from '@/lib/client/year-reset';
 import { Sidebar } from './sidebar';
 import { TeacherPageGuard } from './teacher-page-guard';
 import { UnclosedNotesReminder } from './unclosed-notes-reminder';
-import { TeacherLoginMessages } from '@/components/grades/teacher-messages';
+import { TeacherLoginMessages, ReopenRequestsAlert } from '@/components/grades/teacher-messages';
 import { Topbar } from './topbar';
 import { ReadOnlyGuard } from './read-only-guard';
 import { WelcomeBanner } from './welcome-banner';
@@ -309,6 +309,7 @@ export function DashboardShell({
             <DataReadyGate>
               <SetupReminder schoolSlug={schoolSlug} />
               <TeacherLoginMessages schoolSlug={schoolSlug} />
+              <ReopenRequestsAlert schoolSlug={schoolSlug} />
               <UnclosedNotesReminder schoolSlug={schoolSlug} />
               <TeacherPageGuard schoolSlug={schoolSlug}>{children}</TeacherPageGuard>
             </DataReadyGate>

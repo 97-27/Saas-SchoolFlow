@@ -89,11 +89,10 @@ export function Sidebar({
     roleBadge?: string;
     fullName?: string;
     role?: string;
-  }>({
-    roleId: 'directeur',
-    roleBadge: '👑 Admin • Contrôle',
-    fullName: 'LAWANI MOUHAMED',
-  });
+  }>({});
+  // Tant que la session réelle n'est pas lue, aucun menu : avant, le menu et le nom du Directeur
+  // s'affichaient un instant à la place de ceux de la personne connectée.
+  const [sessionLoaded, setSessionLoaded] = useState(false);
 
   useEffect(() => {
     setCurrentSchool(getLiveSchool(schoolSlug, mockSchools[schoolSlug] || defaultSchool));
@@ -109,6 +108,7 @@ export function Sidebar({
     };
 
     loadSession();
+    setSessionLoaded(true);
     setPageOverrides(readPageOverrides(schoolSlug));
 
     const handleUpdate = () => {
@@ -121,7 +121,7 @@ export function Sidebar({
   }, [schoolSlug]);
 
   const baseUrl = `/${schoolSlug}/admin`;
-  const roleId = activeSession.roleId || 'directeur';
+  const roleId = activeSession.roleId || (sessionLoaded ? 'directeur' : '');
 
   // Services disponibles sous le groupe "Services & Prestations"
   const availableServices = [
