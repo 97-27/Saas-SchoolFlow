@@ -855,6 +855,42 @@ export function GradesView({
     window.setTimeout(() => setMoveMsg(''), 5000);
   };
 
+  // Deux matières dont les notes ont été saisies à l'envers : on échange simplement leurs notes (mêmes élèves).
+  const handleSwapNotes = async () => {
+    if (!moveTo || inputsLocked) return;
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    persistEditedGrades(storageKey);
+    const read = (k: string): Record<string, GradeEntry> => {
+      try {
+        return JSON.parse(localStorage.getItem(k) || '{}') || {};
+      } catch {
+        return {};
+      }
+    };
+    const source = read(storageKey);
+    const target = read(keyFor(moveTo));
+    const anySource = classStudents.some((s) => hasValue(source[s.id]));
+    const anyTarget = classStudents.some((s) => hasValue(target[s.id]));
+    if (!anySource && !anyTarget) return setMoveMsg('Aucune note à échanger.');
+    if (!canEditGradesConfig && (getGradesSubmission(schoolSlug, selectedClass, moveTo, selectedTerm) || getGradesSubmission(schoolSlug, selectedClass, selectedSubject, selectedTerm)))
+      return setMoveMsg('Les notes de l’une des deux matières sont clôturées.');
+    if (!(await askConfirm(`Échanger toutes les notes et moyennes de ${selectedSubject} avec celles de ${moveTo} (${selectedClass}, ${selectedTerm}) ?`, { confirmLabel: 'Échanger' }))) return;
+    const nextSource = { ...source };
+    const nextTarget = { ...target };
+    for (const s of classStudents) {
+      if (source[s.id] !== undefined) nextTarget[s.id] = { ...source[s.id] };
+      else delete nextTarget[s.id];
+      if (target[s.id] !== undefined) nextSource[s.id] = { ...target[s.id] };
+      else delete nextSource[s.id];
+    }
+    localStorage.setItem(keyFor(moveTo), JSON.stringify(nextTarget));
+    localStorage.setItem(storageKey, JSON.stringify(nextSource));
+    setGradesMap(nextSource);
+    setMoveTo('');
+    setMoveMsg(`✓ Notes échangées entre ${selectedSubject} et ${moveTo}.`);
+    window.setTimeout(() => setMoveMsg(''), 5000);
+  };
+
   // Traitement et calcul des moyennes
   const processedGrades = useMemo(() => {
     const list = classStudents.map((stu) => {
@@ -1643,12 +1679,13 @@ export function GradesView({
 
             {!conduite && !inputsLocked && moveTargets.length > 0 && (
               <div className="px-4 py-2.5 border-b border-slate-100 bg-white flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-bold text-slate-600">Mauvaise matière ? Déplacer ces notes vers</span>
+                <span className="font-bold text-slate-600">Mauvaise matière ? Déplacer ou échanger ces notes avec</span>
                 <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} aria-label="Matière de destination" className="px-2 py-1.5 rounded-lg border border-slate-300 font-semibold text-slate-800 bg-white max-w-full">
                   <option value="">Choisir la matière…</option>
                   {moveTargets.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
                 </select>
                 <button type="button" onClick={handleMoveNotes} disabled={!moveTo} className="px-3 py-1.5 rounded-lg font-bold text-white bg-slate-900 disabled:opacity-40 cursor-pointer">Déplacer</button>
+                <button type="button" onClick={handleSwapNotes} disabled={!moveTo} title="Les deux matières ont déjà des notes : on les échange (notes et moyennes)" className="px-3 py-1.5 rounded-lg font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 disabled:opacity-40 cursor-pointer">⇄ Échanger les deux matières</button>
                 {moveMsg && <span className="font-bold text-emerald-800">{moveMsg}</span>}
               </div>
             )}

@@ -434,7 +434,7 @@ export function LandingView() {
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-200">
+          <nav className="hidden lg:flex flex-1 items-center justify-center gap-8 text-sm font-medium text-slate-200 whitespace-nowrap">
             <a href="#features" className="hover:text-emerald-400 transition-colors">
               Fonctionnalités
             </a>
@@ -447,35 +447,22 @@ export function LandingView() {
             <a href="#faq" className="hover:text-emerald-400 transition-colors">
               FAQ
             </a>
-            <button
-              type="button"
-              onClick={() => setIsDemoModalOpen(true)}
-              className="text-amber-300 hover:text-amber-200 font-semibold transition-colors flex items-center gap-1.5 cursor-pointer bg-white/10 hover:bg-white/15 px-3 py-1.5 rounded-lg border border-amber-400/30"
-            >
-              <PlayCircle className="w-4 h-4 text-amber-400" /> Aperçu Démo
-            </button>
           </nav>
 
           {/* Actions CTA */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-3 shrink-0">
             <Link
               href="/login?mode=login"
               className="px-4 py-2 text-xs font-bold text-white hover:text-emerald-300 transition-colors border border-white/20 hover:border-white/40 rounded-xl cursor-pointer"
             >
               Espace Connexion
             </Link>
-            <Link
-              href="/login?mode=signup"
-              className="px-5 py-2 text-xs font-bold text-slate-950 bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 rounded-xl shadow-md shadow-amber-500/20 hover:-translate-y-0.5 transition-all cursor-pointer"
-            >
-              Prendre un abonnement
-            </Link>
           </div>
 
           {/* Mobile Menu Toggle */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2.5 rounded-xl text-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+            className="lg:hidden p-2.5 rounded-xl text-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
             aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -484,7 +471,7 @@ export function LandingView() {
 
         {/* Mobile Dropdown Menu (Full Responsive) */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-slate-950/98 border-b border-white/10 px-5 py-6 space-y-4 backdrop-blur-2xl animate-in slide-in-from-top-4 duration-200">
+          <div className="lg:hidden bg-slate-950/98 border-b border-white/10 px-5 py-6 space-y-4 backdrop-blur-2xl animate-in slide-in-from-top-4 duration-200">
             <nav className="flex flex-col gap-3.5 text-base font-semibold text-slate-200">
               <a
                 href="#features"
@@ -518,16 +505,6 @@ export function LandingView() {
                 <span>Questions Fréquentes</span>
                 <span className="text-xs text-slate-500">→</span>
               </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setIsDemoModalOpen(true);
-                }}
-                className="text-amber-400 flex items-center gap-2 py-1 font-bold text-left cursor-pointer"
-              >
-                <PlayCircle className="w-4 h-4" /> Voir l'aperçu Démo
-              </button>
             </nav>
             <div className="pt-4 border-t border-white/10 flex flex-col gap-3">
               <Link
@@ -536,13 +513,6 @@ export function LandingView() {
                 className="w-full text-center py-3 rounded-xl border border-white/20 text-white font-bold text-sm bg-white/5 active:scale-98"
               >
                 Connexion École
-              </Link>
-              <Link
-                href="/login?mode=signup"
-                onClick={() => setMobileMenuOpen(false)}
-                className="w-full text-center py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-bold text-sm shadow-lg shadow-emerald-600/30 active:scale-98"
-              >
-                Prendre un abonnement
               </Link>
             </div>
           </div>

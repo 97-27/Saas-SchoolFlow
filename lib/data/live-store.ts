@@ -2002,6 +2002,10 @@ export interface GradesPortalStatus {
   entryMode?: 'open' | 'closed' | 'scheduled';
   entryStart?: string;
   entryEnd?: string;
+  /** Maternelle / primaire : saisie des notes ouverte (défaut), fermée ou programmée, réglée à part du secondaire. */
+  primaryEntryMode?: 'open' | 'closed' | 'scheduled';
+  primaryEntryStart?: string;
+  primaryEntryEnd?: string;
   /** Validation des bulletins par les enseignants : fermée par défaut, pilotée par la Direction. */
   validationMode?: 'open' | 'closed' | 'scheduled';
   validationStart?: string;
@@ -2033,6 +2037,11 @@ export function isWindowOpen(
 export function isEntryOpen(status: GradesPortalStatus, now: number = Date.now()): boolean {
   if (status.entryMode === 'scheduled') return isWindowOpen('scheduled', status.entryStart, status.entryEnd, 'open', now);
   return status.isOpen;
+}
+
+/** Saisie des notes du primaire / de la maternelle : ouverte sauf si la Direction la ferme ou la programme. */
+export function isPrimaryEntryOpen(status: GradesPortalStatus, now: number = Date.now()): boolean {
+  return isWindowOpen(status.primaryEntryMode, status.primaryEntryStart, status.primaryEntryEnd, 'open', now);
 }
 
 /** Les moyennes sont-elles ouvertes aux enseignants à l'instant donné ? */

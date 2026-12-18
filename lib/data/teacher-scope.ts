@@ -129,6 +129,9 @@ export function subjectAllowedIn(scope: TeacherScope | null, cls: string, subjec
   if (isConduite(subjectName)) return false; // la Conduite est réservée à la Direction
   const cycle = cycleOfGrade(cls);
   if (cycle === 'primaire' || cycle === 'maternelle') {
+    // Matières cochées par la Direction dans la fiche pour cette classe : elles priment.
+    const picked = scope.ficheByClass?.[cls] || Object.entries(scope.ficheByClass || {}).find(([a]) => assignmentCovers(a, cls))?.[1];
+    if (picked?.length) return picked.some((s) => subjectMatches(s, subjectName)) || scope.subjects.some((s) => subjectMatches(s, subjectName));
     // Titulaire : toutes les matières de la classe. Spécialiste (langue, Coran, EPS…) : les siennes.
     if (scope.subjects.some((s) => subjectMatches(s, subjectName))) return true;
     const specialist = !scope.all && scope.subjects.length > 0 && scope.subjects.every(isSpecialistSubject);

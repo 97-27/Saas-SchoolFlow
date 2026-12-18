@@ -467,13 +467,13 @@ export function BoardingView({
   const monthDetailFor = (m: string): { date: string; amount: number; method: string; isNew: boolean } | null => {
     if (!activeMonthsChecked[m]) return null;
     if (!previouslyPaidMonths[m]) {
-      return { date: monthDates[m] || formPaymentDate, amount: formMonthlyRate, method: formPaymentMethod, isNew: true };
+      return { date: monthDates[m] || formPaymentDate, amount: formMonthlyRate, method: monthMethods[m] || formPaymentMethod, isNew: true };
     }
     const info = boarderMonthInfo[m];
     return {
       date: info?.date || '',
       amount: info?.amount || formMonthlyRate,
-      method: info?.method || formPaymentMethod,
+      method: monthMethods[m] || info?.method || formPaymentMethod,
       isNew: false,
     };
   };
@@ -505,8 +505,11 @@ export function BoardingView({
   // Mois déjà réglés avant cette fiche : ils ne reçoivent ni nouvelle date ni nouvelle facture.
   const previouslyPaidMonths: Record<string, boolean> =
     !isCreatingNew && activeBoarder ? activeBoarder.months || {} : {};
+  // Mode de règlement propre à chaque mois (sans choix : celui de l'entrée à l'internat).
+  const [monthMethods, setMonthMethods] = useState<Record<string, string>>({});
   useEffect(() => {
     setMonthDates({});
+    setMonthMethods({});
   }, [activeBoarder?.student?.id, isCreatingNew]);
 
   // Nom complet officiel strictement ordonné : NOM DE FAMILLE d'abord, puis Prénom(s)
@@ -736,7 +739,9 @@ export function BoardingView({
     const monthsChanged = MONTHS_LIST.some((m) => !!activeMonthsChecked[m] !== !!initialMonths[m]);
 
     // Date corrigée d'un mois (même déjà réglé) : c'est une modification à enregistrer.
-    const datesEdited = MONTHS_LIST.some((m) => !!activeMonthsChecked[m] && !!monthDates[m]);
+    const datesEdited = MONTHS_LIST.some(
+      (m) => !!activeMonthsChecked[m] && (!!monthDates[m] || !!monthMethods[m])
+    );
 
     return lastNameChanged || firstNameChanged || matChanged || classChanged || genderChanged || pavChanged || roomChanged || contactChanged || rateChanged || methodChanged || dateChanged || monthsChanged || datesEdited;
   }, [
@@ -756,6 +761,7 @@ export function BoardingView({
     activeMonthsChecked,
     monthlyPayments,
     monthDates,
+    monthMethods,
   ]);
 
   const hasPaymentChange = useMemo(() => {
@@ -830,20 +836,20 @@ export function BoardingView({
       (m) =>
         activeMonthsChecked[m] &&
         previouslyPaidMonths[m] &&
-        monthDates[m] &&
-        toIsoDate(monthDates[m]) !== (boarderMonthInfo[m]?.date || '')
+        ((monthDates[m] && toIsoDate(monthDates[m]) !== (boarderMonthInfo[m]?.date || '')) ||
+          (monthMethods[m] && monthMethods[m] !== (boarderMonthInfo[m]?.method || '')))
     );
     const paymentMeta: ServicePaymentMeta = {};
     paymentKeys.forEach((k) => {
       paymentMeta[k] = {};
       newlyPaidMonths.forEach((m) => {
-        paymentMeta[k][m] = { date: dateOfMonth(m), amount: rate, method: formPaymentMethod || 'Espèces' };
+        paymentMeta[k][m] = { date: dateOfMonth(m), amount: rate, method: monthMethods[m] || formPaymentMethod || 'Espèces' };
       });
       editedMonths.forEach((m) => {
         paymentMeta[k][m] = {
           date: dateOfMonth(m),
           amount: boarderMonthInfo[m]?.amount || rate,
-          method: boarderMonthInfo[m]?.method || formPaymentMethod || 'Espèces',
+          method: monthMethods[m] || boarderMonthInfo[m]?.method || formPaymentMethod || 'Espèces',
         };
       });
     });
@@ -2882,7 +2888,7 @@ export function BoardingView({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600 block whitespace-nowrap truncate">Mode de Règlement</label>
+                  <label className="text-[11px] font-bold text-slate-600 block whitespace-nowrap truncate" title="Mode du premier versement, à l'entrée de l'élève à l'internat. Chaque mois a son propre mode dans la grille ci-dessous.">Mode à l&apos;entrée</label>
                   <select
                     value={formPaymentMethod}
                     onChange={(e) => setFormPaymentMethod(e.target.value)}
@@ -2977,6 +2983,16 @@ export function BoardingView({
                             onChange={(v) => setMonthDates((prev) => ({ ...prev, [month]: v }))}
                             className="w-full text-[11px]"
                           />
+                          <select
+                            value={monthMethods[month] ?? (isNewlyChecked ? formPaymentMethod : boarderMonthInfo[month]?.method || formPaymentMethod)}
+                            onChange={(e) => setMonthMethods((prev) => ({ ...prev, [month]: e.target.value }))}
+                            title={`Mode de règlement de ${month}`}
+                            className="mt-1 w-full px-1.5 py-1 text-[11px] rounded-lg bg-white border border-slate-200 text-slate-800 font-semibold focus:outline-none"
+                          >
+                            {['Espèces', 'Wave', 'Orange Money', 'MTN Money', 'Moov Money', 'Virement Bancaire', 'Chèque'].map((o) => (
+                              <option key={o} value={o}>{o}</option>
+                            ))}
+                          </select>
                           {!isNewlyChecked && (
                             <span className="block text-center text-[9px] font-semibold text-emerald-700 mt-0.5">
                               Versé le {shortDate(boarderMonthInfo[month]?.date || '')}

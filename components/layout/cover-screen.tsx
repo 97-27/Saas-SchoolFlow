@@ -155,18 +155,52 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
     localStorage.setItem(coverKey(schoolSlug), JSON.stringify(next));
   };
 
-  const addPhotos = async (files: FileList | null) => {
-    const added: string[] = [];
-    for (const file of Array.from(files || [])) {
-      setMsg('Envoi de la photo…');
-      const form = new FormData();
-      form.append('file', file);
-      const json = await fetch('/api/upload', { method: 'POST', body: form }).then((r) => r.json()).catch(() => null);
-      if (json?.url) added.push(json.url);
-      else return setMsg(json?.error || 'Envoi impossible. Vérifiez la connexion.');
+  /** Réduit une photo de téléphone (souvent > 5 Mo) à 1600 px de large : elle passe alors toujours à l'envoi. */
+  const shrink = async (file: File): Promise<File> => {
+    try {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+      const bmp = await createImageBitmap(file);
+      const ratio = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bmp.width * ratio);
+      canvas.height = Math.round(bmp.height * ratio);
+      canvas.getContext('2d')?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
+      return blob && blob.size < file.size ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+    } catch {
+      return file;
     }
-    save({ ...read(schoolSlug), photos: [...read(schoolSlug).photos, ...added].slice(-12) });
-    setMsg('✓ Photos enregistrées.');
+  };
+
+  // Chaque photo envoyée est enregistrée aussitôt : un échec sur l'une n'annule pas les autres.
+  const addPhotos = async (files: FileList | null) => {
+    const list = Array.from(files || []);
+    let ok = 0;
+    let lastError = '';
+    for (let i = 0; i < list.length; i++) {
+      setMsg(`Envoi de la photo ${i + 1} sur ${list.length}…`);
+      const form = new FormData();
+      form.append('file', await shrink(list[i]));
+      const json = await fetch('/api/upload', { method: 'POST', body: form }).then((r) => r.json()).catch(() => null);
+      if (json?.url) {
+        const cur = read(schoolSlug);
+        save({ ...cur, photos: [...cur.photos, json.url].slice(-12) });
+        ok++;
+      } else {
+        lastError = json?.error || 'Envoi impossible. Vérifiez la connexion.';
+      }
+    }
+    setMsg(lastError ? `${ok} photo(s) enregistrée(s). ${list.length - ok} refusée(s) : ${lastError}` : `✓ ${ok} photo(s) enregistrée(s) pour tous les appareils.`);
+  };
+  // La vidéo s'enregistre à la fin de la saisie (et non à chaque lettre) : un lien incomplet n'efface plus rien.
+  const [videoDraft, setVideoDraft] = useState('');
+  useEffect(() => setVideoDraft(cover.video), [cover.video]);
+  const saveVideo = () => {
+    const v = videoDraft.trim();
+    if (v === cover.video) return;
+    if (v && !/^https:\/\//i.test(v)) return setMsg('Le lien de la vidéo doit commencer par https://');
+    save({ ...read(schoolSlug), video: v });
+    setMsg(v ? '✓ Vidéo enregistrée.' : '✓ Vidéo retirée.');
   };
 
   if (typeof document === 'undefined') return null;
@@ -223,7 +257,7 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
             </label>
             <div className="flex flex-wrap gap-2">
               {cover.photos.map((p) => (
-                <button key={p} type="button" onClick={() => save({ ...cover, photos: cover.photos.filter((x) => x !== p) })} className="relative cursor-pointer" aria-label="Retirer cette photo">
+                <button key={p} type="button" onClick={() => save({ ...read(schoolSlug), photos: read(schoolSlug).photos.filter((x) => x !== p) })} className="relative cursor-pointer" aria-label="Retirer cette photo">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p} alt="" className="w-20 h-14 object-cover rounded-lg" />
                   <Trash2 className="absolute top-1 right-1 w-4 h-4 p-0.5 rounded bg-rose-600 text-white" />
@@ -232,11 +266,11 @@ export function CoverScreen({ schoolSlug, school, roleId, closeLabel, onClose }:
             </div>
             <label className="block space-y-1 font-bold">
               Vidéo (lien YouTube ou adresse https d’un fichier .mp4)
-              <input type="url" value={cover.video} onChange={(e) => save({ ...cover, video: e.target.value.trim() })} placeholder="https://…" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium" />
+              <input type="url" value={videoDraft} onChange={(e) => setVideoDraft(e.target.value)} onBlur={saveVideo} onKeyDown={(e) => e.key === 'Enter' && saveVideo()} placeholder="https://…" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium" />
             </label>
             <label className="block space-y-1 font-bold">
               Présentation de l’école (une information par ligne)
-              <textarea value={cover.about} onChange={(e) => save({ ...cover, about: e.target.value })} rows={4} placeholder="Notre histoire, nos valeurs, nos résultats, nos horaires…" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium" />
+              <textarea value={cover.about} onChange={(e) => save({ ...read(schoolSlug), about: e.target.value })} rows={4} placeholder="Notre histoire, nos valeurs, nos résultats, nos horaires…" className="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium" />
             </label>
             <p className="text-slate-500">La devise, le sigle, l’adresse et les téléphones viennent de la page Paramètres.</p>
             {msg && <p className="font-bold text-emerald-800">{msg}</p>}

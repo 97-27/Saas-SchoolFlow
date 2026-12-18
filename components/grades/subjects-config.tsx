@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Settings2, Trash2 } from 'lucide-react';
 import { DATA_UPDATED_EVENT } from '@/lib/data/live-store';
 import { defaultSubjectsForClass } from '@/components/grades/grades-view';
-import { getCurriculum, saveCurriculum, type Curriculum, type SecondaryGroup, type Subj } from '@/lib/data/curriculum';
+import { countsInAverage, getCurriculum, saveCurriculum, type Curriculum, type SecondaryGroup, type Subj } from '@/lib/data/curriculum';
 
 /** Liste de matières modifiable (nom + coefficient), partagée par les réglages du primaire et du secondaire. */
 export function SubjectEditor({ list, onChange, noCoeff = false, scale }: { list: Subj[]; onChange: (l: Subj[]) => void; noCoeff?: boolean; scale?: number }) {
@@ -33,6 +33,18 @@ export function SubjectEditor({ list, onChange, noCoeff = false, scale }: { list
                 className="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-center text-slate-900"
               />
             </>
+          ) : null}
+          {scale ? (
+            <label className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 whitespace-nowrap cursor-pointer" title="Cochée : la note de cette matière entre dans la moyenne générale">
+              <input
+                type="checkbox"
+                className="w-3.5 h-3.5 accent-emerald-600"
+                checked={countsInAverage(s)}
+                onChange={(e) => onChange(list.map((x, j) => (j === i ? { ...x, avg: e.target.checked } : x)))}
+                aria-label={`${s.name || 'La matière'} compte dans la moyenne`}
+              />
+              Moyenne
+            </label>
           ) : null}
           {noCoeff ? null : (
             <>

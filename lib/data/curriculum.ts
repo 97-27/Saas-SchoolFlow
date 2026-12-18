@@ -9,13 +9,22 @@
 import { TEACHER_SUBJECTS, DEFAULT_TEACHER_SUBJECTS, setTeacherSubjects } from '@/lib/data/teaching';
 
 /** max = barème propre à la matière (primaire / maternelle) ; absent = barème général de l'école. */
-export type Subj = { name: string; coeff: number; max?: number };
+export type Subj = { name: string; coeff: number; max?: number; /** Primaire : la matière entre (true) ou non (false) dans la moyenne ; absent = règle par défaut. */ avg?: boolean };
+
+/** Par défaut, arabe, anglais, EPS, religion et conduite ne comptent pas dans la moyenne du primaire : l'école les coche si elle le souhaite. */
+export function countsInAverage(s: Subj): boolean {
+  if (typeof s.avg === 'boolean') return s.avg;
+  const n = String(s.name || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  return !/^(arabe|anglais|espagnol|allemand|langue|eps\b|education physique|coran|islam|religion|conduite)/.test(n);
+}
 export type SecondaryGroup = 'g65' | 'g43' | 'lycee';
 export type Curriculum = {
   primaryScale: 10 | 20;
   primarySubjects: Subj[];
   /** Matières propres à une classe du primaire (CP1, CE2…) ; sans entrée, la liste commune ci-dessus s'applique. */
   primaryByClass?: Record<string, Subj[]>;
+  /** Classes de maternelle / primaire retirées de la saisie des notes (décochées par la Direction). */
+  notesHidden?: string[];
   secondary: Partial<Record<SecondaryGroup, Subj[]>>;
   /** Matières créées dans Administration & Codes (choisissables pour les enseignants). */
   teacherSubjects: string[];
@@ -57,7 +66,9 @@ const cleanSubjects = (list: any): Subj[] => {
     if (!name || seen.has(k)) continue;
     seen.add(k);
     const max = Math.min(1000, Math.round(Number(it?.max) || 0));
-    out.push(max >= 1 ? { name, coeff, max } : { name, coeff });
+    const item: Subj = max >= 1 ? { name, coeff, max } : { name, coeff };
+    if (typeof it?.avg === 'boolean') item.avg = it.avg;
+    out.push(item);
   }
   return out;
 };
@@ -85,6 +96,7 @@ export function getCurriculum(slug: string): Curriculum {
       primaryScale: Number(p?.primaryScale) === 10 ? 10 : 20,
       primarySubjects: prim.length ? prim : DEFAULT_PRIMARY_SUBJECTS,
       primaryByClass: byClass,
+      notesHidden: Array.isArray(p?.notesHidden) ? p.notesHidden.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 40) : [],
       secondary: sec,
       teacherCatalog: Array.isArray(p?.teacherCatalog) ? p.teacherCatalog.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 80) : null,
       teacherSubjects: Array.isArray(p?.teacherSubjects) ? p.teacherSubjects.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 80) : [],
@@ -157,6 +169,7 @@ export function primaryTotals(marks: Record<string, any> | undefined, subjects: 
   let points = 0;
   let max = 0;
   for (const s of subjects) {
+    if (!countsInAverage(s)) continue;
     const n = num(marks?.[s.name]);
     if (n === null) continue;
     points += n * s.coeff;

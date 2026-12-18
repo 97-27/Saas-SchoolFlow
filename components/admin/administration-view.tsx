@@ -46,7 +46,7 @@ import { AdaptiveSelect } from '@/components/ui/adaptive-select';
 import { TEACHER_SUBJECTS, TEACHER_CLASSES, splitTeachingList, teacherRoleTitle, cleanTeacherTitle, isPrimaryLevel, isSpecialistSubject, isAllSubjects, groupCycleOf } from '@/lib/data/teaching';
 import { ProfileAccess, grantablePages } from '@/components/admin/profile-access';
 import { PostesCard } from '@/components/admin/postes-card';
-import { SubjectsByClass, TeachingSummary, type ByClass } from '@/components/admin/teaching-by-class';
+import { PrimaryPick, SubjectsByClass, TeachingSummary, type ByClass } from '@/components/admin/teaching-by-class';
 import { TeachingCatalogCard } from '@/components/admin/teaching-catalog-card';
 import { getCurriculum, saveCurriculum, applyCurriculumToTeaching } from '@/lib/data/curriculum';
 import { getExtraClasses, readTeachingClasses, saveTeachingClasses, syncClassCatalog } from '@/lib/data/school-structure';
@@ -546,7 +546,11 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
   const [byClassTouched, setByClassTouched] = useState(false);
   const secondaryOf = (classes: string) => splitTeachingList(classes).filter((c) => !isAllSubjects(c) && !isPrimaryLevel(c));
   const unionByClass = (byClass: ByClass, classes: string) => Array.from(new Set(secondaryOf(classes).flatMap((c) => byClass[c] || []))).join(', ');
-  const pickByClass = (byClass: ByClass, classes: string): ByClass => Object.fromEntries(secondaryOf(classes).map((c) => [c, byClass[c] || []]));
+  const primaryOf = (classes: string) => splitTeachingList(classes).filter((c) => !isAllSubjects(c) && isPrimaryLevel(c));
+  const pickByClass = (byClass: ByClass, classes: string): ByClass => ({
+    ...Object.fromEntries(secondaryOf(classes).map((c) => [c, byClass[c] || []])),
+    ...Object.fromEntries(primaryOf(classes).filter((c) => (byClass[c] || []).length).map((c) => [c, byClass[c]])),
+  });
   const [editGender, setEditGender] = useState<'H' | 'F'>('H');
   const [newGender, setNewGender] = useState<'H' | 'F'>('H');
   const [editPages, setEditPages] = useState<string[]>([]);
@@ -895,7 +899,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
       diplomaOrExperience: editDiploma.trim(),
       address: editAddress.trim(),
       teachingByClass:
-        editRole !== 'enseignant' || !secondaryOf(editClasses).length
+        editRole !== 'enseignant' || !(secondaryOf(editClasses).length || primaryOf(editClasses).length)
           ? {}
           : byClassTouched
           ? pickByClass(editByClass, editClasses)
@@ -1910,6 +1914,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
                       <TeachingChips options={TEACHER_SUBJECTS.filter((s) => !/toutes les mati/i.test(s))} value={newSubject} onChange={setNewSubject} allLabel={ALL_SUBJECTS_LABEL} />
                       <p className="text-[10px] text-slate-500">Les matières se créent dans « Matières & barème », les classes dans « Classes & Niveaux » : ici on les attribue seulement à ce profil.</p>
+                      <PrimaryPick classes={primaryOf(newClasses)} value={newByClass} onChange={setNewByClass} />
                     </div>
                     )}
 
@@ -2201,6 +2206,7 @@ export function AdministrationView({ schoolSlug }: AdministrationViewProps) {
                       <div className="space-y-1 sm:col-span-2">
                       <label className="font-bold text-slate-700 block">Matières enseignées * <span className="font-medium text-slate-500">(cochez)</span></label>
                       <TeachingChips options={TEACHER_SUBJECTS.filter((s) => !/toutes les mati/i.test(s))} value={editSubject} onChange={setEditSubject} allLabel={ALL_SUBJECTS_LABEL} />
+                      <PrimaryPick classes={primaryOf(editClasses)} value={editByClass} onChange={(v) => { setEditByClass(v); setByClassTouched(true); }} />
                     </div>
                     )}
 

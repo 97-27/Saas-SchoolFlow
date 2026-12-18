@@ -17,6 +17,7 @@ import {
   getGradesPortalStatus,
   saveGradesPortalStatus,
   isBulletinValidationOpen,
+  isPrimaryEntryOpen,
   isAveragesOpen,
   type GradesPortalStatus,
 } from '@/lib/data/live-store';
@@ -35,6 +36,7 @@ import {
   primaryAverage,
   primarySubjectsFor,
   primaryTotals,
+  countsInAverage,
   rankLabel,
   saveCurriculum,
   type Curriculum,
@@ -161,10 +163,11 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const primaryClasses = useMemo(() => {
     refreshExtraClasses(schoolSlug);
     const scope = getTeacherScope(schoolSlug);
-    const all = (['maternelle', 'primaire'] as const).flatMap((c) => (cycleActive(school, c) ? classesOfCycle(school, c) : []));
-    return onlyActiveClasses(schoolSlug, all).filter((c) => classAllowed(scope, c));
+    const all = (['maternelle', 'primaire'] as const).flatMap((c) => (c === 'maternelle' || cycleActive(school, c) ? classesOfCycle(school, c) : []));
+    const hidden = (cur.notesHidden || []).map((x) => x.toLowerCase());
+    return onlyActiveClasses(schoolSlug, all).filter((c) => classAllowed(scope, c) && !hidden.includes(c.toLowerCase()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [schoolSlug, students, school]);
+  }, [schoolSlug, students, school, cur]);
 
   useEffect(() => {
     if (primaryClasses.length > 0 && !primaryClasses.includes(cls)) setCls(primaryClasses[0]);
@@ -217,6 +220,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     };
   }, [schoolSlug]);
   const validationOpen = isBulletinValidationOpen(portal, nowTick);
+  const primaryEntryOpen = isPrimaryEntryOpen(portal, nowTick);
   const updatePortal = (patch: Partial<GradesPortalStatus>) => {
     const next = { ...portal, ...patch, updatedBy: school.directorName || school.founderName || 'Direction des Études', updatedAt: new Date().toLocaleDateString('fr-FR') };
     setPortal(next);
@@ -240,7 +244,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   // Bulletins : la Direction toujours ; l'enseignant de la classe quand elle les a activés.
   const bulletinsShared = !!portal.primaryBulletinsForTeachers;
   const showBulletins = canConfigEarly(role) || (role === 'enseignant' ? bulletinsShared && primaryClasses.includes(cls) : validated);
-  const entryLocked = termUnlock.locked || (!canConfigEarly(role) && (myValidated || notes[validKey]?.v === '1'));
+  const entryLocked = termUnlock.locked || (!canConfigEarly(role) && (!primaryEntryOpen || myValidated || notes[validKey]?.v === '1'));
   const setMark = (studentId: string, field: string, value: string) => {
     if (entryLocked) return;
     const k = `${term}|${studentId}`;
@@ -288,14 +292,16 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   }, [honored, laureateSig, cls, term]);
 
   // Manques de notes : l'enseignant doit avoir saisi TOUTES les notes de TOUS les élèves avant de valider.
-  const missingMarks = useMemo(() => {
-    let n = 0;
+  const missingBySubject = useMemo(() => {
+    const out: Record<string, number> = {};
     for (const s of classStudents) {
       const m = notes[`${term}|${s.id}`] || {};
-      for (const x of mySubjects) if (num(m[x.name]) === null) n++;
+      for (const x of mySubjects) if (num(m[x.name]) === null) out[x.name] = (out[x.name] || 0) + 1;
     }
-    return n;
+    return out;
   }, [classStudents, notes, term, mySubjects]);
+  const missingMarks = Object.values(missingBySubject).reduce((a, b) => a + b, 0);
+  const incompleteSubjects = Object.keys(missingBySubject);
 
   // L'enseignant valide ses notes (la Direction doit avoir ouvert la validation) : moyennes et rangs
   // apparaissent alors sur les bulletins. La Direction peut rouvrir la saisie.
@@ -490,6 +496,19 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
         {/* ─── VALIDATION DES NOTES (enseignant) — ouverte et fermée par la Direction ─── */}
         {tab !== 'config' && (
           <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-2">
+            {canConfig && (
+              <WindowControl
+                label="Saisie des notes du primaire (enseignants)"
+                mode={portal.primaryEntryMode || 'open'}
+                start={portal.primaryEntryStart}
+                end={portal.primaryEntryEnd}
+                isOpen={primaryEntryOpen}
+                canEdit
+                openLabel="OUVERTE"
+                closedLabel="FERMÉE"
+                onChange={(p) => updatePortal({ ...(p.mode ? { primaryEntryMode: p.mode } : {}), ...(p.start !== undefined ? { primaryEntryStart: p.start } : {}), ...(p.end !== undefined ? { primaryEntryEnd: p.end } : {}) })}
+              />
+            )}
             <WindowControl
               label="Validation des notes (enseignants)"
               mode={portal.validationMode || 'closed'}
@@ -517,11 +536,24 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                 <button
                   type="button"
                   onClick={validateNotes}
-                  disabled={!canConfig && !validationOpen}
-                  title={!canConfig && !validationOpen ? 'La Direction n’a pas encore ouvert la validation' : 'Valider les notes de cette classe'}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  disabled={!canConfig && (!validationOpen || missingMarks > 0 || classStudents.length === 0)}
+                  title={
+                    canConfig
+                      ? 'Valider les notes de cette classe'
+                      : !validationOpen
+                      ? 'La Direction n’a pas encore ouvert la validation'
+                      : missingMarks > 0
+                      ? `Indisponible : matières à compléter — ${incompleteSubjects.join(', ')}`
+                      : 'Valider les notes de cette classe'
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  <Check className="w-3.5 h-3.5" /> Valider les notes de {cls}
+                  <Check className="w-3.5 h-3.5" /> Valider mes notes de {cls}
+                </button>
+              )}
+              {canConfig && validated && notes[validKey]?.v !== '1' && (
+                <button type="button" disabled className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-200 text-slate-500 cursor-not-allowed" title="Toutes les matières ont déjà été validées par les enseignants">
+                  <Check className="w-3.5 h-3.5" /> Déjà validé par {teacherVals.map((t) => t.by).join(', ') || 'l’enseignant'}
                 </button>
               )}
               {validated && canConfig && (
@@ -530,9 +562,16 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                 </button>
               )}
             </div>
-            {!canConfig && !validated && (
+            {!canConfig && !validated && !myValidated && (
               <p className="text-[11px] text-slate-500">
-                Saisissez toutes les notes de vos matières pour chaque élève, puis validez.
+                {incompleteSubjects.length > 0
+                  ? `Le bouton « Valider mes notes » s’active quand TOUTES vos matières sont complètes pour tous les élèves. À compléter : ${incompleteSubjects.join(', ')}.`
+                  : 'Toutes vos matières sont complètes : vous pouvez valider.'}
+              </p>
+            )}
+            {!canConfig && !primaryEntryOpen && (
+              <p className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+                La saisie des notes du primaire est actuellement fermée par la Direction.
               </p>
             )}
           </div>
@@ -762,34 +801,42 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
           <div className="space-y-4 max-w-2xl">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
               <p className="font-extrabold text-slate-900">Maternelle et primaire — barème et matières</p>
-              {cycleActive(school, 'maternelle') && (
-                <div className="space-y-1">
-                  <span className="font-bold text-slate-600 block">Ajouter la maternelle aux notes et bulletins</span>
-                  <div className="flex flex-wrap gap-3">
-                    {MATERNELLE_CLASSES.map((m) => {
-                      const enrolled = students.some((s) => s.grade === m);
-                      const added = readClassEntries(schoolSlug).some((e) => e.name === m && !e.hidden);
-                      return (
-                        <label key={m} className="inline-flex items-center gap-1.5 font-bold text-slate-800 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            className="w-4 h-4 accent-emerald-600"
-                            checked={enrolled || added}
-                            disabled={enrolled}
-                            onChange={() => {
+              <div className="space-y-1">
+                <span className="font-bold text-slate-600 block">Maternelle dans la saisie des notes</span>
+                <p className="text-[11px] text-slate-500">Cochée : la classe figure dans la saisie des notes des enseignants. Décochée : elle n’y figure plus.</p>
+                <div className="flex flex-wrap gap-3">
+                  {MATERNELLE_CLASSES.map((m) => {
+                    const enrolled = students.some((s) => s.grade === m);
+                    const added = readClassEntries(schoolSlug).some((e) => e.name === m && !e.hidden);
+                    const hiddenNow = (draft.notesHidden || []).some((x) => x.toLowerCase() === m.toLowerCase());
+                    const on = (enrolled || added) && !hiddenNow;
+                    return (
+                      <label key={m} className="inline-flex items-center gap-1.5 font-bold text-slate-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 accent-emerald-600"
+                          checked={on}
+                          onChange={() => {
+                            const others = (draft.notesHidden || []).filter((x) => x.toLowerCase() !== m.toLowerCase());
+                            if (on) {
+                              setDraft({ ...draft, notesHidden: [...others, m] });
+                              return;
+                            }
+                            setDraft({ ...draft, notesHidden: others });
+                            if (!enrolled && !added) {
                               const rest = readClassEntries(schoolSlug).filter((e) => e.name !== m);
-                              saveExtraClasses(schoolSlug, added ? rest : [...rest, { name: m, cycle: 'maternelle' }]);
+                              saveExtraClasses(schoolSlug, [...rest, { name: m, cycle: 'maternelle' }]);
                               setStudents(getLiveStudents([], schoolSlug));
                               window.dispatchEvent(new Event(DATA_UPDATED_EVENT));
-                            }}
-                          />
-                          {m}
-                        </label>
-                      );
-                    })}
-                  </div>
+                            }
+                          }}
+                        />
+                        {m}
+                      </label>
+                    );
+                  })}
                 </div>
-              )}
+              </div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-slate-600">Moyenne sur :</span>
                 {[10, 20].map((n) => (
@@ -962,7 +1009,7 @@ export function BulletinSheet(p: BulletinProps) {
             const n = num(p.marks[x.name]);
             return (
               <tr key={x.name}>
-                <td className="border border-slate-300 px-2 py-0.5 font-semibold">{x.name}</td>
+                <td className="border border-slate-300 px-2 py-0.5 font-semibold">{x.name}{countsInAverage(x) ? '' : <span className="font-normal text-slate-400 text-[9px]"> (hors moyenne)</span>}</td>
                 <td className="border border-slate-300 px-1 py-0.5 text-center font-bold">{fmt(n)} <span className="font-semibold text-slate-500">/ {x.max || scale}</span></td>
                 <td className="border border-slate-300 px-1 py-0.5 text-center text-slate-600">{fmt(p.subjectAvg[x.name] ?? null)}</td>
                 <td className="border border-slate-300 px-2 py-0.5 text-center">{n === null ? '' : appreciationFor(n, x.max || scale)}</td>
