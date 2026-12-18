@@ -334,14 +334,15 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     const miss = missingBySubject[name] || 0;
     if (miss > 0) return say(`Il manque ${miss} note(s) en ${name}.`);
     const actor = currentActor();
-    persistNotes({ ...readNotes(schoolSlug), [subjValKey(name)]: { v: '1', by: actor.name } });
+    // req / skip écrits explicitement : la fusion case par case du serveur garde sinon l'ancienne valeur.
+    persistNotes({ ...readNotes(schoolSlug), [subjValKey(name)]: { v: '1', by: actor.name, req: '0', skip: '0' } });
     say(`✓ ${name} validée.`);
   };
   // Matière sans aucune note, tenue par un autre enseignant : marquée « non concernée » (compte comme faite).
   const skipSubject = (name: string) => {
     if ((missingBySubject[name] || 0) !== classStudents.length) return say('Cette matière a déjà des notes : validez-la.');
     const actor = currentActor();
-    persistNotes({ ...readNotes(schoolSlug), [subjValKey(name)]: { v: '1', by: actor.name, skip: '1' } });
+    persistNotes({ ...readNotes(schoolSlug), [subjValKey(name)]: { v: '1', by: actor.name, skip: '1', req: '0' } });
     say(`${name} : non concernée.`);
   };
   // L'enseignant demande à la Direction de rouvrir une matière validée.
@@ -355,7 +356,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     if (!canConfig) return;
     const next: NotesStore = {
       ...readNotes(schoolSlug),
-      [`vals|${t}|${c}|${name}`]: { v: '0' },
+      [`vals|${t}|${c}|${name}`]: { v: '0', req: '0', skip: '0' },
       [`val|${t}|${c}`]: { v: '0' },
       [`pub|${t}|${c}`]: { v: '0' },
       [`hon|${t}|${c}`]: { v: '0' },
@@ -377,7 +378,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const reopenNotes = () => {
     if (!canConfig) return;
     const next = { ...readNotes(schoolSlug), [validKey]: { v: '0' }, [pubKey]: { v: '0' }, [honKey]: { v: '0' } };
-    Object.keys(next).filter((k) => k.startsWith(`valt|${term}|${cls}|`) || k.startsWith(`vals|${term}|${cls}|`)).forEach((k) => (next[k] = { v: '0' }));
+    Object.keys(next).filter((k) => k.startsWith(`valt|${term}|${cls}|`) || k.startsWith(`vals|${term}|${cls}|`)).forEach((k) => (next[k] = { v: '0', req: '0', skip: '0' }));
     persistNotes(next);
     clearValidatedClassRankings(cls, term, schoolSlug);
     say('Saisie rouverte : les notes redeviennent modifiables par l’enseignant. Publication et tableau d’honneur retirés.');

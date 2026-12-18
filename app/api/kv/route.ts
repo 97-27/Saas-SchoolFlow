@@ -14,6 +14,26 @@ export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'Cache-Control': 'no-store, max-age=0' };
 
+const DIRECTION_ROLES = ['fondateur', 'fondateur_adjoint', 'directeur'];
+const DIRECTION_RECORD_PREFIXES = ['pub|', 'val|', 'hon|'];
+
+/** Remet, dans la valeur reçue, les enregistrements réservés à la Direction tels qu'ils sont en base. */
+function keepDirectionRecords(currentRaw: string | null, incomingRaw: string): string {
+  try {
+    const incoming = JSON.parse(incomingRaw);
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return incomingRaw;
+    const current = currentRaw ? JSON.parse(currentRaw) : {};
+    const isDir = (k: string) => DIRECTION_RECORD_PREFIXES.some((p) => k.startsWith(p));
+    for (const k of Object.keys(incoming)) if (isDir(k)) delete incoming[k];
+    if (current && typeof current === 'object' && !Array.isArray(current)) {
+      for (const k of Object.keys(current)) if (isDir(k)) incoming[k] = current[k];
+    }
+    return JSON.stringify(incoming);
+  } catch {
+    return incomingRaw;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const slugParam = request.nextUrl.searchParams.get('slug');
   const auth = await requireSession(request, slugParam);
@@ -55,7 +75,7 @@ export async function POST(request: NextRequest) {
 
   for (const change of changes) {
     const key = typeof change?.key === 'string' ? change.key : '';
-    const value = typeof change?.value === 'string' ? change.value : null;
+    let value = typeof change?.value === 'string' ? change.value : null;
     const baseIds = Array.isArray(change?.baseIds) ? change.baseIds.map(String).slice(0, 300000) : null;
 
     const fam = kvFamilyForKey(key, slug);
@@ -76,6 +96,11 @@ export async function POST(request: NextRequest) {
     if (current === undefined) {
       results.push({ key, ok: false, error: 'Lecture impossible pour le moment.' });
       continue;
+    }
+    // Notes du primaire : validation de la classe, publication aux parents et tableau d'honneur sont
+    // décidés par la Direction seule. Un enseignant (ou une copie modifiée) ne peut ni les poser ni les retirer.
+    if (fam.base === 'schoolflow_primary_notes_v1' && !DIRECTION_ROLES.includes(session.roleId)) {
+      value = keepDirectionRecords(current ? current.value : null, value);
     }
     const merged = mergeKvValue(current ? current.value : null, value, baseIds, !!fam.deep);
     if ('refused' in merged) {

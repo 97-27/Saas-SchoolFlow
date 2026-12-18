@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { requireSession, jsonError } from '@/lib/server/auth';
+import { requireSession, jsonError, isStaff, isRateLimited } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +15,12 @@ const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 export async function POST(request: NextRequest) {
   const auth = await requireSession(request);
   if ('error' in auth) return auth.error;
+  // Réservé au personnel (photos d'élèves, cachet, logo, couverture) et limité en nombre : un compte
+  // famille ne remplit pas le stockage de l'école.
+  if (!isStaff(auth.session)) return jsonError('Réservé au personnel.', 403);
+  if (isRateLimited(`upload:${auth.slug}:${auth.session.staffId || auth.session.roleId}`, 120)) {
+    return jsonError('Trop de téléversements. Patientez quelques minutes.', 429);
+  }
 
   let file: File | null = null;
   try {
