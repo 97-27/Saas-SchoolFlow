@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE, SessionPayload, verifySessionToken } from './session';
 import { getYearEpoch } from './year-epoch';
 import { getBlockState } from './access-control';
+import { staffIsActive } from '@/lib/supabase/services';
 import {
   FOUNDER_ROLES,
   ALL_STAFF_ROLES,
@@ -49,6 +50,20 @@ export async function getSession(request: NextRequest): Promise<SessionPayload |
   return verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
 }
 
+// Statut du compte du personnel, gardé 45 secondes : une lecture par personne et par minute au plus.
+const staffStatusCache = new Map<string, { ok: boolean; until: number }>();
+async function staffStillActive(slug: string, staffId: string): Promise<boolean> {
+  const key = `${slug}:${staffId}`;
+  const hit = staffStatusCache.get(key);
+  const now = Date.now();
+  if (hit && hit.until > now) return hit.ok;
+  const active = await staffIsActive(slug, staffId);
+  if (active === null) return true; // base injoignable : on ne bloque pas
+  staffStatusCache.set(key, { ok: active, until: now + 45_000 });
+  if (staffStatusCache.size > 2000) staffStatusCache.clear();
+  return active;
+}
+
 /**
  * Vérifie la session et, si un slug est fourni, qu'il correspond bien à l'établissement de la
  * session (un utilisateur d'une école ne peut jamais lire ou écrire les données d'une autre).
@@ -78,6 +93,12 @@ export async function requireSession(
     if (!isNaN(end) && Date.now() > end) {
       return { error: jsonError('Abonnement expiré. Veuillez renouveler votre abonnement.', 402) };
     }
+  }
+
+  // Compte verrouillé ou supprimé par la Direction : la session ouverte avant est refusée (au plus
+  // une minute plus tard), sans attendre l'expiration du cookie.
+  if (session.staffId && !(await staffStillActive(sessionSlug, session.staffId))) {
+    return { error: jsonError('Votre compte a été verrouillé ou supprimé par la Direction.', 403) };
   }
 
   // Passage à l'année suivante : toute session ouverte avant est refusée (l'appareil se

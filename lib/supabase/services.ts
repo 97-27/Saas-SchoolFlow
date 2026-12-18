@@ -1757,6 +1757,24 @@ export async function getStaffAuthRecords(schoolSlug: string): Promise<
 }
 
 /** Fiche complète (avec photo) d'UN membre, après vérification de son code. */
+/**
+ * Le compte du personnel est-il toujours actif ? true = actif, false = verrouillé ou supprimé,
+ * null = on ne sait pas (base injoignable : on ne bloque personne dans ce cas).
+ */
+export async function staffIsActive(schoolSlug: string, id: string): Promise<boolean | null> {
+  if (!isSupabaseConfigured || !schoolSlug || !id || !isUUID(id)) return null;
+  try {
+    const schoolId = await getSchoolId(schoolSlug);
+    if (!schoolId) return null;
+    const { data, error } = await supabase.from('staff_users').select('is_active').eq('school_id', schoolId).eq('id', id).maybeSingle();
+    if (error) return null;
+    if (!data) return false;
+    return data.is_active !== false;
+  } catch {
+    return null;
+  }
+}
+
 export async function getStaffUserById(schoolSlug: string, id: string): Promise<any | null> {
   if (!isSupabaseConfigured || !schoolSlug || !id) return null;
   const schoolId = await getSchoolId(schoolSlug);

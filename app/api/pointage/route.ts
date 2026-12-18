@@ -93,7 +93,7 @@ async function coordinatesFromMapLink(link: string): Promise<{ lat: number; lng:
     return null;
   }
   const allowed = (u: URL) =>
-    u.protocol === 'https:' && /(^|\.)(google\.[a-z.]+|goo\.gl|app\.goo\.gl)$/i.test(u.hostname);
+    u.protocol === 'https:' && /(^|\.)(google\.(com|[a-z]{2}|(co|com)\.[a-z]{2})|goo\.gl|app\.goo\.gl)$/i.test(u.hostname);
   for (let i = 0; i < 3 && allowed(url); i++) {
     try {
       const res = await fetch(url.toString(), { redirect: 'manual', headers: { 'User-Agent': 'SchoolFlow' } });
