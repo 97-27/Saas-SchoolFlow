@@ -8,6 +8,7 @@ import { getLiveStudents } from '@/lib/data/live-store';
 import { getGradesSubmission } from '@/lib/data/grades-submissions';
 import { getTeacherScope, classAllowed, subjectAllowedIn, type TeacherScope } from '@/lib/data/teacher-scope';
 import { cycleOfGrade } from '@/lib/data/school-structure';
+import { closeMessageActive } from '@/components/grades/teacher-messages';
 
 type Pending = { page: 'notes' | 'primaire'; cls: string; subject: string; term: string };
 
@@ -64,6 +65,8 @@ export function UnclosedNotesReminder({ schoolSlug }: { schoolSlug: string }) {
     try {
       const scope = getTeacherScope(schoolSlug);
       if (!scope) return;
+      // Ancien rappel : plus rien ne s'affiche tant que la Direction n'a pas coché le message « Clôture des notes ».
+      if (!closeMessageActive(schoolSlug)) return;
       const login = String(JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}').loginTime || '');
       const seenKey = `sf_unclosed_seen_${schoolSlug}`;
       if (!onPointage && sessionStorage.getItem(seenKey) === login) return;
@@ -91,7 +94,7 @@ export function UnclosedNotesReminder({ schoolSlug }: { schoolSlug: string }) {
         <div className="p-4 text-center space-y-1 bg-amber-50 border-b border-amber-200">
           <ClipboardCheck className="w-8 h-8 mx-auto text-amber-600" />
           <p className="text-base font-extrabold text-slate-900 font-heading">Vous n’avez pas clôturé vos notes</p>
-          <p className="text-xs text-slate-600">Vérifiez-les puis clôturez-les. Le bouton de clôture s’active quand la Direction ouvre la validation.</p>
+          <p className="text-xs text-slate-600">Vérifiez-les puis clôturez-les.</p>
         </div>
         <ul className="overflow-y-auto divide-y divide-slate-100">
           {list.map((p) => (

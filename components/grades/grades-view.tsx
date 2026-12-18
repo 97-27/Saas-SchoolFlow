@@ -23,6 +23,7 @@ import { GenderBadge } from '@/components/ui/badge';
 import { secondaryOverrideFor } from '@/lib/data/curriculum';
 import { WindowControl } from '@/components/grades/window-control';
 import { TeacherMessagesPanel } from '@/components/grades/teacher-messages';
+import { downloadCsv } from '@/lib/utils/csv-download';
 import { getTeacherScope, classAllowed, subjectAllowedIn, isConduite, onlyActiveClasses } from '@/lib/data/teacher-scope';
 import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
 import { getGradesSubmission, setGradesSubmission, type GradesSubmission } from '@/lib/data/grades-submissions';
@@ -980,6 +981,37 @@ export function GradesView({
     }));
   }, [classStudents, gradesMap]);
 
+  // Téléchargement Excel : rang, matricule, nom, interrogations, devoirs, composition, moyenne.
+  // Le rang et la moyenne n'y figurent que si la personne a le droit de les voir.
+  const exportNotesCsv = () => {
+    const devoirFields = Array.from({ length: devoirCols }, (_, i) => `dev${i + 1}`);
+    const head = [
+      ...(averagesVisible ? ['Rang'] : []),
+      'Matricule',
+      'Nom et prénoms',
+      ...interroFields.map((_, i) => `Interrogation ${i + 1}`),
+      ...devoirFields.map((_, i) => `Devoir ${i + 1}`),
+      'Composition',
+      ...(averagesVisible ? ['Moyenne', 'Appréciation'] : []),
+    ];
+    const body = [...processedGrades]
+      .sort((a, b) => (a.rank ?? 9999) - (b.rank ?? 9999) || a.fullName.localeCompare(b.fullName, 'fr'))
+      .map((g) => [
+        ...(averagesVisible ? [g.rank ?? ''] : []),
+        g.matricule || g.studentNumber,
+        g.fullName,
+        ...interroFields.map((f) => g.grades[f] ?? ''),
+        ...devoirFields.map((f) => g.grades[f] ?? ''),
+        g.grades.comp ?? '',
+        ...(averagesVisible ? [g.moyenne === null ? '' : g.moyenne.toFixed(2).replace('.', ','), g.appreciation] : []),
+      ]);
+    downloadCsv(`notes-${selectedClass}-${selectedSubject}-${selectedTerm}.csv`, [
+      [`Notes — ${selectedClass} — ${selectedSubject} — ${selectedTerm}`],
+      head,
+      ...body,
+    ]);
+  };
+
   // Filtrage par recherche
   const filteredGrades = useMemo(() => {
     return processedGrades.filter((g) => {
@@ -1692,9 +1724,21 @@ export function GradesView({
                 </select>
                 <button type="button" onClick={handleMoveNotes} disabled={!moveTo} className="px-3 py-1.5 rounded-lg font-bold text-white bg-slate-900 disabled:opacity-40 cursor-pointer">Déplacer</button>
                 <button type="button" onClick={handleSwapNotes} disabled={!moveTo} title="Les deux matières ont déjà des notes : on les échange (notes et moyennes)" className="px-3 py-1.5 rounded-lg font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 disabled:opacity-40 cursor-pointer">⇄ Échanger les deux matières</button>
-                {moveMsg && <span className="font-bold text-emerald-800">{moveMsg}</span>}
+                {moveMsg && <span className={`font-bold ${moveMsg.startsWith('✓') ? 'text-emerald-800' : 'text-rose-700'}`}>{moveMsg}</span>}
               </div>
             )}
+
+            <div className="px-4 py-2 border-b border-slate-100 bg-white flex items-center justify-end">
+              <button
+                type="button"
+                onClick={exportNotesCsv}
+                disabled={processedGrades.length === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 disabled:opacity-40 cursor-pointer"
+                title="Télécharger les notes de cette classe et de cette matière (ouvrable dans Excel)"
+              >
+                <Download className="w-3.5 h-3.5" /> Télécharger en Excel
+              </button>
+            </div>
 
             {showGradesSettings && (
               <div className="p-4 border-b border-slate-100 bg-white flex flex-col sm:flex-row sm:items-center gap-4">

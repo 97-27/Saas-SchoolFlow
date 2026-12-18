@@ -2016,14 +2016,14 @@ export interface GradesPortalStatus {
    * Messages de la Direction affichés aux enseignants à CHAQUE connexion tant qu'ils sont cochés :
    * saisie des notes, clôture des notes, et un message libre.
    */
-  teacherMsgs?: Partial<Record<TeacherMsgId, { on: boolean; text: string }>>;
+  teacherMsgs?: Record<string, { on: boolean; text: string; label?: string }>;
 }
 
-export type TeacherMsgId = 'entry' | 'close' | 'custom';
-export const TEACHER_MSG_DEFAULTS: Record<TeacherMsgId, { label: string; text: string }> = {
+/** « entry » et « close » sont les deux messages prévus ; tout autre identifiant est un message ajouté par la Direction. */
+export type TeacherMsgId = string;
+export const TEACHER_MSG_DEFAULTS: Record<string, { label: string; text: string }> = {
   entry: { label: 'Saisie des notes', text: 'Merci de saisir vos notes dans la page Notes, classe par classe.' },
   close: { label: 'Clôture des notes', text: 'Merci de vérifier puis de clôturer vos notes dès que la saisie est terminée.' },
-  custom: { label: 'Message libre', text: '' },
 };
 
 /** Fenêtre ouverte / fermée / programmée entre deux dates-heures (heure locale de l'appareil). */

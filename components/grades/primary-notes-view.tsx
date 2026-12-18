@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { TeacherMessagesPanel } from './teacher-messages';
-import { Award, BookOpen, FileText, Plus, Printer, Settings2, Trash2, RotateCcw, Check } from 'lucide-react';
+import { Award, BookOpen, FileText, Plus, Printer, Settings2, Trash2, RotateCcw, Check, Download } from 'lucide-react';
+import { downloadCsv } from '@/lib/utils/csv-download';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import { addBulletinEvent, currentActor } from '@/lib/data/bulletin-publish';
@@ -413,6 +414,27 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
 
   const printNow = () => window.setTimeout(() => window.print(), 80);
 
+  // Téléchargement Excel de la classe : rang, matricule, nom, une colonne par matière, moyenne.
+  const exportPrimaryCsv = () => {
+    const head = [
+      ...(showResults ? ['Rang'] : []),
+      'Matricule',
+      'Nom et prénoms',
+      ...mySubjects.map((x) => `${x.name} (/${maxOf(x.name)})`),
+      ...(showResults ? [`Moyenne (/${scale})`] : []),
+    ];
+    const body = [...results.rows]
+      .sort((a, b) => (results.rankOf.get(a.s.id)?.rank ?? 9999) - (results.rankOf.get(b.s.id)?.rank ?? 9999) || a.s.fullName.localeCompare(b.s.fullName, 'fr'))
+      .map((r) => [
+        ...(showResults ? [results.rankOf.get(r.s.id)?.rank ?? ''] : []),
+        r.s.matricule || r.s.studentNumber,
+        r.s.fullName,
+        ...mySubjects.map((x) => r.marks[x.name] ?? ''),
+        ...(showResults ? [r.avg === null ? '' : r.avg.toFixed(2).replace('.', ',')] : []),
+      ]);
+    downloadCsv(`notes-${cls}-${term}.csv`, [[`Notes — ${cls} — ${term}`], head, ...body]);
+  };
+
   // ── Configuration ──
   const [draft, setDraftRaw] = useState<Curriculum | null>(null);
   const draftDirty = React.useRef(false);
@@ -641,14 +663,21 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                   <Check className="w-3.5 h-3.5" /> Clôturer mes notes de {cls}
                 </button>
               )}
-              {canConfig && !validated && (
-                <button type="button" onClick={validateNotes} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
-                  <Check className="w-3.5 h-3.5" /> Valider les notes de {cls}
-                </button>
-              )}
-              {canConfig && validated && notes[validKey]?.v !== '1' && (
-                <button type="button" disabled className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-200 text-slate-500 cursor-not-allowed" title="Toutes les matières ont déjà été validées par les enseignants">
-                  <Check className="w-3.5 h-3.5" /> Déjà validé par {teacherVals.map((t) => t.by).join(', ') || 'l’enseignant'}
+              {/* Direction : bouton actif tant que rien n'est validé ; grisé dès que l'enseignant (ou la Direction) a validé. */}
+              {canConfig && (
+                <button
+                  type="button"
+                  onClick={validated ? undefined : validateNotes}
+                  disabled={validated}
+                  title={validated ? 'Notes déjà validées' : `Valider les notes de ${cls}`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold ${
+                    validated ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer'
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {validated
+                    ? `Validé par ${notes[validKey]?.v === '1' ? notes[validKey]?.by || 'la Direction' : teacherVals.map((t) => t.by).join(', ') || 'l’enseignant'}`
+                    : `Valider les notes de ${cls}`}
                 </button>
               )}
               {validated && canConfig && (
@@ -809,6 +838,16 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
               </div>
               </>
             )}
+            <div className="px-3 py-2 border-t border-slate-100 flex justify-end">
+              <button
+                type="button"
+                onClick={exportPrimaryCsv}
+                disabled={classStudents.length === 0 || mySubjects.length === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 disabled:opacity-40 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Télécharger en Excel
+              </button>
+            </div>
             <p className="px-3 py-2 text-[11px] text-slate-500 border-t border-slate-100">
               Les notes s’enregistrent automatiquement.{showResults ? <> Moyenne de la classe : <b>{fmt(results.classAvg)}</b> / {scale}.</> : ' Moyennes et rangs visibles après la clôture de vos notes, si la Direction les a ouverts.'}
             </p>

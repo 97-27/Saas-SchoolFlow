@@ -3,6 +3,7 @@ import { ParentContact } from '@/components/ui/parent-contact';
 import { FrenchDateInput } from '@/components/ui/french-date-input';
 
 import { PrintSchoolHeader } from '@/components/print/school-print-header';
+import { noteSheetHtml } from '@/components/classes/note-sheet-print';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Student, School } from '@/lib/data/types';
@@ -229,6 +230,29 @@ export function ClassesView({
     });
   }, [scopedStudents, searchQuery, genderFilter]);
 
+  // Fiche de notes vierge (secondaire) : fenêtre d'impression en paysage.
+  const printNoteSheet = async () => {
+    const list = sortStudentsAlpha(scopedStudents);
+    if (list.length === 0) return;
+    const w = window.open('', '_blank');
+    if (!w) {
+      alert('Le navigateur a bloqué la fenêtre d’impression : autorisez les fenêtres pop-up pour ce site, puis réessayez.');
+      return;
+    }
+    w.document.write('<p style="font-family:Arial;padding:20px">Préparation de la fiche…</p>');
+    const html = noteSheetHtml(list, currentSchool, selectedClass);
+    w.document.open();
+    w.document.write(html.replace('<head>', `<head><base href="${location.origin}/">`));
+    w.document.close();
+    const imgs = Array.from(w.document.images);
+    await Promise.race([
+      Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = () => r(null); })))),
+      new Promise((r) => setTimeout(r, 5000)),
+    ]);
+    w.focus();
+    w.print();
+  };
+
   // Statistiques calculées
   const classStats = useMemo(() => {
     const total = scopedStudents.length;
@@ -254,7 +278,7 @@ export function ClassesView({
       {/* 0. Section Imprimable A4 Officielle pour Liste de Classe (Format PAYSAGE / LANDSCAPE) */}
       <div className="hidden print:block printable-class-list bg-white text-slate-900 p-4 font-sans space-y-3">
         {/* En-tête officiel Paysage */}
-        <PrintSchoolHeader school={currentSchool} />
+        <PrintSchoolHeader school={currentSchool} showEmblem={!!currentSchool.countryEmblemUrl} />
         <div className="text-center space-y-0.5">
           <span className="inline-block px-2.5 py-0.5 rounded bg-slate-900 text-white font-extrabold text-xs uppercase tracking-wider">
             LISTE OFFICIELLE : {selectedClass}
@@ -305,7 +329,10 @@ export function ClassesView({
         {/* Signatures officielles au bas du tirage Paysage */}
         <div className="grid grid-cols-2 gap-8 pt-3 border-t-2 border-slate-900 text-center text-[10px]">
           <div>
-            <p className="font-bold text-slate-800 uppercase">Le Professeur Principal</p>
+            <p className="font-bold text-slate-800 uppercase">
+              {/* Maternelle / primaire : l'enseignant(e) ; secondaire : le professeur principal. */}
+              {['maternelle', 'primaire'].includes(String(cycleOfGrade(selectedClass))) ? 'L’Enseignant(e)' : 'Le Professeur Principal'}
+            </p>
             <div className="h-10 flex items-center justify-center italic text-slate-400 text-[9px]">
               Vu & Approuvé
             </div>
@@ -344,6 +371,18 @@ export function ClassesView({
             <Printer className="w-3.5 h-3.5 text-emerald-400" />
             <span>Imprimer la Liste ({selectedClass})</span>
           </button>
+          {/* Fiche de notes vierge : secondaire seulement (une classe précise), en paysage. */}
+          {cycleOfGrade(selectedClass) === 'secondaire' && (
+            <button
+              type="button"
+              onClick={printNoteSheet}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-all cursor-pointer"
+              title="Liste de classe en paysage avec 5 interrogations et 3 devoirs, pour noter à la main"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Fiche de notes ({selectedClass})</span>
+            </button>
+          )}
         </div>
       </div>
 
