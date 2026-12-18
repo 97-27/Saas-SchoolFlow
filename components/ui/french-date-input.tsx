@@ -92,12 +92,24 @@ export function FrenchDateInput({
     setInputText(displayDateStr);
   }, [displayDateStr]);
 
+  const [pick, setPick] = useState<null | 'month' | 'year'>(null);
+  const yearListRef = useRef<HTMLDivElement>(null);
   const [viewYear, setViewYear] = useState<number>(parsed.year);
   const [viewMonth, setViewMonth] = useState<number>(parsed.month - 1);
   useEffect(() => {
     setViewYear(parsed.year);
     setViewMonth(parsed.month - 1);
   }, [parsed.year, parsed.month]);
+
+  // La liste des années s'ouvre centrée sur l'année affichée ; le choix repart sur les jours à chaque ouverture.
+  useEffect(() => {
+    if (!isOpen) setPick(null);
+  }, [isOpen]);
+  useEffect(() => {
+    if (pick !== 'year') return;
+    const el = yearListRef.current?.querySelector<HTMLElement>(`[data-year="${viewYear}"]`);
+    if (el && yearListRef.current) yearListRef.current.scrollTop = el.offsetTop - yearListRef.current.clientHeight / 2 + el.clientHeight / 2;
+  }, [pick, viewYear]);
 
   // Fermeture avec Échap ; la page derrière ne défile pas pendant que le calendrier est ouvert.
   useEffect(() => {
@@ -225,30 +237,23 @@ export function FrenchDateInput({
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <select
-            value={viewMonth}
-            onChange={(e) => setViewMonth(Number(e.target.value))}
-            aria-label="Mois"
-            className="flex-1 min-w-0 h-10 px-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+          {/* Mois et année : listes DANS le calendrier (jamais la fenêtre native du téléphone, qui faisait sauter l'écran) */}
+          <button
+            type="button"
+            onClick={() => setPick(pick === 'month' ? null : 'month')}
+            aria-label="Choisir le mois"
+            className={`flex-1 min-w-0 h-10 px-2 rounded-xl border text-sm font-bold cursor-pointer ${pick === 'month' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
           >
-            {MONTHS_NAMES_FR.map((m, i) => (
-              <option key={m} value={i}>
-                {m}
-              </option>
-            ))}
-          </select>
-          <select
-            value={viewYear}
-            onChange={(e) => setViewYear(Number(e.target.value))}
-            aria-label="Année"
-            className="w-[5.5rem] shrink-0 h-10 px-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+            {MONTHS_NAMES_FR[viewMonth]} ▾
+          </button>
+          <button
+            type="button"
+            onClick={() => setPick(pick === 'year' ? null : 'year')}
+            aria-label="Choisir l'année"
+            className={`w-[5.5rem] shrink-0 h-10 px-2 rounded-xl border text-sm font-bold cursor-pointer ${pick === 'year' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
           >
-            {YEARS.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+            {viewYear} ▾
+          </button>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
@@ -259,15 +264,50 @@ export function FrenchDateInput({
           </button>
         </div>
 
+        {pick === 'month' && (
+          <div className="grid grid-cols-3 gap-1.5 mb-1">
+            {MONTHS_NAMES_FR.map((m, i) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setViewMonth(i);
+                  setPick(null);
+                }}
+                className={`h-11 rounded-xl text-sm font-bold cursor-pointer ${i === viewMonth ? 'bg-emerald-600 text-white' : 'bg-slate-50 text-slate-800 hover:bg-emerald-50'}`}
+              >
+                {m.slice(0, 4)}{m.length > 4 ? '.' : ''}
+              </button>
+            ))}
+          </div>
+        )}
+        {pick === 'year' && (
+          <div ref={yearListRef} className="max-h-64 overflow-y-auto overscroll-contain grid grid-cols-4 gap-1.5 mb-1 pr-1">
+            {YEARS.map((y) => (
+              <button
+                key={y}
+                type="button"
+                data-year={y}
+                onClick={() => {
+                  setViewYear(y);
+                  setPick(null);
+                }}
+                className={`h-10 rounded-xl text-sm font-bold cursor-pointer ${y === viewYear ? 'bg-emerald-600 text-white' : 'bg-slate-50 text-slate-800 hover:bg-emerald-50'}`}
+              >
+                {y}
+              </button>
+            ))}
+          </div>
+        )}
         {/* Jours */}
-        <div className="grid grid-cols-7 gap-1 text-center mb-1">
+        <div className={`grid grid-cols-7 gap-1 text-center mb-1 ${pick ? 'hidden' : ''}`}>
           {WEEKDAYS_FR.map((wd) => (
             <span key={wd} className="text-[11px] font-bold text-slate-400 py-1">
               {wd}
             </span>
           ))}
         </div>
-        <div className="grid grid-cols-7 gap-1">
+        <div className={`grid grid-cols-7 gap-1 ${pick ? 'hidden' : ''}`}>
           {calendarGrid.map((c, idx) => (
             <button
               key={idx}

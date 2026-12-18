@@ -166,22 +166,26 @@ export const num = (v: any): number | null => {
 
 /** Total des points obtenus et total possible, sur les matières déjà notées. */
 export function primaryTotals(marks: Record<string, any> | undefined, subjects: Subj[], scale: number) {
+  // Le total possible porte sur TOUTES les matières comptées (même sans note) : la moyenne s'affiche dès la
+  // première note saisie et monte à mesure que les autres notes arrivent.
   let points = 0;
   let max = 0;
+  let noted = 0;
   for (const s of subjects) {
     if (!countsInAverage(s)) continue;
+    max += (s.max || scale) * s.coeff;
     const n = num(marks?.[s.name]);
     if (n === null) continue;
     points += n * s.coeff;
-    max += (s.max || scale) * s.coeff;
+    noted++;
   }
-  return { points, max };
+  return { points, max, noted };
 }
 
 /** Moyenne ramenée au barème général : (points obtenus / total possible) × barème. null si aucune note. */
 export function primaryAverage(marks: Record<string, any> | undefined, subjects: Subj[], scale: number): number | null {
   const t = primaryTotals(marks, subjects, scale);
-  return t.max > 0 ? (t.points / t.max) * scale : null;
+  return t.max > 0 && t.noted > 0 ? (t.points / t.max) * scale : null;
 }
 
 /** Appréciation selon la part de la moyenne dans le barème. */

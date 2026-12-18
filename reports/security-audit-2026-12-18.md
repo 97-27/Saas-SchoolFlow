@@ -1,0 +1,63 @@
+# Audit de sécurité SchoolFlow — 2026-12-18
+
+Critiques : **2** · Hautes : **9** · Moyennes : **18** · Faibles : **0**
+
+- 🔴 CRITIQUE — Dépendance vulnérable : cross-spawn (critical)
+  - cross-spawn: Command injection on Windows when spawning batch files ; cross-spawn: Argument injection on Windows via backslashes before a double quote ; cross-spawn: Command injection on Windows when the command is not a plain program name or path — correctif disponible : `npm audit fix`
+- 🔴 CRITIQUE — Dépendance vulnérable : next (critical)
+  - Next.js: Remote Code Execution in next/og ImageResponse ; Next.js: Pending `use cache` fill can leak Draft Mode content into regular responses and persisted pages ; Next.js has cache poisoning of SSG and ISR pages in self-hosted applications — correctif disponible : `npm audit fix`
+- 🟠 HAUTE — Dépendance vulnérable : brace-expansion (high)
+  - brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service ; brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service ; brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion — correctif disponible : `npm audit fix`
+- 🟠 HAUTE — Dépendance vulnérable : sharp (high)
+  - sharp : Vulnerability in librsvg dependency CVE-2026-96889 — correctif disponible : `npm audit fix`
+- 🟠 HAUTE — Dépendance vulnérable : source-map-js (high)
+  - source-map-js allows event-loop denial of service through indexed source-map section offsets — correctif disponible : `npm audit fix`
+- 🟠 HAUTE — Dépendance vulnérable : ws (high)
+  - ws: Memory exhaustion DoS via unbounded automatic pong responses — correctif disponible : `npm audit fix`
+- 🟠 HAUTE — Dépendance vulnérable : zod (high)
+  - Zod can exhaust memory while validating oversized constrained collections — correctif disponible : `npm audit fix`
+- 🟠 HAUTE — Route API sans contrôle d’accès apparent
+  - app/api/auth/logout/route.ts
+- 🟠 HAUTE — Route API sans contrôle d’accès apparent
+  - app/api/platform/code/route.ts
+- 🟠 HAUTE — Route API sans contrôle d’accès apparent
+  - app/api/platform/logout/route.ts
+- 🟠 HAUTE — Route API sans contrôle d’accès apparent
+  - app/api/platform/overview/route.ts
+- 🟡 MOYENNE — Dépendance vulnérable : @typescript-eslint/eslint-plugin (moderate)
+  - @typescript-eslint/type-utils ; @typescript-eslint/utils — correctif disponible : `npm audit fix`
+- 🟡 MOYENNE — Dépendance vulnérable : @typescript-eslint/parser (moderate)
+  - @typescript-eslint/typescript-estree — correctif disponible : `npm audit fix`
+- 🟡 MOYENNE — Dépendance vulnérable : @typescript-eslint/type-utils (moderate)
+  - @typescript-eslint/typescript-estree ; @typescript-eslint/utils — correctif disponible : `npm audit fix`
+- 🟡 MOYENNE — Dépendance vulnérable : @typescript-eslint/typescript-estree (moderate)
+  - minimatch — correctif disponible : `npm audit fix`
+- 🟡 MOYENNE — Dépendance vulnérable : @typescript-eslint/utils (moderate)
+  - @typescript-eslint/typescript-estree — correctif disponible : `npm audit fix`
+- 🟡 MOYENNE — Dépendance vulnérable : minimatch (moderate)
+  - minimatch has potential denial of service via globparts amplification ; minimatch: minimatch.escape() output matches more or less than the literal input — correctif disponible : `npm audit fix`
+- 🟡 MOYENNE — Dépendance vulnérable : semver (moderate)
+  - node-semver has Regular Expression Denial of Service (ReDoS) in range parsing ; node-semver has Regular Expression Denial of Service (ReDoS) in range parsing — correctif disponible : `npm audit fix`
+- 🟡 MOYENNE — Dépendance vulnérable : typescript-eslint (moderate)
+  - @typescript-eslint/eslint-plugin ; @typescript-eslint/parser ; @typescript-eslint/typescript-estree — correctif disponible : `npm audit fix`
+- 🟡 MOYENNE — Version majeure en retard : @types/node
+  - installée 20.19.43 → dernière 26.6.12
+- 🟡 MOYENNE — Version majeure en retard : eslint
+  - installée 9.39.5 → dernière 10.17.0
+- 🟡 MOYENNE — Version majeure en retard : typescript
+  - installée 5.9.3 → dernière 7.1.2
+- 🟡 MOYENNE — Version majeure en retard : web-push
+  - installée 3.6.7 → dernière 4.0.0
+- 🟡 MOYENNE — Route API sans contrôle d’accès apparent
+  - app/api/school-icon/route.ts
+- 🟡 MOYENNE — Route API sans contrôle d’accès apparent
+  - app/api/time/route.ts
+- 🟡 MOYENNE — dangerouslySetInnerHTML (risque XSS si le contenu vient d’un utilisateur)
+  - components/cards/student-cards-view.tsx:466
+- 🟡 MOYENNE — dangerouslySetInnerHTML (risque XSS si le contenu vient d’un utilisateur)
+  - components/cards/student-cards-view.tsx:689
+- 🟡 MOYENNE — dangerouslySetInnerHTML (risque XSS si le contenu vient d’un utilisateur)
+  - components/grades/distinctions-view.tsx:1024
+- 🟡 MOYENNE — dangerouslySetInnerHTML (risque XSS si le contenu vient d’un utilisateur)
+  - components/grades/distinctions-view.tsx:1121
+- ℹ️ INFO — Code analysé : 255 fichiers, 30 routes API

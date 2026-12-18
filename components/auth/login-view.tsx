@@ -1123,18 +1123,19 @@ export function LoginView({
         slug
       );
 
-      // Sauvegarder la session active en tant que Directeur Administrateur
+      // Session active en tant que FONDATEUR (accès à toutes les pages) : c'est par là que l'école se paramètre.
+      const founderDisplayName = signupFounderName.trim() || signupResponsableName.trim();
       const sessionData = {
-        fullName: `Dr. ${signupResponsableName.trim()}`,
+        fullName: founderDisplayName,
         civility: 'Mr',
-        pureName: signupResponsableName.trim(),
-        role: 'Directeur des Études (Contrôle)',
-        roleId: 'directeur',
-        roleBadge: '👑 Directeur des Études (Contrôle)',
-        department: 'Direction des Études',
+        pureName: founderDisplayName,
+        role: 'Fondateur (Contrôle Total)',
+        roleId: 'fondateur',
+        roleBadge: '👑 Fondateur (Contrôle Total)',
+        department: 'Direction Générale',
         email: signupEmail.trim(),
         phone: cleanSignupPhone,
-        authCode: directorAuthCode,
+        authCode: founderAuthCode,
         loginTime: new Date().toISOString(),
       };
       localStorage.setItem('schoolflow_active_session_v2', JSON.stringify(sessionData));

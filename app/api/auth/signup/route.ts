@@ -293,8 +293,9 @@ export async function POST(request: NextRequest) {
 
   const token = await createSessionToken({
     slug: newSchool.slug,
-    roleId: 'directeur',
-    code: directorAuthCode,
+    // Le créateur de l'espace arrive en Fondateur (accès à toutes les pages) pour paramétrer l'école.
+    roleId: 'fondateur',
+    code: founderAuthCode,
     subscriptionEndDate,
   });
 

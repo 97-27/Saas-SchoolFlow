@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { TeacherMessagesPanel } from './teacher-messages';
 import { Award, BookOpen, FileText, Plus, Printer, Settings2, Trash2, RotateCcw, Check } from 'lucide-react';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
@@ -240,13 +241,20 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const honored = notes[honKey]?.v === '1';
   // Moyennes et rangs : la Direction les voit toujours ; les enseignants quand elle les a ouvertes.
   const averagesOpen = isAveragesOpen(portal, nowTick);
-  const showResults = canConfigEarly(role) || (allSubjects && averagesOpen);
+  // L'enseignant voit moyennes et rangs quand la Direction les a ouverts ET qu'il a clôturé ses notes.
+  const showResults = canConfigEarly(role) || (averagesOpen && myValidated);
+  // Validation matière par matière : une matière se valide dès que toutes les notes de tous les élèves sont saisies.
+  const subjValKey = (n: string) => `vals|${term}|${cls}|${n}`;
+  const subjValidated = (n: string) => notes[subjValKey(n)]?.v === '1';
+  const subjLocked = (n: string) => !canConfigEarly(role) && subjValidated(n);
+  // Matières validées dont l'enseignant demande la réouverture (vue Direction).
+  const teacherReq = subjects.filter((x) => notes[subjValKey(x.name)]?.v === '1' && notes[subjValKey(x.name)]?.req === '1');
   // Bulletins : la Direction toujours ; l'enseignant de la classe quand elle les a activés.
   const bulletinsShared = !!portal.primaryBulletinsForTeachers;
   const showBulletins = canConfigEarly(role) || (role === 'enseignant' ? bulletinsShared && primaryClasses.includes(cls) : validated);
   const entryLocked = termUnlock.locked || (!canConfigEarly(role) && (!primaryEntryOpen || myValidated || notes[validKey]?.v === '1'));
   const setMark = (studentId: string, field: string, value: string) => {
-    if (entryLocked) return;
+    if (entryLocked || (field !== '_app' && subjLocked(field))) return;
     const k = `${term}|${studentId}`;
     let v = value;
     if (field !== '_app') {
@@ -312,17 +320,44 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
       say(`✓ Notes de ${cls} (${term}) validées.`);
       return;
     }
-    if (!validationOpen) return say('La Direction n’a pas encore ouvert la validation des notes.');
+    // « Clôturer mes notes » : toutes mes matières doivent déjà être validées une à une.
     if (classStudents.length === 0) return say('Aucun élève dans cette classe.');
-    if (missingMarks > 0) return say(`Impossible de valider : il manque ${missingMarks} note(s). Saisissez toutes les notes de chaque élève.`);
+    const notDone = mySubjects.filter((x) => !subjValidated(x.name)).map((x) => x.name);
+    if (notDone.length > 0) return say(`Validez d’abord : ${notDone.join(', ')}.`);
     const actor = currentActor();
     persistNotes({ ...readNotes(schoolSlug), [myValidKey]: { v: '1', by: actor.name, subjects: mySubjects.map((x) => x.name).join('|') } });
-    say(`✓ Vos notes de ${cls} (${term}) sont validées. La Direction en est informée sur cette page.`);
+    say(`✓ Vos notes de ${cls} sont clôturées.`);
+  };
+  // Valide UNE matière : possible seulement quand tous les élèves ont leur note.
+  const validateSubject = (name: string) => {
+    if (classStudents.length === 0) return say('Aucun élève dans cette classe.');
+    const miss = missingBySubject[name] || 0;
+    if (miss > 0) return say(`Il manque ${miss} note(s) en ${name}.`);
+    const actor = currentActor();
+    persistNotes({ ...readNotes(schoolSlug), [subjValKey(name)]: { v: '1', by: actor.name } });
+    say(`✓ ${name} validée.`);
+  };
+  // L'enseignant demande à la Direction de rouvrir une matière validée.
+  const requestReopen = (name: string) => {
+    const latest = readNotes(schoolSlug);
+    persistNotes({ ...latest, [subjValKey(name)]: { ...(latest[subjValKey(name)] || { v: '1' }), req: '1' } });
+    say('Demande envoyée à la Direction.');
+  };
+  // La Direction rouvre une seule matière : sa validation, celle de la classe, la publication et l'honneur sont retirées.
+  const reopenSubject = (name: string) => {
+    if (!canConfig) return;
+    const next: NotesStore = { ...readNotes(schoolSlug), [subjValKey(name)]: { v: '0' }, [validKey]: { v: '0' }, [pubKey]: { v: '0' }, [honKey]: { v: '0' } };
+    Object.keys(next)
+      .filter((k) => k.startsWith(`valt|${term}|${cls}|`) && String(next[k].subjects || '').split('|').includes(name))
+      .forEach((k) => (next[k] = { ...next[k], v: '0' }));
+    persistNotes(next);
+    clearValidatedClassRankings(cls, term, schoolSlug);
+    say(`${name} rouverte : l’enseignant peut modifier ses notes, puis la valider à nouveau.`);
   };
   const reopenNotes = () => {
     if (!canConfig) return;
     const next = { ...readNotes(schoolSlug), [validKey]: { v: '0' }, [pubKey]: { v: '0' }, [honKey]: { v: '0' } };
-    Object.keys(next).filter((k) => k.startsWith(`valt|${term}|${cls}|`)).forEach((k) => (next[k] = { ...next[k], v: '0' }));
+    Object.keys(next).filter((k) => k.startsWith(`valt|${term}|${cls}|`) || k.startsWith(`vals|${term}|${cls}|`)).forEach((k) => (next[k] = { v: '0' }));
     persistNotes(next);
     clearValidatedClassRankings(cls, term, schoolSlug);
     say('Saisie rouverte : les notes redeviennent modifiables par l’enseignant. Publication et tableau d’honneur retirés.');
@@ -509,17 +544,50 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                 onChange={(p) => updatePortal({ ...(p.mode ? { primaryEntryMode: p.mode } : {}), ...(p.start !== undefined ? { primaryEntryStart: p.start } : {}), ...(p.end !== undefined ? { primaryEntryEnd: p.end } : {}) })}
               />
             )}
-            <WindowControl
-              label="Validation des notes (enseignants)"
-              mode={portal.validationMode || 'closed'}
-              start={portal.validationStart}
-              end={portal.validationEnd}
-              isOpen={validationOpen}
-              canEdit={canConfig}
-              openLabel="OUVERTE"
-              closedLabel="FERMÉE"
-              onChange={(p) => updatePortal({ ...(p.mode ? { validationMode: p.mode } : {}), ...(p.start !== undefined ? { validationStart: p.start } : {}), ...(p.end !== undefined ? { validationEnd: p.end } : {}) })}
-            />
+            {!canConfig && mySubjects.length > 0 && classStudents.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="font-extrabold text-slate-900">Validation de mes matières — {cls}</p>
+                <ul className="space-y-1">
+                  {mySubjects.map((x) => {
+                    const miss = missingBySubject[x.name] || 0;
+                    const done = subjValidated(x.name);
+                    return (
+                      <li key={x.name} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5">
+                        <span className="font-bold text-slate-800 flex-1 min-w-[8rem]">{x.name}</span>
+                        {done ? (
+                          <>
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">✓ Validée</span>
+                            {notes[subjValKey(x.name)]?.req === '1' ? (
+                              <span className="text-[11px] font-semibold text-amber-800">Réouverture demandée</span>
+                            ) : (
+                              <button type="button" onClick={() => requestReopen(x.name)} className="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 font-bold cursor-pointer">
+                                Demander à modifier
+                              </button>
+                            )}
+                          </>
+                        ) : miss === 0 ? (
+                          <button type="button" onClick={() => validateSubject(x.name)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-white bg-emerald-600 hover:bg-emerald-700 font-bold cursor-pointer">
+                            <Check className="w-3.5 h-3.5" /> Valider {x.name}
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">{miss} note(s) à saisir</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+            {canConfig && teacherReq.length > 0 && (
+              <div className="space-y-1">
+                {teacherReq.map((x) => (
+                  <p key={x.name} className="flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                    <span className="flex-1 min-w-[10rem]"><b>{notes[subjValKey(x.name)]?.by || 'Un enseignant'}</b> demande à modifier <b>{x.name}</b>.</span>
+                    <button type="button" onClick={() => reopenSubject(x.name)} className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 font-bold cursor-pointer">Rouvrir {x.name}</button>
+                  </p>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               {!canConfig && myValidated ? (
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">✓ Vos notes de {cls} sont validées</span>
@@ -532,23 +600,19 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                   Notes de {cls} non validées{missingMarks > 0 ? ` — ${missingMarks} note(s) manquante(s)` : ' — toutes les notes sont saisies'}
                 </span>
               )}
-              {!validated && !myValidated && mySubjects.length > 0 && (
+              {/* Enseignant : « Clôturer mes notes » n'apparaît que lorsque TOUTES ses matières sont validées. */}
+              {!canConfig && !validated && !myValidated && mySubjects.length > 0 && mySubjects.every((x) => subjValidated(x.name)) && (
                 <button
                   type="button"
                   onClick={validateNotes}
-                  disabled={!canConfig && (!validationOpen || missingMarks > 0 || classStudents.length === 0)}
-                  title={
-                    canConfig
-                      ? 'Valider les notes de cette classe'
-                      : !validationOpen
-                      ? 'La Direction n’a pas encore ouvert la validation'
-                      : missingMarks > 0
-                      ? `Indisponible : matières à compléter — ${incompleteSubjects.join(', ')}`
-                      : 'Valider les notes de cette classe'
-                  }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
                 >
-                  <Check className="w-3.5 h-3.5" /> Valider mes notes de {cls}
+                  <Check className="w-3.5 h-3.5" /> Clôturer mes notes de {cls}
+                </button>
+              )}
+              {canConfig && !validated && (
+                <button type="button" onClick={validateNotes} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer">
+                  <Check className="w-3.5 h-3.5" /> Valider les notes de {cls}
                 </button>
               )}
               {canConfig && validated && notes[validKey]?.v !== '1' && (
@@ -562,11 +626,9 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                 </button>
               )}
             </div>
-            {!canConfig && !validated && !myValidated && (
+            {!canConfig && !validated && !myValidated && mySubjects.length > 0 && (
               <p className="text-[11px] text-slate-500">
-                {incompleteSubjects.length > 0
-                  ? `Le bouton « Valider mes notes » s’active quand TOUTES vos matières sont complètes pour tous les élèves. À compléter : ${incompleteSubjects.join(', ')}.`
-                  : 'Toutes vos matières sont complètes : vous pouvez valider.'}
+                Chaque matière se valide dès que tous les élèves ont leur note. Quand toutes vos matières sont validées, le bouton « Clôturer mes notes » apparaît.
               </p>
             )}
             {!canConfig && !primaryEntryOpen && (
@@ -577,6 +639,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
           </div>
         )}
 
+        {tab !== 'config' && canConfig && <TeacherMessagesPanel schoolSlug={schoolSlug} />}
         {tab !== 'config' && canConfig && (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5">
             <div className="min-w-0">
@@ -617,6 +680,12 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
             {teacherVals.length === 0 ? <p className="text-slate-500">Aucun enseignant n’a encore validé.</p> : teacherVals.map((t, i) => (
               <p key={i} className="text-emerald-800"><b>✓ {t.by}</b> a validé : {t.subjects.join(', ')}</p>
             ))}
+            {subjects.filter((x) => subjValidated(x.name)).map((x) => (
+              <p key={x.name} className="flex flex-wrap items-center gap-2 text-slate-700">
+                <span>✓ <b>{x.name}</b> validée par {notes[subjValKey(x.name)]?.by || 'l’enseignant'}</span>
+                <button type="button" onClick={() => reopenSubject(x.name)} className="px-2 py-0.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 font-bold cursor-pointer">Rouvrir</button>
+              </p>
+            ))}
             {teacherVals.length > 0 && pendingSubjects.length > 0 && <p className="text-amber-800">En attente : {pendingSubjects.map((x) => x.name).join(', ')}</p>}
             <details>
               <summary className="cursor-pointer font-bold text-slate-600">Toutes les classes validées ce trimestre</summary>
@@ -650,7 +719,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                             <input
                               value={r.marks[s.name] ?? ''}
                               inputMode="decimal"
-                              disabled={entryLocked}
+                              disabled={entryLocked || subjLocked(s.name)}
                               onChange={(e) => setMark(r.s.id, s.name, e.target.value)}
                               className="w-full min-w-0 px-2 py-2 rounded-lg border border-slate-300 text-center text-base font-bold text-slate-900 focus:border-emerald-600 disabled:bg-slate-100"
                             />
@@ -693,9 +762,9 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                             <input
                               value={r.marks[s.name] ?? ''}
                               inputMode="decimal"
-                              disabled={entryLocked}
+                              disabled={entryLocked || subjLocked(s.name)}
                               onChange={(e) => setMark(r.s.id, s.name, e.target.value)}
-                              className="w-14 px-1.5 py-1.5 rounded-lg border border-slate-300 text-center font-bold text-slate-900 focus:border-emerald-600"
+                              className="w-14 disabled:bg-slate-100 px-1.5 py-1.5 rounded-lg border border-slate-300 text-center font-bold text-slate-900 focus:border-emerald-600"
                             />
                           </td>
                         ))}
@@ -710,7 +779,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
               </>
             )}
             <p className="px-3 py-2 text-[11px] text-slate-500 border-t border-slate-100">
-              Les notes s’enregistrent automatiquement.{showResults ? <> Moyenne de la classe : <b>{fmt(results.classAvg)}</b> / {scale}.</> : ' Moyennes et rangs visibles quand la Direction les ouvre.'}
+              Les notes s’enregistrent automatiquement.{showResults ? <> Moyenne de la classe : <b>{fmt(results.classAvg)}</b> / {scale}.</> : ' Moyennes et rangs visibles après la clôture de vos notes, si la Direction les a ouverts.'}
             </p>
           </div>
         )}

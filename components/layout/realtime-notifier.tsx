@@ -89,9 +89,9 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
           {
             id: Date.now() + Math.random(),
             type: 'payment',
-            title: '🔔 Un Reçu vient d\'être enregistré !',
-            message: `${name.toUpperCase()} (${num}) a été enregistré.`,
-            subInfo: 'Passage automatique à l’ID suivant sur tous les écrans.',
+            title: '🔔 Nouveau reçu',
+            message: `${name.toUpperCase()} (${num}) enregistré.`,
+            subInfo: 'ID suivant mis à jour.',
           },
         ]);
       } else if (detail.action === 'payment_recorded' && detail.invoice) {
@@ -104,9 +104,9 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
           {
             id: Date.now() + Math.random(),
             type: 'payment',
-            title: '💳 Nouveau Paiement Enregistré !',
-            message: `Règlement validé pour ${studentName} (${num}).`,
-            subInfo: 'Journal des encaissements actualisé en direct.',
+            title: '💳 Nouveau paiement',
+            message: `${studentName} (${num}) réglé.`,
+            subInfo: 'Journal mis à jour.',
           },
         ]);
       }
@@ -383,7 +383,7 @@ export function RealtimeNotifier({ schoolSlug = 'epc-manoi' }: RealtimeNotifierP
               </span>
             )}
           </div>
-          <p className="text-xs sm:text-sm font-semibold text-slate-100 mt-0.5 leading-snug">
+          <p className="text-xs sm:text-sm font-semibold text-slate-100 mt-0.5 leading-snug text-balance break-words">
             {toast.message}
           </p>
           {toast.subInfo && (

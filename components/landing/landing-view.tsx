@@ -455,11 +455,18 @@ export function LandingView() {
               href="/login?mode=login"
               className="px-4 py-2 text-xs font-bold text-white hover:text-emerald-300 transition-colors border border-white/20 hover:border-white/40 rounded-xl cursor-pointer"
             >
-              Espace Connexion
+              Espace de connexion
             </Link>
           </div>
 
-          {/* Mobile Menu Toggle */}
+          {/* Téléphone / tablette : « Espace de connexion » toujours visible, à côté des trois traits */}
+          <div className="lg:hidden flex items-center gap-2 shrink-0">
+            <Link
+              href="/login?mode=login"
+              className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-extrabold whitespace-nowrap"
+            >
+              Espace de connexion
+            </Link>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="lg:hidden p-2.5 rounded-xl text-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
@@ -467,6 +474,7 @@ export function LandingView() {
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
+          </div>
         </div>
 
         {/* Mobile Dropdown Menu (Full Responsive) */}
@@ -512,7 +520,7 @@ export function LandingView() {
                 onClick={() => setMobileMenuOpen(false)}
                 className="w-full text-center py-3 rounded-xl border border-white/20 text-white font-bold text-sm bg-white/5 active:scale-98"
               >
-                Connexion École
+                Espace de connexion
               </Link>
             </div>
           </div>

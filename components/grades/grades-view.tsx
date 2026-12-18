@@ -22,6 +22,7 @@ import {
 import { GenderBadge } from '@/components/ui/badge';
 import { secondaryOverrideFor } from '@/lib/data/curriculum';
 import { WindowControl } from '@/components/grades/window-control';
+import { TeacherMessagesPanel } from '@/components/grades/teacher-messages';
 import { getTeacherScope, classAllowed, subjectAllowedIn, isConduite, onlyActiveClasses } from '@/lib/data/teacher-scope';
 import { classesOfCycle, refreshExtraClasses } from '@/lib/data/school-structure';
 import { getGradesSubmission, setGradesSubmission, type GradesSubmission } from '@/lib/data/grades-submissions';
@@ -1186,6 +1187,11 @@ export function GradesView({
           </div>
         </div>
 
+        {canEditGradesConfig && (
+          <div className="mt-2 pt-2 border-t border-slate-100 text-xs">
+            <TeacherMessagesPanel schoolSlug={schoolSlug} />
+          </div>
+        )}
         {/* Saisie des notes : programmable par dates (Direction seulement) */}
         {canEditGradesConfig && (
           <div className="mt-2 pt-2 border-t border-slate-100">

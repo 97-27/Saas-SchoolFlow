@@ -1050,7 +1050,7 @@ export function InscriptionsView({
             const differs = freshAmounts.some((v, i) => v !== opened[i]);
             if (differs && untouched) {
               handleSelectStudent({ ...stu, ...fresh }, true);
-              setSuccessToast(`🔄 Fiche de ${fresh.fullName || stu.fullName} mise à jour avec les versements enregistrés en base.`);
+              setSuccessToast(`🔄 Fiche mise à jour.`);
               setTimeout(() => setSuccessToast(null), 5000);
             }
           })
@@ -1215,7 +1215,7 @@ export function InscriptionsView({
             setShowConfirmModal(false);
             setIsConfirmingSave(false);
             setSuccessToast(
-              `⚠️ Non enregistré : les versements de ${currentSelectedStudent.fullName} ont été modifiés sur un autre appareil. Rouvrez sa fiche pour voir la version à jour, puis refaites la saisie.`
+              `⚠️ Non enregistré : fiche modifiée ailleurs. Rouvrez-la puis refaites la saisie.`
             );
             setTimeout(() => setSuccessToast(null), 9000);
             return;
@@ -1426,17 +1426,17 @@ export function InscriptionsView({
     savePromise
       .then((res) => {
         if (res === 'ok') {
-          setSuccessToast(`✓ Reçu enregistré en base pour ${newStudent.fullName} (${newStudent.studentNumber}) : visible sur tous les appareils.`);
+          setSuccessToast(`✓ Reçu enregistré (${newStudent.studentNumber})`);
           setTimeout(() => setSuccessToast(null), 3500);
         } else if (res === 'conflict') {
           setStudents(getLiveStudents(initialStudents, schoolSlug));
           setSuccessToast(
-            `⚠️ Non enregistré : les versements de ${newStudent.fullName} ont été modifiés sur un autre appareil. Rouvrez sa fiche pour voir les vrais versements.`
+            `⚠️ Non enregistré : fiche modifiée ailleurs. Rouvrez-la.`
           );
           setTimeout(() => setSuccessToast(null), 9000);
         } else {
           setSuccessToast(
-            `⏳ Pas de réponse du serveur : le reçu de ${newStudent.fullName} est gardé sur cet appareil et sera envoyé automatiquement dès le retour de la connexion.`
+            `⏳ Hors connexion : reçu gardé ici, envoi automatique au retour du réseau.`
           );
           setTimeout(() => setSuccessToast(null), 9000);
         }
@@ -1460,7 +1460,7 @@ export function InscriptionsView({
       void deleteLiveStudents(idsToDelete, schoolSlug, { reason });
 
       const stuName = currentSelectedStudent.fullName || `${currentSelectedStudent.lastName} ${currentSelectedStudent.firstName}`.trim() || currentIdStr;
-      setSuccessToast(`✓ Le reçu de ${stuName} (${currentIdStr}) a été supprimé définitivement.`);
+      setSuccessToast(`✓ Reçu ${currentIdStr} supprimé.`);
       setTimeout(() => setSuccessToast(null), 4500);
 
       setShowDeleteReceiptModal(false);
@@ -1500,10 +1500,10 @@ export function InscriptionsView({
           }),
         ]);
         playCopySound();
-        setSuccessToast("✓ Image du reçu copiée dans le presse-papier ! Vous pouvez faire Coller (Ctrl + V) dans WhatsApp.");
+        setSuccessToast("✓ Reçu copié : collez-le dans WhatsApp.");
       } else {
         playCopySound();
-        setSuccessToast("ℹ️ Image HD du reçu prête pour WhatsApp.");
+        setSuccessToast("ℹ️ Reçu prêt pour WhatsApp.");
       }
     } catch (err) {
       console.warn("Copie presse-papier:", err);
@@ -2024,7 +2024,7 @@ export function InscriptionsView({
       ? (activeStudent.studentNumber || currentIdStr)
       : currentIdStr);
 
-    setSuccessToast("📸 Génération du reçu et ouverture de WhatsApp...");
+    setSuccessToast("📸 Préparation du reçu…");
 
     const schoolGreeting = (schoolState.schoolType === 'laique')
       ? 'Salut'
@@ -2087,12 +2087,12 @@ export function InscriptionsView({
           name,
         });
 
-        setSuccessToast(`📷 Reçu (${activeReceiptNumber}) généré, téléchargé et copié. Joignez-le dans la conversation du parent déjà ouverte.`);
+        setSuccessToast(`📷 Reçu ${activeReceiptNumber} prêt : joignez-le dans WhatsApp.`);
       }, 'image/png');
     } catch (err) {
       console.error('Erreur génération reçu image:', err);
       // La photo n'a pas pu être créée : on le dit clairement (le texte seul partirait sans reçu).
-      setSuccessToast("⚠️ Le reçu en image n'a pas pu être créé. Réessayez, ou utilisez « Imprimer le Reçu » pour l'enregistrer en PDF.");
+      setSuccessToast("⚠️ Image impossible : réessayez ou imprimez le reçu.");
       setTimeout(() => setSuccessToast(null), 7000);
       if (!phoneShare) window.open(whatsappUrl, '_blank');
     }
@@ -2652,11 +2652,11 @@ export function InscriptionsView({
           bandeau centré en haut, qui lui ne s'affiche que sur les AUTRES interfaces. */}
       {successToast && (
         <div className="fixed bottom-5 inset-x-0 z-[9999] flex justify-center px-4 pointer-events-none animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <div className="pointer-events-auto max-w-md bg-slate-900/95 text-white border border-emerald-500/50 px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-3 text-xs font-bold">
+          <div className="pointer-events-auto w-fit max-w-[min(92vw,28rem)] bg-slate-900/95 text-white border border-emerald-500/50 px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-3 text-xs font-bold">
             <div className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-4 h-4" />
             </div>
-            <span className="leading-snug text-left flex-1">{successToast}</span>
+            <span className="leading-snug text-left flex-1 text-balance break-words">{successToast}</span>
             <button
               type="button"
               onClick={() => setSuccessToast(null)}

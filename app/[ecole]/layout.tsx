@@ -20,6 +20,10 @@ export async function generateMetadata({ params }: SchoolLayoutProps): Promise<M
     title: identity.label,
     manifest: `/api/school-manifest?ecole=${encodeURIComponent(identity.slug)}`,
     applicationName: identity.label,
+    // Logo de l'école comme icône (onglet, écran d'accueil iPhone) quand il est renseigné.
+    ...(identity.logoUrl && identity.slug
+      ? { icons: { icon: `/api/school-icon?ecole=${encodeURIComponent(identity.slug)}&size=192`, apple: `/api/school-icon?ecole=${encodeURIComponent(identity.slug)}&size=180` } }
+      : {}),
     appleWebApp: { capable: true, statusBarStyle: 'default', title: identity.label },
   };
 }

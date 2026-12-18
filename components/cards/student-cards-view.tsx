@@ -1559,7 +1559,7 @@ function ScanTab({ students, school, slug }: { students: Student[]; school: Scho
             <h2 className="text-sm font-extrabold text-slate-900 font-heading flex items-center gap-2">
               <Users className="w-4 h-4 text-amber-600" /> Résumé du jour
             </h2>
-            <input type="date" value={viewDay} max={todayIso()} onChange={(e) => e.target.value && setViewDay(e.target.value)} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-bold" aria-label="Date du résumé" />
+            <span className="inline-block w-40"><FrenchDateInput value={viewDay} onChange={(v) => v && v <= todayIso() && setViewDay(v)} /></span>
           </div>
           <div className="grid grid-cols-4 gap-1.5" role="tablist">
             {(

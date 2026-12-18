@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(req: NextRequest) {
   const ecole = req.nextUrl.searchParams.get('ecole') || '';
-  const { slug, label, fullName } = await loadSchoolPwaIdentity(ecole);
+  const { slug, label, fullName, logoUrl } = await loadSchoolPwaIdentity(ecole);
   const base = slug ? `/${slug}` : '';
 
   const manifest = {
@@ -25,12 +25,18 @@ export async function GET(req: NextRequest) {
     orientation: 'portrait',
     background_color: '#f8fafc',
     theme_color: '#059669',
-    icons: [
-      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-      { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-    ],
+    // Le logo de l'école devient l'icône de l'application ; sans logo, icônes SchoolFlow.
+    icons: logoUrl && slug
+      ? [
+          { src: `/api/school-icon?ecole=${encodeURIComponent(slug)}&size=192`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: `/api/school-icon?ecole=${encodeURIComponent(slug)}&size=512`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+        ]
+      : [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        ],
   };
 
   return new NextResponse(JSON.stringify(manifest), {

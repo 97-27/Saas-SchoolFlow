@@ -1,5 +1,6 @@
 'use client';
 import { askConfirm } from '@/components/ui/confirm-dialog';
+import { FrenchDateInput } from '@/components/ui/french-date-input';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -954,7 +955,7 @@ function AccessPanel({ school, onChanged, onError }: { school: PlatformSchoolRow
             </button>
           </div>
           <div className="flex gap-1.5">
-            <input type="date" value={goldDate} onChange={(e) => setGoldDate(e.target.value)} className="flex-1 rounded-lg border border-amber-300 px-2 py-1 text-xs bg-white" />
+            <span className="flex-1"><FrenchDateInput value={goldDate} onChange={setGoldDate} /></span>
             <button disabled={busy || !goldDate} onClick={() => send({ gold: 'until', goldUntil: new Date(goldDate + 'T23:59:59').toISOString() }, 'Carte dorée : date enregistrée.')} className="px-3 rounded-lg bg-amber-500 text-white font-extrabold disabled:opacity-50 cursor-pointer">
               Jusqu’à cette date
             </button>
@@ -979,7 +980,7 @@ function AccessPanel({ school, onChanged, onError }: { school: PlatformSchoolRow
         </div>
         <label className="block text-[10px] text-slate-500">
           Valable jusqu’au (facultatif)
-          <input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1 text-xs" />
+          <span className="mt-0.5 block"><FrenchDateInput value={expires} onChange={setExpires} /></span>
         </label>
         <div className="flex gap-1.5">
           <button disabled={busy || !code.trim()} onClick={() => send({ promo: { code, percent: Number(percent), expiresAt: expires || undefined } }, 'Code promo enregistré.')} className="flex-1 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white font-extrabold cursor-pointer">
@@ -1068,7 +1069,7 @@ function CodesPanel({ codes, schools, onChanged, onError }: { codes: PlatformCod
               <span className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400">%</span>
             </div>
           </div>
-          <input type="date" value={pExp} onChange={(e) => setPExp(e.target.value)} className="w-full rounded-lg border border-violet-200 px-2 py-1.5 text-xs bg-white" title="Valable jusqu’au (facultatif)" />
+          <FrenchDateInput value={pExp} onChange={setPExp} placeholder="Valable jusqu’au (facultatif)" />
           <button disabled={busy || !pCode.trim()} onClick={() => post({ action: 'promo-create', code: pCode, percent: Number(pPercent), expiresAt: pExp || undefined }, 'Code promo créé.')} className="w-full py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-extrabold text-xs cursor-pointer disabled:opacity-50">
             Créer le code promo
           </button>
