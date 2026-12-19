@@ -209,12 +209,19 @@ export function isMainTeacherOf(scope: TeacherScope | null, slug: string, cls: s
   return !!t && (t.mainId === scope.staffId || (!!t.mainName && t.mainName === scope.name));
 }
 
-/** Enseignants (fiches) qui tiennent cette classe. */
+/**
+ * Membres du personnel (fiches) qui tiennent cette classe : les enseignants, et aussi tout autre poste
+ * (Directeur, poste créé par l'école…) dont la fiche indique des classes enseignées. Une fiche
+ * « Toutes les classes » (ou « Secondaire — toutes les classes ») compte pour chaque classe concernée.
+ */
 export function teachersOfClass(slug: string, cls: string) {
   return getLiveStaffUsers(slug).filter((u) => {
-    if (u.roleId !== 'enseignant') return false;
-    const classes = splitTeachingList(u.assignedClasses || '').filter((c) => !isAll(c));
-    return classes.length === 0 || classes.some((a) => assignmentCovers(a, cls));
+    if (u.status === 'Verrouillé') return false;
+    if (u.roleId === 'parent' || u.roleId === 'eleve') return false;
+    const list = splitTeachingList(u.assignedClasses || '');
+    // Enseignant sans classe indiquée : toutes les classes ; autre poste sans classe : pas enseignant.
+    if (list.length === 0) return u.roleId === 'enseignant';
+    return list.some((a) => (isAll(a) && !groupCycleOf(a)) || assignmentCovers(a, cls));
   });
 }
 
